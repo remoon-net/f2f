@@ -1,0 +1,52 @@
+{
+	admin off
+	auto_https off
+	persist_config off
+}
+
+http://well-net.localhost:7799 {
+	bind 127.0.0.1
+
+	@pb path /api /api/* /_ /_/*
+	route @pb {
+		wellnet_pb
+	}
+
+	route {
+		wellnet_web
+	}
+}
+
+http://well.localhost:7799 {
+	bind 127.0.0.1
+
+	route {
+		wellnet_home
+	}
+}
+
+# 自己暴露的服务：后续由配置生成本机 upstream 的 reverse_proxy，
+# 骨架阶段由 wellnet_home 返回“服务未配置”。
+http://*.well-net.localhost:7799 {
+	bind 127.0.0.1
+
+	route {
+		wellnet_home
+	}
+}
+
+http://*.well.localhost:7799 {
+	bind 127.0.0.1
+
+	route {
+		wellnet_tunnel
+	}
+}
+
+http://*.*.well.localhost:7799 {
+	bind 127.0.0.1
+
+	route {
+		wellnet_tunnel
+	}
+}

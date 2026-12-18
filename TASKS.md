@@ -7,10 +7,11 @@
 对应规格：SPEC.md
 
 ## 阶段 0：准备
-- [ ] T0 初始化项目骨架（Go + SvelteKit 双目录）
+- [x] T0 初始化项目骨架（Go + SvelteKit 双目录）
       - 范围：`go.mod`（well-f2f replace + PocketBase + 内嵌 Caddy + MyGo）、`main.go`（PB memListener 零端口 + Caddy 前层 + sdk 节点 + MyGo 托盘）、4 个 Caddy 自定义模块骨架、`web/`（SvelteKit + adapter-static + Tailwind + trailingSlash）
       - 验收：`go build ./...` 与 `pnpm -C web build` 通过；程序启动后 Caddy 监听 7799、PB 零端口（cron 正常）、托盘可点击打开管理页
       - 依赖：无
+      - 验证：全量检查通过；启动后仅 127.0.0.1:7799 监听，四类 host 路由均命中（管理页 200、`/api/health` 200、well.localhost 主页与 well-net.json 200、服务子域 404、好友域经隧道 502）。
 
 ## 阶段 1：数据与配置基础
 - [ ] T1 PocketBase 数据模型与迁移（`internal/store/`）
