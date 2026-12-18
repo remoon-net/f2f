@@ -1,0 +1,41 @@
+# 任务清单
+
+> 规则：按顺序执行，一次一项；完成后勾选并运行验收命令。
+> 不得修改验收标准、删除任务或改变顺序；需求变化先改 SPEC.md，再改本文件。
+> 状态：[ ] 待办　[~] 进行中　[x] 完成　[!] 阻塞
+
+对应规格：SPEC.md
+
+## 阶段 0：准备
+- [ ] T0 初始化项目骨架（Go + SvelteKit 双目录）
+      - 范围：`go.mod`（well-f2f replace + PocketBase + 内嵌 Caddy + MyGo）、`main.go`（PB memListener 零端口 + Caddy 前层 + sdk 节点 + MyGo 托盘）、4 个 Caddy 自定义模块骨架、`web/`（SvelteKit + adapter-static + Tailwind + trailingSlash）
+      - 验收：`go build ./...` 与 `pnpm -C web build` 通过；程序启动后 Caddy 监听 7799、PB 零端口（cron 正常）、托盘可点击打开管理页
+      - 依赖：无
+
+## 阶段 1：数据与配置基础
+- [ ] T1 PocketBase 数据模型与迁移（`internal/store/`）
+      - 对应：AC-1
+      - 范围：只改 `internal/store/`（含测试）与 `main.go` 启动初始化；建 `settings` 单例 / `friends` / `services` 集合与迁移；settings 缺省字段（node_id、name、profile、link_urls、stun_urls、home_upstream）；friends/services 字段校验与唯一约束；friends 的 `identity_private`/`psk` 设 hidden、`has_psk` 由 hook 维护；`OnRecordBeforeCreateRequest` 自动生成 per-peer X25519 密钥对；三集合各加 `do_action` select 字段（settings/services `reload`、friends `reconnect`/`disconnect`）与 `OnRecordUpdateRequest` 读 do_action 清空框架（动作阶段 2 实现）
+      - 验收：`go test ./internal/store/...` 通过（首次迁移建表、settings 单例、字段校验、唯一冲突）
+      - 依赖：T0
+- [ ] T2 配置读写走 PB 内置 CRUD（本地 loopback 自动 superuser）
+      - 对应：AC-1
+      - 范围：不新增 `internal/api/`；在 `main.go` 注册 Go 中间件（PB `OnServe` 挂到 Router）：本地 loopback 请求自动注入首个 superuser 上下文以通过 collection API rules；`InstallFunc` 创建初始 superuser（`admin@well-net.localhost` / `admin@well-net.localhost`）；CRUD 全部走 PB 内置 REST API（`/api/collections/{collection}/records`），错误结构沿用 PB 默认 `{"code","message","data"}`（校验 400 / 未找到 404 / 唯一冲突 400）
+      - 验收：启动后 curl 验证三个集合的 CRUD、唯一冲突、hidden 字段（`identity_private`/`psk`）不返回
+      - 依赖：T1
+- [ ] T3 well-known 与主页数据动态化
+      - 对应：AC-1
+      - 范围：只改 `internal/caddymod/`、`main.go` 及测试；`wellnet_home` 实时读取 store 的 settings 与启用 services；well-known 输出 node/name/profile/services（无绝对 URL）；主页显示 title/bio
+      - 验收：`go test ./internal/caddymod/...` 通过；curl PATCH settings 或新增 service 后 well-known 立即变化
+      - 依赖：T1、T2
+
+## 后续阶段（待细化）
+- 阶段 2：配置生效（friends/settings → sdk 动态节点；services/home_upstream → Caddyfile 路由与热重载；隧道互访）
+- 阶段 3：管理面板功能（好友列表 / 添加好友 / 配置暴露服务与主页）
+- 阶段 4：好友配对（邀请链接 / 二维码 / 6 位码）
+- 阶段 5：移动端（MyGo iOS/Android：简单主页 + 系统浏览器打开链接）
+
+## 完成定义
+- [ ] 所有 AC 通过
+- [ ] 全量检查命令通过
+- [ ] 无调试代码、临时文件、被注释掉的代码

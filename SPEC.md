@@ -1,0 +1,135 @@
+# well-net4 规格书
+
+- 状态：draft
+- 更新：2026-12-19
+- 相关：AGENTS.md、TASKS.md、docs/design.md（待建）
+
+## 1. 目标
+well-f2f 的桌面 GUI 前端：Go 单程序。内嵌 Caddy 作唯一路由前层（Caddyfile 配置 + 热重载），PocketBase 存储（零端口），SvelteKit 管理面板，well-f2f sdk 隧道引擎，MyGo 系统托盘（桌面）与移动端入口（iOS/Android，后续）。本机 7799 端口提供全部 HTTP 能力。
+
+## 2. 范围
+### 已完成（阶段 0：骨架）
+- Go + SvelteKit 双目录骨架，`go build ./...` 与 `pnpm -C web build` 通过
+- go.mod 引用 well-f2f（`replace remoon.net/well-f2f => ../well-f2f`）、PocketBase、内嵌 Caddy、MyGo
+- 内嵌 Caddy 前层 + 4 个自定义模块骨架（wellnet_pb / wellnet_web / wellnet_home / wellnet_tunnel）
+- PocketBase 经 memListener 零端口启动（`apis.Serve` 完整生命周期，cron 正常）
+- MyGo 托盘骨架（App.Run + tray 图标 + 点击打开 `http://well-net.localhost:7799`）
+- SvelteKit adapter-static + Tailwind + `trailingSlash='always'`
+
+### 下一阶段（阶段 1：数据与配置基础）
+- `internal/store/`：PocketBase 数据模型与迁移，`settings`（单例）/`friends`/`services` 三集合，字段校验与默认值
+- 配置 CRUD 直接用 PocketBase 内置 REST API（`/api/collections/{collection}/records`），不写 `internal/api/` 手写 CRUD；本地 loopback 请求经 Go 中间件自动以首个 superuser 身份执行，`InstallFunc` 内创建初始 superuser
+- `wellnet_home`：`/.well-known/well-net.json` 与 `well.localhost` 主页改为实时读取 store（settings + 启用的 services）
+- 本阶段只落数据与配置 API，不接隧道动态配置、不做服务反代路由热重载与前端页面
+
+### 后续（待细化）
+- 配置生效：`friends` / `settings` → sdk 节点动态更新；`services` / `home_upstream` → Caddyfile 路由与热重载；隧道互访
+- 管理面板功能：好友列表 / 配置暴露服务与主页 / 配对入口
+- 好友配对：邀请链接 / 二维码 / 6 位码
+- 移动端：MyGo 编译 iOS/Android，App 主页为简单入口列表，点击用系统浏览器打开链接（与桌面一致）
+
+### 不做（Non-goals）
+- 不做 VPN / TUN / 整网 IP
+- 不修改 well-f2f（仅 import sdk / gateway）
+- 永不使用 TLS（本地 loopback，隧道加密在 well-f2f 层）
+
+## 3. 行为 / 用户场景
+- 场景 1（管理）：托盘点击打开 `http://well-net.localhost:7799`，看到好友列表，可添加好友、配置暴露服务与主页
+- 场景 2（主页）：访问 `http://well.localhost:7799` 看到自己主页（默认 wellnet_home，可改成反代其它端口）；访问 `http://<friend>.well.localhost:7799` 打开好友主页（经隧道）
+- 场景 3（互访）：访问 `http://blog.<friend>.well.localhost:7799` 走隧道访问好友暴露的服务；好友访问我的 `<service>.well-net.localhost` 经隧道 + Caddy 反代到本机 upstream
+- 场景 4（移动端，后续）：手机上打开 MyGo App，主页显示简单入口列表；点击用系统浏览器打开管理页或好友服务链接
+
+## 4. 验收标准（必须可验证）
+- AC-0（阶段 0，已完成）：`go build ./...` 与 `pnpm -C web build` 通过；程序启动后 Caddy 监听 7799、PocketBase 零端口且 cron 正常、托盘可点击打开管理页、四个 host 路由命中
+- AC-1（阶段 1）：
+  - 全新数据目录启动后自动创建 `settings` / `friends` / `services` 集合与默认 settings 单例（含稳定的 `node_id`）
+  - PocketBase 内置 CRUD（`/api/collections/{collection}/records`）可完成规定的 CRUD；本地 loopback 请求经中间件自动以 superuser 身份执行（`InstallFunc` 创建初始 superuser `admin@well-net.localhost` / `admin@well-net.localhost`）；错误响应沿用 PB 默认结构 `{"code","message","data"}`；好友接口不泄露 `identity_private` 与 `psk`（字段 `hidden`）
+  - `GET http://well.localhost:7799/.well-known/well-net.json` 与 `http://well.localhost:7799/` 实时反映 settings 与启用的 services；services 只含 `name`/`title`/`description`，不含绝对 URL
+  - `go test ./internal/...` 与仓库全量检查通过
+- AC-2 及以后：进入对应阶段再定
+
+## 5. 约束
+- 技术栈：Golang 1.27 + PocketBase v0.36.x + 内嵌 Caddy v2 + well-f2f sdk + MyGo（beta）+ pnpm + TypeScript + SvelteKit（adapter-static）
+- 监听：唯一 TCP 127.0.0.1:7799；PocketBase / 隧道 / 静态均零端口（进程内）
+- 安全：默认只监听本机 loopback；隧道加密沿用 well-f2f（Noise IK）
+- 依赖限制：不新增 Web 框架 / ORM；隧道只用 well-f2f sdk
+- 操作尽量走 PocketBase 后台（内置 CRUD / Admin UI），SvelteKit 只是简化；执行类操作统一用 `do_action` 字段触发（PATCH 设置，PB `OnRecordUpdateRequest` hook 读取后清空并执行，参考 go-onebots）
+
+## 6. 接口与数据契约
+- 路由（Caddyfile 唯一配置中心）：
+  - `well-net.localhost`：`/api`、`/_` → PB；其它 → SvelteKit embed
+  - `well.localhost`：
+    - 主页服务（默认 wellnet_home，可改 reverse_proxy）
+    - 固定路由 `GET /.well-known/well-net.json`：服务发现，告诉好友我暴露了哪些服务
+  - `<service>.well-net.localhost`：自己暴露的服务（reverse_proxy 本机 upstream）
+  - `<friend>.well.localhost`、`*.<friend>.well.localhost`：好友主页/服务（wellnet_tunnel）
+- well-known 返回（v1，沿用 well-net2 格式）：
+  ```json
+  {
+    "v": 1,
+    "node": "<node_id>",
+    "name": "<我的名字>",
+    "profile": {"title": "…", "bio": "…", "avatar": "…"},
+    "services": [{"name": "blog", "title": "博客", "description": "…"}]
+  }
+  ```
+  服务只给名字、不给绝对 URL（访问者按自己当前 Host 拼，避免别名泄漏）
+- 入站（好友→我）：隧道 → sdk ServeSession 按 service 分发 → 重写 Host 为本机 Caddy 对应 host → Caddy 反代
+
+### 数据模型（阶段 1，PocketBase collections）
+- `settings`（单例，缺省自动创建）
+  - `node_id`：稳定节点标识（16 字节随机数 base32 无填充，26 字符）
+  - `name`：我的显示名
+  - `profile` JSON：`{"title":"","bio":"","avatar":""}`
+  - `link_urls` JSON 字符串数组：设备入站 linker link URL（well-f2f `device.linkURLs`）
+  - `stun_urls` JSON 字符串数组：直连 STUN 列表
+  - `home_upstream`：空串表示默认 `wellnet_home`；非空为后续主页反代目标
+  - `do_action`（select，可选，枚举 `reload`）：执行类操作入口，见「do_action 机制」；阶段 2 生效
+- `friends`
+  - `alias`（唯一，`^[a-z0-9-]{1,32}$`，对应 `<friend>.well.localhost`）
+  - `display_name`
+  - `identity_private` / `identity_public`：X25519 密钥（hex，32 字节；每个好友关系独立，创建时自动生成）
+  - `peer_public`：对方在该关系中的公钥（hex，32 字节）
+  - `psk`：关系 PSK（hex，32 字节，可选）；`pairing_code`（可选）；两者至少一个非空
+  - `has_psk`（bool，由 hook 根据 `psk` 是否非空自动维护，供面板展示）
+  - `whip_urls` JSON 字符串数组（可选，出站拨号）
+  - `enabled`（默认 true）
+  - `identity_private` 与 `psk` 字段 `hidden`：内置 API 响应不返回，仅 superuser 可写入
+  - `do_action`（select，可选，枚举 `reconnect`/`disconnect`）：执行类操作入口，见「do_action 机制」；阶段 2 生效
+- `services`（我暴露的服务）
+  - `name`（唯一，`^[a-z0-9-]{1,32}$`，对应 `<service>.well-net.localhost`）
+  - `title` / `description`
+  - `upstream`：本机上游（`host:port` / `http(s)://host:port` / `unix//path`）
+  - `enabled`（默认 true）
+  - `do_action`（select，可选，枚举 `reload`）：执行类操作入口，见「do_action 机制」；阶段 2 生效
+
+### 配置 API（阶段 1，使用 PocketBase 内置 CRUD，经 `well-net.localhost` 访问）
+- 不手写 `internal/api/`，直接暴露 PocketBase 内置 REST API（Caddyfile 的 `/api` → PB 已覆盖此路径）：
+```
+GET    /api/collections/settings/records          （单例：列表取首条）
+GET    /api/collections/settings/records/{id}     （单条记录，id 由迁移创建时固定）
+PATCH  /api/collections/settings/records/{id}     {name?, profile?, link_urls?, stun_urls?, home_upstream?}
+GET    /api/collections/friends/records
+POST   /api/collections/friends/records           {alias, display_name?, peer_public, psk?, pairing_code?, whip_urls?, enabled?}
+PATCH  /api/collections/friends/records/{id}      {display_name?, peer_public?, psk?, pairing_code?, whip_urls?, enabled?}
+DELETE /api/collections/friends/records/{id}
+GET    /api/collections/services/records
+POST   /api/collections/services/records          {name, title?, description?, upstream, enabled?}
+PATCH  /api/collections/services/records/{id}     {title?, description?, upstream?, enabled?}
+DELETE /api/collections/services/records/{id}
+```
+- 鉴权：Go 中间件（PB `OnServe` 挂到 Router）识别本地 loopback 请求，自动注入首个 superuser 上下文以通过 collection API rules；`InstallFunc` 内创建初始 superuser（`admin@well-net.localhost` / `admin@well-net.localhost`）
+- 好友的 `identity_private` / `psk` 为 `hidden` 字段，内置 API 响应不返回；`has_psk` 供面板展示；POST 创建好友时经 PB `OnRecordBeforeCreateRequest` hook 服务端生成 per-peer X25519 密钥对（`identity_private` / `identity_public`）
+- 错误响应沿用 PB 默认结构 `{"code","message","data"}`：字段校验失败 400、记录未找到 404、唯一约束冲突 400（PB 行为）
+- `/.well-known/well-net.json` 每次请求从 store 读取 settings 与 `enabled=true` 的 services（按 `name` 排序）
+
+### do_action 机制（执行类操作统一入口，参考 go-onebots）
+- 需要「执行操作」的 collection 加 `do_action` select 字段（`Required=false`），枚举为该集合支持的动作
+- 前端 / Admin UI 通过 PATCH 记录设置 `do_action` 触发动作；PB `OnRecordUpdateRequest` hook 读到非空值后：先 `Set("do_action", "")` 清空（保存后不残留），再按值执行对应动作
+- 阶段 1 只落字段与 hook 空框架；具体动作（settings/services `reload`、friends `reconnect`/`disconnect`）在阶段 2 实现
+
+## 7. 未决问题
+- [x] PocketBase 版本确认：v0.36.1
+- [ ] well-f2f 依赖方式：本地 replace `../well-f2f` 的长期安排
+- [ ] 好友主页保留 service 名（well-net 用 `@`）
+- [ ] 好友配对流程（阶段 3/4 细化）
