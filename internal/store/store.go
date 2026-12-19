@@ -19,7 +19,6 @@ type Settings struct {
 	NodeID   string   `json:"node_id"`
 	Name     string   `json:"name"`
 	Profile  Profile  `json:"profile"`
-	LinkURLs []string `json:"link_urls"`
 	StunURLs []string `json:"stun_urls"`
 }
 
@@ -56,7 +55,6 @@ const (
 	settingKeyNodeID   = "node_id"
 	settingKeyName     = "name"
 	settingKeyProfile  = "profile"
-	settingKeyLinkURLs = "link_urls"
 	settingKeyStunURLs = "stun_urls"
 
 	// homeServiceName is the special services entry that configures the
@@ -68,7 +66,6 @@ var defaultSettingKeys = []string{
 	settingKeyNodeID,
 	settingKeyName,
 	settingKeyProfile,
-	settingKeyLinkURLs,
 	settingKeyStunURLs,
 }
 
@@ -157,7 +154,6 @@ func (s *Store) GetSettings() (Settings, error) {
 	settings := Settings{
 		NodeID:   settingRecordString(records[settingKeyNodeID]),
 		Name:     settingRecordString(records[settingKeyName]),
-		LinkURLs: settingRecordStrings(records[settingKeyLinkURLs]),
 		StunURLs: settingRecordStrings(records[settingKeyStunURLs]),
 	}
 	if rec := records[settingKeyProfile]; rec != nil {
@@ -184,6 +180,35 @@ func settingRecordStrings(rec *core.Record) []string {
 		return []string{}
 	}
 	return out
+}
+
+type Linker struct {
+	ID       string `json:"id"`
+	Name     string `json:"name"`
+	Disabled bool   `json:"disabled"`
+	Status   string `json:"status"`
+	Linker   string `json:"linker"`
+	Whip     string `json:"whip"`
+}
+
+func (s *Store) ListLinkers() ([]Linker, error) {
+	records, err := s.app.FindAllRecords(linkersCollection)
+	if err != nil {
+		return nil, err
+	}
+	linkers := make([]Linker, 0, len(records))
+	for _, rec := range records {
+		linkers = append(linkers, Linker{
+			ID:       rec.Id,
+			Name:     rec.GetString("name"),
+			Disabled: rec.GetBool("disabled"),
+			Status:   rec.GetString("status"),
+			Linker:   rec.GetString("linker"),
+			Whip:     rec.GetString("whip"),
+		})
+	}
+	sort.Slice(linkers, func(i, j int) bool { return linkers[i].Linker < linkers[j].Linker })
+	return linkers, nil
 }
 
 func (s *Store) ListEnabledServices() ([]Service, error) {

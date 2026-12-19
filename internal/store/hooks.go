@@ -19,6 +19,7 @@ const (
 var allowedActions = map[string][]string{
 	friendsCollection:  {actionReconnect, actionDisconnect},
 	servicesCollection: {actionReload},
+	linkersCollection:  {actionReconnect, actionDisconnect},
 }
 
 func (s *Store) registerHooks() {
@@ -27,13 +28,19 @@ func (s *Store) registerHooks() {
 	app.OnRecordCreateRequest(friendsCollection).BindFunc(s.handleFriendCreateRequest)
 	app.OnRecordCreateRequest(servicesCollection).BindFunc(s.handleServiceCreateRequest)
 
-	for _, collection := range []string{friendsCollection, servicesCollection} {
+	for _, collection := range []string{friendsCollection, servicesCollection, linkersCollection} {
 		app.OnRecordUpdateRequest(collection).BindFunc(s.handleUpdateRequest)
 	}
 
 	app.OnRecordValidate(settingsCollection).BindFunc(s.validateSettingsRecord)
 	app.OnRecordValidate(friendsCollection).BindFunc(s.validateFriendRecord)
 	app.OnRecordValidate(servicesCollection).BindFunc(s.validateServiceRecord)
+	app.OnRecordValidate(linkersCollection).BindFunc(func(e *core.RecordEvent) error {
+		if err := validateLinkerRecord(e.Record); err != nil {
+			return err
+		}
+		return e.Next()
+	})
 
 	app.OnRecordCreate(friendsCollection).BindFunc(s.syncFriendBeforeSave)
 	app.OnRecordUpdate(friendsCollection).BindFunc(s.syncFriendBeforeSave)

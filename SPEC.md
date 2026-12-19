@@ -23,7 +23,7 @@ well-f2f 的桌面 GUI 前端：Go 单程序。内嵌 Caddy 作唯一路由前�
 - 本阶段只落数据与配置 API，不接隧道动态配置、不做服务反代路由热重载与前端页面
 
 ### 后续（待细化）
-- 配置生效：`friends` / `settings` → sdk 节点动态更新；`services`（含特殊 `@` 主页服务）→ Caddyfile 路由与热重载；隧道互访
+- 配置生效：`friends` / `settings` / `linkers` → sdk 节点动态更新；`services`（含特殊 `@` 主页服务）→ Caddyfile 路由与热重载；隧道互访
 - 管理面板功能：好友列表 / 配置暴露服务与主页 / 配对入口
 - 好友配对：邀请链接 / 二维码 / 6 位码
 - 移动端：MyGo 编译 iOS/Android，App 主页为简单入口列表，点击用系统浏览器打开链接（与桌面一致）
@@ -42,7 +42,7 @@ well-f2f 的桌面 GUI 前端：Go 单程序。内嵌 Caddy 作唯一路由前�
 ## 4. 验收标准（必须可验证）
 - AC-0（阶段 0，已完成）：`go build ./...` 与 `pnpm -C web build` 通过；程序启动后 Caddy 监听 7799、PocketBase 零端口且 cron 正常、托盘可点击打开管理页、四个 host 路由命中
 - AC-1（阶段 1）：
-  - 全新数据目录启动后自动创建 `settings` / `friends` / `services` 集合与默认 settings 键（`node_id` 等，含稳定的 `node_id`）
+  - 全新数据目录启动后自动创建 `settings` / `friends` / `services` / `linkers` 集合与默认 settings 键（`node_id` 等，含稳定的 `node_id`）
   - PocketBase 内置 CRUD（`/api/collections/{collection}/records`）可完成规定的 CRUD；本地 loopback 请求经中间件自动以 superuser 身份执行（`InstallFunc` 创建初始 superuser `admin@well-net.localhost` / `admin@well-net.localhost`）；错误响应沿用 PB 默认结构 `{"status","message","data"}`；好友接口不泄露 `identity_private` 与 `psk`（字段 `hidden` + `OnRecordEnrich` 脱敏）
   - `GET http://well.localhost:7799/.well-known/well-net.json` 与 `http://well.localhost:7799/` 实时反映 settings 与启用的 services；services 只含 `name`/`title`/`description`，不含绝对 URL
   - `go test ./internal/...` 与仓库全量检查通过
@@ -84,8 +84,14 @@ well-f2f 的桌面 GUI 前端：Go 单程序。内嵌 Caddy 作唯一路由前�
     - `node_id`：稳定节点标识（16 字节随机数 base32 无填充，26 字符；创建后不可修改）
     - `name`：我的显示名（字符串，≤100）
     - `profile`：`{"title":"","bio":"","avatar":""}`（JSON 对象，字符串字段）
-    - `link_urls`：JSON 字符串数组，设备入站 linker link URL（well-f2f `device.linkURLs`）
     - `stun_urls`：JSON 字符串数组，直连 STUN 列表
+- `linkers`（设备入站 linker 列表，参考 ../well linkers 表）
+  - `name`：可选名称（≤100）
+  - `disabled`（bool，默认 false）：禁用该 linker
+  - `status`（text，可选）：运行时状态（阶段 2 写入）
+  - `linker`（URL，必填，`ws://` 或 `wss://`）：设备入站 linker link URL（well-f2f `device.linkURLs`）
+  - `whip`（URL，可选）：对应 whip 地址
+  - `do_action`（select，可选，枚举 `reconnect`/`disconnect`）：执行类操作入口，见「do_action 机制」；阶段 2 生效
 - `friends`
   - `alias`（唯一，`^[a-z0-9-]{1,32}$`，对应 `<friend>.well.localhost`）
   - `display_name`
@@ -120,6 +126,10 @@ GET    /api/collections/services/records
 POST   /api/collections/services/records          {name, title?, description?, upstream, enabled?}
 PATCH  /api/collections/services/records/{id}     {title?, description?, upstream?, enabled?}
 DELETE /api/collections/services/records/{id}
+GET    /api/collections/linkers/records
+POST   /api/collections/linkers/records           {name?, disabled?, status?, linker, whip?}
+PATCH  /api/collections/linkers/records/{id}      {name?, disabled?, status?, linker?, whip?, do_action?}
+DELETE /api/collections/linkers/records/{id}
 ```
 - 鉴权：Go 中间件（PB `OnServe` 挂到 Router）识别本地 loopback 请求，自动注入首个 superuser 上下文以通过 collection API rules；`InstallFunc` 内创建初始 superuser（`admin@well-net.localhost` / `admin@well-net.localhost`）
 - 好友的 `identity_private` / `psk` 为 `hidden` 字段，内置 API 响应不返回；`has_psk` 供面板展示；POST 创建好友时经 PB `OnRecordCreateRequest` hook 服务端生成 per-peer X25519 密钥对（`identity_private` / `identity_public`）
@@ -129,7 +139,7 @@ DELETE /api/collections/services/records/{id}
 ### do_action 机制（执行类操作统一入口，参考 go-onebots）
 - 需要「执行操作」的 collection 加 `do_action` select 字段（`Required=false`），枚举为该集合支持的动作
 - 前端 / Admin UI 通过 PATCH 记录设置 `do_action` 触发动作；PB `OnRecordUpdateRequest` hook 读到非空值后：先 `Set("do_action", "")` 清空（保存后不残留），再按值执行对应动作
-- 阶段 1 只落字段与 hook 空框架；具体动作（services `reload`、friends `reconnect`/`disconnect`）在阶段 2 实现；settings 不保留 `do_action`，阶段 2 再定
+- 阶段 1 只落字段与 hook 空框架；具体动作（services `reload`、friends/linkers `reconnect`/`disconnect`）在阶段 2 实现；settings 不保留 `do_action`，阶段 2 再定
 
 ## 7. 未决问题
 - [x] PocketBase 版本确认：v0.36.1

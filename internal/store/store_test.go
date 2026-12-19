@@ -130,7 +130,7 @@ func assertValidationField(t *testing.T, status int, raw []byte, field string) {
 func TestMigrationCreatesCollectionsAndDefaultSettings(t *testing.T) {
 	app := bootstrapTestApp(t)
 
-	for _, name := range []string{settingsCollection, friendsCollection, servicesCollection} {
+	for _, name := range []string{settingsCollection, friendsCollection, servicesCollection, linkersCollection} {
 		if _, err := app.FindCollectionByNameOrId(name); err != nil {
 			t.Fatalf("collection %q missing: %v", name, err)
 		}
@@ -189,6 +189,14 @@ func TestMigrationCreatesCollectionsAndDefaultSettings(t *testing.T) {
 	if f, ok := servicesCol.Fields.GetByName("do_action").(*core.SelectField); !ok || len(f.Values) != 1 || f.Values[0] != actionReload {
 		t.Errorf("services.do_action = %#v", f)
 	}
+	linkersCol, err := app.FindCollectionByNameOrId(linkersCollection)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f, ok := linkersCol.Fields.GetByName("do_action").(*core.SelectField); !ok || len(f.Values) != 2 ||
+		f.Values[0] != actionReconnect || f.Values[1] != actionDisconnect {
+		t.Errorf("linkers.do_action = %#v", f)
+	}
 
 	st := New(app)
 	settings, err := st.GetSettings()
@@ -200,9 +208,6 @@ func TestMigrationCreatesCollectionsAndDefaultSettings(t *testing.T) {
 	}
 	if settings.Profile != (Profile{}) {
 		t.Errorf("default profile = %+v", settings.Profile)
-	}
-	if settings.LinkURLs == nil || len(settings.LinkURLs) != 0 {
-		t.Errorf("default link_urls = %#v", settings.LinkURLs)
 	}
 	if settings.StunURLs == nil || len(settings.StunURLs) != 0 {
 		t.Errorf("default stun_urls = %#v", settings.StunURLs)
@@ -555,7 +560,6 @@ func TestSettingsAPIAndValidation(t *testing.T) {
 	}{
 		{settingKeyName, "alice"},
 		{settingKeyProfile, map[string]string{"title": "Alice", "bio": "hi", "avatar": "https://example.com/a.png"}},
-		{settingKeyLinkURLs, []string{"https://link.example.com/a"}},
 		{settingKeyStunURLs, []string{"stun:stun.example.com:3478"}},
 	}
 	for _, u := range updates {
@@ -577,9 +581,6 @@ func TestSettingsAPIAndValidation(t *testing.T) {
 	if got.Profile.Title != "Alice" || got.Profile.Bio != "hi" || got.Profile.Avatar != "https://example.com/a.png" {
 		t.Errorf("unexpected profile: %+v", got.Profile)
 	}
-	if len(got.LinkURLs) != 1 || got.LinkURLs[0] != "https://link.example.com/a" {
-		t.Errorf("link_urls = %#v", got.LinkURLs)
-	}
 	if len(got.StunURLs) != 1 || got.StunURLs[0] != "stun:stun.example.com:3478" {
 		t.Errorf("stun_urls = %#v", got.StunURLs)
 	}
@@ -591,7 +592,6 @@ func TestSettingsAPIAndValidation(t *testing.T) {
 	}{
 		{"long name", settingKeyName, strings.Repeat("a", 101)},
 		{"bad name type", settingKeyName, 123},
-		{"bad link urls", settingKeyLinkURLs, "not-array"},
 		{"bad profile", settingKeyProfile, map[string]any{"title": 123}},
 		{"immutable node_id", settingKeyNodeID, strings.Repeat("A", 26)},
 	}
@@ -630,5 +630,117 @@ func TestSettingsAPIAndValidation(t *testing.T) {
 	})
 	if status != http.StatusOK {
 		t.Fatalf("patch unknown setting status = %d, body = %s", status, raw)
+	}
+}
+
+func TestLinkersAPIAndValidation(t *testing.T) {
+	env := newTestEnv(t)
+
+	create := func(body map[string]any) map[string]any {
+		t.Helper()
+		status, raw := env.do(t, http.MethodPost, "/api/collections/linkers/records", body)
+		if status != http.StatusOK {
+			t.Fatalf("create linker %v status = %d, body = %s", body, status, raw)
+		}
+		return decodeMap(t, raw)
+	}
+
+	second := create(map[string]any{
+		"name":   "backup",
+		"linker": "wss://linker-b.example.com/api/salt/link/ep2/tok",
+		"whip":   "https://linker-b.example.com/api/salt/whip/ep2/tok",
+	})
+	if second["disabled"] != false || second["status"] != "" {
+		t.Errorf("default linker fields = %#v", second)
+	}
+	first := create(map[string]any{
+		"name":   "primary",
+		"linker": "wss://linker-a.example.com/api/salt/link/ep1/tok",
+	})
+	create(map[string]any{
+		"linker": "ws://127.0.0.1:8080/api/salt/link/ep3/tok",
+	})
+
+	for _, invalid := range []struct {
+		name string
+		body map[string]any
+	}{
+		{"empty linker", map[string]any{"linker": ""}},
+		{"http scheme", map[string]any{"linker": "http://linker.example.com/api/salt/link/ep/tok"}},
+		{"missing host", map[string]any{"linker": "wss:///api/salt/link/ep/tok"}},
+	} {
+		status, raw := env.do(t, http.MethodPost, "/api/collections/linkers/records", invalid.body)
+		t.Run(invalid.name, func(t *testing.T) {
+			assertValidationField(t, status, raw, "linker")
+		})
+	}
+	status, raw := env.do(t, http.MethodPost, "/api/collections/linkers/records", map[string]any{
+		"linker": "wss://linker-a.example.com/api/salt/link/ep1/tok",
+		"whip":   "not a url",
+	})
+	assertValidationField(t, status, raw, "whip")
+
+	linkers, err := env.st.ListLinkers()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(linkers) != 3 || linkers[0].Linker != "ws://127.0.0.1:8080/api/salt/link/ep3/tok" ||
+		linkers[1].Linker != "wss://linker-a.example.com/api/salt/link/ep1/tok" ||
+		linkers[2].Linker != "wss://linker-b.example.com/api/salt/link/ep2/tok" {
+		t.Fatalf("ListLinkers = %#v", linkers)
+	}
+	if linkers[2].Name != "backup" || linkers[2].Whip != "https://linker-b.example.com/api/salt/whip/ep2/tok" {
+		t.Errorf("linker fields = %#v", linkers[2])
+	}
+
+	firstID, _ := first["id"].(string)
+	status, raw = env.do(t, http.MethodPatch, "/api/collections/linkers/records/"+firstID, map[string]any{
+		"name":     "primary2",
+		"linker":   "wss://linker-c.example.com/api/salt/link/ep1/tok",
+		"whip":     "wss://linker-c.example.com/api/salt/whip/ep1/tok",
+		"disabled": true,
+		"status":   "stopped",
+	})
+	if status != http.StatusOK {
+		t.Fatalf("patch linker status = %d, body = %s", status, raw)
+	}
+	updated := decodeMap(t, raw)
+	if updated["name"] != "primary2" || updated["disabled"] != true || updated["status"] != "stopped" ||
+		updated["linker"] != "wss://linker-c.example.com/api/salt/link/ep1/tok" {
+		t.Errorf("updated linker = %#v", updated)
+	}
+
+	status, raw = env.do(t, http.MethodPatch, "/api/collections/linkers/records/"+firstID, map[string]any{
+		"do_action": "reconnect",
+	})
+	if status != http.StatusOK {
+		t.Fatalf("patch linker do_action status = %d, body = %s", status, raw)
+	}
+	if action, _ := decodeMap(t, raw)["do_action"].(string); action != "" {
+		t.Errorf("response do_action = %q, want empty", action)
+	}
+	firstRec, err := env.app.FindRecordById(linkersCollection, firstID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if firstRec.GetString("do_action") != "" {
+		t.Errorf("stored linker do_action = %q, want empty", firstRec.GetString("do_action"))
+	}
+	status, raw = env.do(t, http.MethodPatch, "/api/collections/linkers/records/"+firstID, map[string]any{
+		"do_action": "reload",
+	})
+	assertValidationField(t, status, raw, "do_action")
+
+	secondID, _ := second["id"].(string)
+	status, raw = env.do(t, http.MethodDelete, "/api/collections/linkers/records/"+secondID, nil)
+	if status != http.StatusNoContent {
+		t.Fatalf("delete linker status = %d, body = %s", status, raw)
+	}
+	remaining, err := env.st.ListLinkers()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(remaining) != 2 {
+		t.Fatalf("remaining linkers = %#v", remaining)
 	}
 }

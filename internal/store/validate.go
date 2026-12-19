@@ -30,7 +30,7 @@ func validateSettingRecord(rec *core.Record) error {
 		err = validateStringSetting(raw, 100)
 	case settingKeyProfile:
 		err = validateProfileSetting(raw)
-	case settingKeyLinkURLs, settingKeyStunURLs:
+	case settingKeyStunURLs:
 		err = validateStringArraySetting(raw)
 	}
 	if err != nil {
@@ -110,6 +110,20 @@ func decodeSettingString(raw string) (string, error) {
 		return "", validation.NewError("validation_invalid_string", "value 必须为字符串")
 	}
 	return s, nil
+}
+
+func validateLinkerRecord(rec *core.Record) error {
+	raw := rec.GetString("linker")
+	if raw == "" {
+		return nil
+	}
+	u, err := url.Parse(raw)
+	if err != nil || (u.Scheme != "ws" && u.Scheme != "wss") || u.Host == "" {
+		return validation.Errors{
+			"linker": validation.NewError("validation_invalid_linker_url", "linker 必须为 ws:// 或 wss:// 链接"),
+		}
+	}
+	return nil
 }
 
 func validateUpstream(raw string) error {

@@ -12,6 +12,7 @@ const (
 	settingsCollection = "settings"
 	friendsCollection  = "friends"
 	servicesCollection = "services"
+	linkersCollection  = "linkers"
 
 	labelPattern       = `^[a-z0-9-]{1,32}$`
 	serviceNamePattern = `^(@|[a-z0-9-]{1,32})$`
@@ -65,6 +66,21 @@ func migrateUp(app core.App) error {
 		return fmt.Errorf("创建 services 集合失败: %w", err)
 	}
 
+	linkers := core.NewBaseCollection(linkersCollection)
+	linkers.Fields.Add(
+		&core.TextField{Name: "name", Max: 100, Presentable: true},
+		&core.BoolField{Name: "disabled"},
+		&core.TextField{Name: "status", Max: 64},
+		&core.URLField{Name: "linker", Required: true},
+		&core.URLField{Name: "whip"},
+		&core.SelectField{Name: "do_action", Values: []string{actionReconnect, actionDisconnect}},
+		&core.AutodateField{Name: "created", OnCreate: true},
+		&core.AutodateField{Name: "updated", OnCreate: true, OnUpdate: true},
+	)
+	if err := app.Save(linkers); err != nil {
+		return fmt.Errorf("创建 linkers 集合失败: %w", err)
+	}
+
 	if _, err := ensureSettingsRecords(app); err != nil {
 		return fmt.Errorf("初始化 settings 失败: %w", err)
 	}
@@ -87,7 +103,7 @@ func createSettingsKVCollection(app core.App) error {
 }
 
 func migrateDown(app core.App) error {
-	for _, name := range []string{servicesCollection, friendsCollection, settingsCollection} {
+	for _, name := range []string{servicesCollection, friendsCollection, settingsCollection, linkersCollection} {
 		col, err := app.FindCollectionByNameOrId(name)
 		if err != nil {
 			if errors.Is(err, sql.ErrNoRows) {

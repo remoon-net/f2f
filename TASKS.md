@@ -16,10 +16,10 @@
 ## 阶段 1：数据与配置基础
 - [x] T1 PocketBase 数据模型与迁移（`internal/store/`）
       - 对应：AC-1
-      - 范围：只改 `internal/store/`（含测试）与 `main.go` 启动初始化；建 `settings`（KV：key/value）/ `friends` / `services` 集合与迁移；settings 缺省 key（node_id、name、profile、link_urls、stun_urls；已知 key 校验 value，未知 key 原样保存）；services `name` 允许特殊名 `@`（主页服务）；friends/services 字段校验与唯一约束；friends 的 `identity_private`/`psk` 设 hidden、`has_psk` 由 hook 维护；`OnRecordCreateRequest` 自动生成 per-peer X25519 密钥对；friends/services 加 `do_action` select 字段（services `reload`、friends `reconnect`/`disconnect`）与 `OnRecordUpdateRequest` 读 do_action 清空框架（动作阶段 2 实现；settings 不保留 do_action，阶段 2 再定）
+      - 范围：只改 `internal/store/`（含测试）与 `main.go` 启动初始化；建 `settings`（KV：key/value）/ `friends` / `services` / `linkers` 集合与迁移；settings 缺省 key（node_id、name、profile、stun_urls；已知 key 校验 value，未知 key 原样保存）；services `name` 允许特殊名 `@`（主页服务）；linkers 参考 ../well 表结构（name/disabled/status/linker/whip，linker 必填且为 ws/wss）；friends/services 字段校验与唯一约束；friends 的 `identity_private`/`psk` 设 hidden、`has_psk` 由 hook 维护；`OnRecordCreateRequest` 自动生成 per-peer X25519 密钥对；friends/services/linkers 加 `do_action` select 字段（services `reload`、friends/linkers `reconnect`/`disconnect`）与 `OnRecordUpdateRequest` 读 do_action 清空框架（动作阶段 2 实现；settings 不保留 do_action，阶段 2 再定）
       - 验收：`go test ./internal/store/...` 通过（首次迁移建表、settings 默认 key、字段校验、唯一冲突）
       - 依赖：T0
-      - 验证：`go test ./internal/store/...` 通过（迁移建表与默认 settings key/稳定 node_id、KV 已知 key 校验与未知 key 保留、services 特殊名 `@`、唯一冲突、X25519 生成、has_psk 维护、hidden 字段响应脱敏、do_action 清空）；全量检查通过；隔离目录启动后库中三表与默认 settings 行已创建。
+      - 验证：`go test ./internal/store/...` 通过（迁移建表与默认 settings key/稳定 node_id、KV 已知 key 校验与未知 key 保留、services 特殊名 `@`、linkers CRUD/字段/校验、唯一冲突、X25519 生成、has_psk 维护、hidden 字段响应脱敏、do_action 清空）；全量检查通过；隔离目录启动后库中四表与默认 settings 行已创建。
 - [x] T2 配置读写走 PB 内置 CRUD（本地 loopback 自动 superuser）
       - 对应：AC-1
       - 范围：不新增 `internal/api/`；在 `main.go` 注册 Go 中间件（PB `OnServe` 挂到 Router）：本地 loopback 请求自动注入首个 superuser 上下文以通过 collection API rules；`InstallFunc` 创建初始 superuser（`admin@well-net.localhost` / `admin@well-net.localhost`）；CRUD 全部走 PB 内置 REST API（`/api/collections/{collection}/records`），错误结构沿用 PB 默认 `{"status","message","data"}`（校验 400 / 未找到 404 / 唯一冲突 400）
@@ -33,7 +33,7 @@
       - 依赖：T1、T2
 
 ## 后续阶段（待细化）
-- 阶段 2：配置生效（friends/settings → sdk 动态节点；services（含 `@` 主页服务）→ Caddyfile 路由与热重载；隧道互访）
+- 阶段 2：配置生效（friends/settings/linkers → sdk 动态节点；services（含 `@` 主页服务）→ Caddyfile 路由与热重载；隧道互访）
 - 阶段 3：管理面板功能（好友列表 / 添加好友 / 配置暴露服务与主页）
 - 阶段 4：好友配对（邀请链接 / 二维码 / 6 位码）
 - 阶段 5：移动端（MyGo iOS/Android：简单主页 + 系统浏览器打开链接）
