@@ -22,7 +22,7 @@ well-f2f 的桌面 GUI 前端：Go 单程序。内嵌 Caddy 作唯一路由前�
 - `wellnet_home`：`/.well-known/well-net.json` 与 `well.localhost` 主页改为实时读取 store（settings + 启用的 services）
 - 本阶段只落数据与配置 API，不接隧道动态配置、不做服务反代路由热重载与前端页面
 
-### 下一阶段（阶段 2：配置生效）
+### 阶段 2：配置生效（已完成）
 - `friends` / `settings` / `linkers` → sdk 节点动态更新：启动时按 store 加载，之后由 PocketBase hooks 增量同步（`AddPeer` / `UpdatePeer` / `RemovePeer`、`SetDeviceOptions`、`SetLinkURLs`）
 - `settings.stun_urls` → sdk Direct STUN；启用的 `friends` → sdk PeerConfig（alias、per-peer X25519 密钥、peer_public、psk/pairing_code、whip_urls）；未禁用的 `linkers` → device link URLs；`linkers.status` 写入配置态
 - `do_action` 生效：friends/linkers `reconnect` / `disconnect`，services `reload`
