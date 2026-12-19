@@ -85,8 +85,35 @@
       - 依赖：T9、T10
       - 验证：`pnpm -C web check` 通过；`pnpm -C web dev` 下浏览器验证三个页面渲染与交互（列表、表单校验/保存、启停、do_action、删除、通知）；Go 测试 `go test ./...` 通过
 
+## 阶段 4：好友配对
+- [ ] T12 well-f2f sdk 配对模式（修改 well-f2f，需确认）
+      - 对应：AC-4
+      - 范围：只改 `../well-f2f` 的 `sdk/` 及测试；`PeerConfig` 增加 `Pairing` 标志；配对模式 `Dial.PeerPublic` 可为空、`Dial.PairingCode` 必填；`acceptConfigFor` 的 verify 在配对模式跳过 `PeerPublic` 比对、校验配对码并记录对端 static；`Node` 握手成功后回写该 peer 的 `PeerPublic` 并触发 `OnPaired(name, peerPublic)` 回调；非配对模式行为不变；改动与提交在 well-f2f 仓库
+      - 验收：well-f2f 测试通过（配对模式握手 + 回写 + 非配对模式不变）；well-net 更新 replace 后 `go test ./...` 通过
+      - 依赖：T11
+      - 备注：已确认可修改 well-f2f；实施前向用户汇报具体改动再动手
+- [ ] T13 配对核心与 store 变更（internal/pair/ + internal/store/）
+      - 对应：AC-4
+      - 范围：新增 `internal/pair/` 及测试；邀请状态内存管理（invite_id、secret、6 位码、5 分钟过期、3 次尝试）；邀请链接编解码；`friends.peer_public` 改为可选（新增迁移）；store 配对创建/回写好友方法（显式身份 + 空 peer_public + pairing_code；配对成功写 peer_public/psk/alias/display_name/whip_urls 并清 pairing_code）
+      - 验收：`go test ./internal/pair/...` 与 store 测试通过（链接编解码、过期、错误码/尝试次数、PSK 生成、配对创建与回写）
+      - 依赖：T12
+- [ ] T14 配对握手与 HTTP 接口
+      - 对应：AC-4
+      - 范围：只改 `internal/pair/`、`internal/node/`、`internal/store/`（必要时）、`main.go` 及测试；sdk 配对模式 `AddPeer` + 内部 `_pair` service + `OnPaired` 回写；B 生成长期身份 `AddPeer` 后经隧道调 `_pair`；新增 `POST /api/wellnet/pair/invite` 与 `POST /api/wellnet/pair/join`（PB Router，JSON 错误结构）；whip_urls 取启用 linkers 的 whip
+      - 验收：双实例集成测试（可复用 mock linker）完成生成邀请→加入→双方 friends 写入（密钥/PSK/whip_urls/alias 正确、pairing_code 清空、peer_public 回写）→双向互访；错误码/过期/重复使用/尝试超限失败；`go test ./...` 通过
+      - 依赖：T13
+- [ ] T15 配对 UI（好友页）
+      - 对应：AC-4
+      - 范围：只改 `web/src/**`、`web/package.json`、`web/pnpm-lock.yaml` 及测试；新增已确认依赖 `qrcode`；好友页增加「配对好友」：生成邀请（链接复制、二维码、6 位码、过期提示）与加入邀请（粘贴链接 + 6 位码 + 提交），错误/成功反馈并刷新好友列表；补充 api 类型/调用
+      - 验收：`pnpm -C web check` 通过；`pnpm -C web dev` 下浏览器验证生成邀请二维码/复制/过期展示与加入邀请错误/成功流程
+      - 依赖：T14
+- [ ] T16 阶段 4 验收
+      - 对应：AC-4
+      - 范围：测试与必要修复；`go test ./...`、`pnpm -C web check` 与 dev 验证；不改验收标准
+      - 验收：AC-4 全部满足；双实例从零配对后可互访，二维码/6 位码/过期/错误场景正常
+      - 依赖：T12、T13、T14、T15
+
 ## 后续阶段（待细化）
-- 阶段 4：好友配对（邀请链接 / 二维码 / 6 位码）
 - 阶段 5：移动端（MyGo iOS/Android：简单主页 + 系统浏览器打开链接）
 
 ## 完成定义

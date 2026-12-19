@@ -33,6 +33,7 @@
 - 前后端分离；不做集成/部署胶水（CORS）。
 - `web/src/routes/+layout.ts` 必须 `export const trailingSlash = 'always';`
 - 隧道引擎直接 import well-f2f 的 `sdk` 包（`remoon.net/well-f2f/sdk`），不重写协议；本地开发用 go.mod `replace` 指向 `../well-f2f`。
+- well-f2f 是独立仓库：需要修改 well-f2f 时先征得确认，改动与提交都在 `../well-f2f` 仓库完成；well-net 只更新 replace 指向与依赖用法。
 - 内嵌 Caddy 作唯一前层：Caddyfile 是唯一路由配置中心，增删路由走 Caddy 热重载（`caddy.Load`），不改 Go 代码。
 - 前端类型与后端接口同步，避免字段漂移；错误响应沿用 PocketBase 默认结构 `{"status","message","data"}`。
 - 尽量通过 PocketBase 后台（内置 REST API / Admin UI）完成大部分操作，SvelteKit 面板只做简化与封装；执行类操作用 collection 的 `do_action` select 字段触发（PATCH 设置，PB `OnRecordUpdateRequest` hook 读取后清空并执行，参考 go-onebots）。

@@ -38,13 +38,22 @@ well-f2f 的桌面 GUI 前端：Go 单程序。内嵌 Caddy 作唯一路由前�
 - 服务管理：列表/新增/编辑/删除/启停；特殊 `@` 主页服务标注说明；显示访问地址 `http://<name>.well-net.localhost:7799`；支持 `do_action=reload`
 - 所有变更成功后刷新数据并反馈结果
 
+### 下一阶段（阶段 4：好友配对）
+- 修改 well-f2f sdk 增加配对模式（已确认，改动与提交在 `../well-f2f`）：`PeerConfig` 增加 `Pairing` 标志；配对模式下 `Dial.PeerPublic` 可为空、`Dial.PairingCode` 非空；入站握手在配对模式下跳过公钥预比对，配对码通过后把对端 static 回写为该 peer 的 `PeerPublic` 并通过回调通知上层
+- A 生成邀请（邀请链接 + 二维码 + 6 位确认码，5 分钟过期，最多 3 次尝试）时即创建 `friends` 记录（非临时：A 长期身份、`peer_public` 空、`pairing_code=secret`、占位 alias），协调器以配对模式 `AddPeer` 并注册内部 `_pair` service
+- B 生成自己的长期 X25519 身份并 `AddPeer`（B 长期身份 + A 公钥 + `secret` + 邀请中的 A whip_urls），通过隧道调用 A 的 `_pair` service 发送 6 位码与自身信息
+- A 校验 6 位码/过期/尝试次数后生成 PSK，把握手回写的 B 公钥写入 `friends.peer_public` 并写入 `psk`/alias/`display_name`/`whip_urls`、清空 `pairing_code`，返回 PSK；B 写入本机 friends（B 长期身份 + A 公钥 + PSK）
+- 邀请状态放内存（invite_id、secret、6 位码、过期时间、尝试次数）；`friends.peer_public` 改为可选（配对期间为空，配对成功回写）
+- 新增配对 HTTP 接口：`POST /api/wellnet/pair/invite`、`POST /api/wellnet/pair/join`（注册在 PocketBase Router，沿用 JSON 错误结构）
+- 前端好友页增加配对入口：生成邀请（复制链接、二维码、6 位码、过期提示）与加入邀请（粘贴链接 + 输入 6 位码）；二维码使用前端 npm `qrcode` 依赖
+- 双方 `whip_urls` 取自已启用 `linkers` 的 `whip` 字段；无法获取时给出明确错误
+
 ### 后续（待细化）
-- 好友配对：邀请链接 / 二维码 / 6 位码
 - 移动端：MyGo 编译 iOS/Android，App 主页为简单入口列表，点击用系统浏览器打开链接（与桌面一致）
 
 ### 不做（Non-goals）
 - 不做 VPN / TUN / 整网 IP
-- 不修改 well-f2f（仅 import sdk / gateway）
+- well-f2f 为独立仓库，仅通过 sdk / gateway 集成；修改 well-f2f 前先征得确认（阶段 4 配对模式已确认需修改）
 - 永不使用 TLS（本地 loopback，隧道加密在 well-f2f 层）
 
 ## 3. 行为 / 用户场景
@@ -52,6 +61,7 @@ well-f2f 的桌面 GUI 前端：Go 单程序。内嵌 Caddy 作唯一路由前�
 - 场景 2（主页）：访问 `http://well.localhost:7799` 看到自己主页（默认 wellnet_home，可改成反代其它端口）；访问 `http://<friend>.well.localhost:7799` 打开好友主页（经隧道）
 - 场景 3（互访）：访问 `http://blog.<friend>.well.localhost:7799` 走隧道访问好友暴露的服务；好友访问我的 `<service>.well-net.localhost` 经隧道 + Caddy 反代到本机 upstream
 - 场景 4（移动端，后续）：手机上打开 MyGo App，主页显示简单入口列表；点击用系统浏览器打开管理页或好友服务链接
+- 场景 5（配对）：A 生成邀请链接/二维码与 6 位码 → B 粘贴链接并输入 6 位码 → 双方自动互写好友并建立连接，免手动配置即可互访
 
 ## 4. 验收标准（必须可验证）
 - AC-0（阶段 0，已完成）：`go build ./...` 与 `pnpm -C web build` 通过；程序启动后 Caddy 监听 7799、PocketBase 零端口且 cron 正常、托盘可点击打开管理页、四个 host 路由命中
@@ -72,7 +82,14 @@ well-f2f 的桌面 GUI 前端：Go 单程序。内嵌 Caddy 作唯一路由前�
   - `/` 可读取并 PATCH settings 的 `name`/`profile`，保存后 well-known 与主页立即反映变化
   - `/services/` 可列表、新增、编辑、启停、删除服务，`@` 特殊主页服务有标注，显示访问地址，`do_action=reload` 后字段清空且路由生效
   - 覆盖常态/空/加载/错误/禁用状态，响应式且键盘可操作；`pnpm -C web check`、`pnpm -C web build` 与仓库全量检查通过；启动后手动验证页面与 API 交互正常
-- AC-4 及以后：进入对应阶段再定
+- AC-4（阶段 4）：
+  - well-f2f sdk 配对模式可用：配对模式 peer 可携带空 `PeerPublic` 完成首次握手，握手成功后 `PeerPublic` 回写为对端真实公钥；非配对模式行为不变（well-f2f 仓库测试通过）
+  - A 通过界面/接口生成邀请，得到邀请链接、二维码、6 位码与过期信息；邀请 5 分钟过期且最多 3 次尝试，过期或错误码后加入失败并给出明确错误
+  - B 粘贴邀请链接并输入正确 6 位码后，A 与 B 的 `friends` 记录各自就绪：per-peer X25519 密钥匹配（B 公钥由 B 生成、握手回写为 `peer_public`）、PSK 一致且 `has_psk=true`、`pairing_code` 清空、`whip_urls` 与别名已写入；内部 `_pair` service 清理完成，邀请不可重复使用
+  - 配对完成后双方无需手动配置即可经隧道互访主页与启用服务；重复使用、错误邀请、错误码、尝试超限不能再次配对
+  - 前端好友页可完成生成邀请（含二维码渲染、复制链接）与加入邀请流程，展示过期/错误/成功状态
+  - `internal/pair` 单测、双实例集成测试、`go test ./...` 与 `pnpm -C web check` / dev 页面验证通过（前端开发期用 `pnpm dev`）
+- AC-5 及以后：进入对应阶段再定
 
 ## 5. 约束
 - 技术栈：Golang 1.27 + PocketBase v0.43.x（`ganigeorgiev.com/pocketbase/pocketbase`）+ 内嵌 Caddy v2 + well-f2f sdk + MyGo（beta）+ pnpm + TypeScript + SvelteKit（adapter-static）
@@ -120,7 +137,7 @@ well-f2f 的桌面 GUI 前端：Go 单程序。内嵌 Caddy 作唯一路由前�
   - `alias`（唯一，`^[a-z0-9-]{1,32}$`，对应 `<friend>.well.localhost`）
   - `display_name`
   - `identity_private` / `identity_public`：X25519 密钥（hex，32 字节；每个好友关系独立，创建时自动生成）
-  - `peer_public`：对方在该关系中的公钥（hex，32 字节）
+  - `peer_public`：对方在该关系中的公钥（hex，32 字节；可选，配对模式期间为空，配对成功由 sdk 握手回写）
   - `psk`：关系 PSK（hex，32 字节，可选）；`pairing_code`（可选）；两者至少一个非空
   - `has_psk`（bool，由 hook 根据 `psk` 是否非空自动维护，供面板展示）
   - `whip_urls` JSON 字符串数组（可选，出站拨号）
@@ -143,7 +160,7 @@ POST   /api/collections/settings/records          {key, value}（写入新增/�
 PATCH  /api/collections/settings/records/{id}     {value}（按行 id 更新 value；key 不可修改）
 DELETE /api/collections/settings/records/{id}
 GET    /api/collections/friends/records
-POST   /api/collections/friends/records           {alias, display_name?, peer_public, psk?, pairing_code?, whip_urls?, enabled?}
+POST   /api/collections/friends/records           {alias, display_name?, peer_public?, psk?, pairing_code?, whip_urls?, enabled?}
 PATCH  /api/collections/friends/records/{id}      {display_name?, peer_public?, psk?, pairing_code?, whip_urls?, enabled?}
 DELETE /api/collections/friends/records/{id}
 GET    /api/collections/services/records
@@ -183,8 +200,20 @@ DELETE /api/collections/linkers/records/{id}
 - 好友列表只展示 API 可见字段（`identity_private`/`psk` 已 hidden），`has_psk` 用于展示是否已配置 PSK；创建好友的 `identity_private`/`identity_public` 由服务端 hook 生成
 - 服务访问地址按 `http://<name>.well-net.localhost:7799` 展示，`@` 表示主页服务并提示其反代 `well.localhost`
 
+### 好友配对（阶段 4）
+- well-f2f sdk 配对模式（修改在 `../well-f2f`）：
+  - `PeerConfig` 增加 `Pairing bool`；`Pairing=true` 时 `Dial.PeerPublic` 可为空、`Dial.PairingCode` 必填
+  - 入站握手（`acceptConfigFor` 的 verify）在配对模式下跳过 `PeerPublic` 比对，仅校验配对码；通过后记录对端 static
+  - `Node` 在握手成功后把对端 static 回写为该 peer 的 `PeerPublic`，并触发 `OnPaired(name, peerPublic)` 回调；非配对模式路径不变
+- 邀请链接格式：`well-net://pair?d=<base64url(JSON)>`，JSON 字段：`v`（1）、`id`（invite_id）、`name`（A 显示名）、`public_key`（A 关系公钥 hex）、`whip_urls`（A 的出站拨号地址列表）、`secret`（base64url 握手 secret/配对码）；6 位确认码只保存在 A 的邀请状态与界面展示，不写入链接
+- `POST /api/wellnet/pair/invite`：生成邀请并创建 A 的 `friends` 记录（A 长期身份、`peer_public` 空、`pairing_code=secret`、占位 alias），以配对模式 `AddPeer`，返回 `{invite_id, link, code, expires_at}`；A 需存在启用且带 `whip` 的 linker，否则返回 400
+- B 解析链接后生成自己的长期 X25519 身份，`AddPeer`（B 长期身份、`PeerPublic`=A 公钥、`PairingCode`=secret、`WhipURLs`=邀请中的 A whip_urls），经隧道调用 A 的 `_pair` service
+- `POST /api/wellnet/pair/join`：请求 `{link, code, display_name?, whip_urls?}`（`whip_urls` 缺省取本机启用 linkers 的 `whip`）；成功返回 `{friend}`（或好友公开字段）并写入本机 friends；错误沿用 PB 风格 `{"status","message","data"}`
+- A 收到加入请求后：校验 invite_id/6 位码/过期/尝试次数；以 sdk 握手回写的 B 公钥为准（与请求体公钥一致性比对）生成 PSK 并写入 friends（`peer_public`=B 公钥、`psk`、alias、`display_name`、`whip_urls`、清空 `pairing_code`），返回 PSK；双方 alias 由对方显示名生成（冲突自动加后缀，缺省 `friend`）
+- 配对成功后由阶段 2 协调器同步 friends，双方以长期身份 + PSK 重连（非临时）；清理 `_pair` service 与邀请状态；邀请成功/过期/失败后不可重复使用
+
 ## 7. 未决问题
 - [x] PocketBase 版本确认：v0.43.3（模块路径 `ganigeorgiev.com/pocketbase/pocketbase`）
-- [ ] well-f2f 依赖方式：本地 replace `../well-f2f` 的长期安排
+- [ ] well-f2f 依赖方式：本地 replace `../well-f2f` 的长期安排（阶段 4 需修改 sdk，先本地改并同步提交 well-f2f）
 - [x] 主页服务使用特殊 service 名 `@`（替代 `home_upstream` 配置）
-- [ ] 好友配对流程（阶段 3/4 细化）
+- [x] 好友配对流程（阶段 4 细化，采用 sdk 配对模式）
