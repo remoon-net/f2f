@@ -19,7 +19,6 @@ type ServiceInfo struct {
 }
 
 type HomeInfo struct {
-	Node     string
 	Name     string
 	Profile  Profile
 	Services []ServiceInfo
@@ -27,7 +26,6 @@ type HomeInfo struct {
 
 type discoveryResponse struct {
 	V        int           `json:"v"`
-	Node     string        `json:"node"`
 	Name     string        `json:"name"`
 	Profile  Profile       `json:"profile"`
 	Services []ServiceInfo `json:"services"`
@@ -40,7 +38,6 @@ func (i HomeInfo) discovery() discoveryResponse {
 	}
 	return discoveryResponse{
 		V:        1,
-		Node:     i.Node,
 		Name:     i.Name,
 		Profile:  i.Profile,
 		Services: services,

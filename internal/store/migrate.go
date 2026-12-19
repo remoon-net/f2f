@@ -17,7 +17,6 @@ const (
 	labelPattern       = `^[a-z0-9-]{1,32}$`
 	serviceNamePattern = `^(@|[a-z0-9-]{1,32})$`
 	hex32Pattern       = `^[0-9a-f]{64}$`
-	nodeIDPattern      = `^[A-Z2-7]{26}$`
 )
 
 func init() {

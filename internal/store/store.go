@@ -1,8 +1,6 @@
 package store
 
 import (
-	"crypto/rand"
-	"encoding/base32"
 	"sort"
 	"strings"
 
@@ -16,7 +14,6 @@ type Profile struct {
 }
 
 type Settings struct {
-	NodeID   string   `json:"node_id"`
 	Name     string   `json:"name"`
 	Profile  Profile  `json:"profile"`
 	StunURLs []string `json:"stun_urls"`
@@ -52,7 +49,6 @@ func (s *Store) EnsureDefaults() error {
 }
 
 const (
-	settingKeyNodeID   = "node_id"
 	settingKeyName     = "name"
 	settingKeyProfile  = "profile"
 	settingKeyStunURLs = "stun_urls"
@@ -63,17 +59,12 @@ const (
 )
 
 var defaultSettingKeys = []string{
-	settingKeyNodeID,
 	settingKeyName,
 	settingKeyProfile,
 	settingKeyStunURLs,
 }
 
 func ensureSettingsRecords(app core.App) (map[string]*core.Record, error) {
-	return ensureSettingsRecordsWith(app, nil)
-}
-
-func ensureSettingsRecordsWith(app core.App, overrides map[string]any) (map[string]*core.Record, error) {
 	col, err := app.FindCollectionByNameOrId(settingsCollection)
 	if err != nil {
 		return nil, err
@@ -86,21 +77,9 @@ func ensureSettingsRecordsWith(app core.App, overrides map[string]any) (map[stri
 		if _, ok := existing[key]; ok {
 			continue
 		}
-		value, ok := overrides[key]
-		if !ok {
-			if key == settingKeyNodeID {
-				nodeID, err := generateNodeID()
-				if err != nil {
-					return nil, err
-				}
-				value = nodeID
-			} else {
-				value = defaultSettingValue(key)
-			}
-		}
 		rec := core.NewRecord(col)
 		rec.Set("key", key)
-		rec.Set("value", value)
+		rec.Set("value", defaultSettingValue(key))
 		if err := app.Save(rec); err != nil {
 			if !isUniqueConstraintErr(err) {
 				return nil, err
@@ -138,21 +117,12 @@ func defaultSettingValue(key string) any {
 	}
 }
 
-func generateNodeID() (string, error) {
-	b := make([]byte, 16)
-	if _, err := rand.Read(b); err != nil {
-		return "", err
-	}
-	return base32.StdEncoding.WithPadding(base32.NoPadding).EncodeToString(b), nil
-}
-
 func (s *Store) GetSettings() (Settings, error) {
 	records, err := ensureSettingsRecords(s.app)
 	if err != nil {
 		return Settings{}, err
 	}
 	settings := Settings{
-		NodeID:   settingRecordString(records[settingKeyNodeID]),
 		Name:     settingRecordString(records[settingKeyName]),
 		StunURLs: settingRecordStrings(records[settingKeyStunURLs]),
 	}

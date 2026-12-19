@@ -195,7 +195,7 @@ func TestLoopbackSuperuserMiddleware(t *testing.T) {
 	var settingsList struct {
 		TotalItems int `json:"totalItems"`
 	}
-	if err := json.Unmarshal(raw, &settingsList); err != nil || settingsList.TotalItems != 4 {
+	if err := json.Unmarshal(raw, &settingsList); err != nil || settingsList.TotalItems != 3 {
 		t.Fatalf("settings list = %s, err = %v", raw, err)
 	}
 

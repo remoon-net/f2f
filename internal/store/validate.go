@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"net"
 	"net/url"
-	"regexp"
 	"strconv"
 	"strings"
 	"unicode"
@@ -14,8 +13,6 @@ import (
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
 )
 
-var nodeIDRegex = regexp.MustCompile(nodeIDPattern)
-
 func validateSettingRecord(rec *core.Record) error {
 	if !rec.IsNew() && rec.GetString("key") != rec.Original().GetString("key") {
 		return validation.Errors{"key": validation.NewError("validation_key_readonly", "key 不可修改")}
@@ -24,8 +21,6 @@ func validateSettingRecord(rec *core.Record) error {
 	raw := rec.GetString("value")
 	var err error
 	switch rec.GetString("key") {
-	case settingKeyNodeID:
-		err = validateNodeIDSetting(rec, raw)
 	case settingKeyName:
 		err = validateStringSetting(raw, 100)
 	case settingKeyProfile:
@@ -35,20 +30,6 @@ func validateSettingRecord(rec *core.Record) error {
 	}
 	if err != nil {
 		return validation.Errors{"value": err}
-	}
-	return nil
-}
-
-func validateNodeIDSetting(rec *core.Record, raw string) error {
-	s, err := decodeSettingString(raw)
-	if err != nil {
-		return err
-	}
-	if !nodeIDRegex.MatchString(s) {
-		return validation.NewError("validation_invalid_node_id", "node_id 必须为 26 位 base32")
-	}
-	if !rec.IsNew() && settingRecordString(rec.Original()) != s {
-		return validation.NewError("validation_node_id_readonly", "node_id 不可修改")
 	}
 	return nil
 }

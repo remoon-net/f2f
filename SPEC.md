@@ -42,7 +42,7 @@ well-f2f 的桌面 GUI 前端：Go 单程序。内嵌 Caddy 作唯一路由前�
 ## 4. 验收标准（必须可验证）
 - AC-0（阶段 0，已完成）：`go build ./...` 与 `pnpm -C web build` 通过；程序启动后 Caddy 监听 7799、PocketBase 零端口且 cron 正常、托盘可点击打开管理页、四个 host 路由命中
 - AC-1（阶段 1）：
-  - 全新数据目录启动后自动创建 `settings` / `friends` / `services` / `linkers` 集合与默认 settings 键（`node_id` 等，含稳定的 `node_id`）
+  - 全新数据目录启动后自动创建 `settings` / `friends` / `services` / `linkers` 集合与默认 settings 键（`name`/`profile`/`stun_urls`）
   - PocketBase 内置 CRUD（`/api/collections/{collection}/records`）可完成规定的 CRUD；本地 loopback 请求经中间件自动以 superuser 身份执行（`InstallFunc` 创建初始 superuser `admin@well-net.localhost` / `admin@well-net.localhost`）；错误响应沿用 PB 默认结构 `{"status","message","data"}`；好友接口不泄露 `identity_private` 与 `psk`（字段 `hidden` + `OnRecordEnrich` 脱敏）
   - `GET http://well.localhost:7799/.well-known/well-net.json` 与 `http://well.localhost:7799/` 实时反映 settings 与启用的 services；services 只含 `name`/`title`/`description`，不含绝对 URL
   - `go test ./internal/...` 与仓库全量检查通过
@@ -67,7 +67,6 @@ well-f2f 的桌面 GUI 前端：Go 单程序。内嵌 Caddy 作唯一路由前�
   ```json
   {
     "v": 1,
-    "node": "<node_id>",
     "name": "<我的名字>",
     "profile": {"title": "…", "bio": "…", "avatar": "…"},
     "services": [{"name": "blog", "title": "博客", "description": "…"}]
@@ -81,7 +80,6 @@ well-f2f 的桌面 GUI 前端：Go 单程序。内嵌 Caddy 作唯一路由前�
   - `key`（text，唯一，不可修改）：配置键；允许任意 key，已知 key 校验 value，未知 key 原样保存
   - `value`（json）：配置值
   - 已知 key 与默认值：
-    - `node_id`：稳定节点标识（16 字节随机数 base32 无填充，26 字符；创建后不可修改）
     - `name`：我的显示名（字符串，≤100）
     - `profile`：`{"title":"","bio":"","avatar":""}`（JSON 对象，字符串字段）
     - `stun_urls`：JSON 字符串数组，直连 STUN 列表

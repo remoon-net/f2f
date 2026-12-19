@@ -11,7 +11,6 @@ import (
 func TestHomeDiscovery(t *testing.T) {
 	SetRuntime(&Runtime{
 		Info: HomeInfo{
-			Node:    "node-1",
 			Name:    "alice",
 			Profile: Profile{Title: "Alice"},
 		},
@@ -31,7 +30,7 @@ func TestHomeDiscovery(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 		t.Fatal(err)
 	}
-	if got.V != 1 || got.Node != "node-1" || got.Name != "alice" || got.Profile.Title != "Alice" {
+	if got.V != 1 || got.Name != "alice" || got.Profile.Title != "Alice" {
 		t.Errorf("unexpected discovery payload: %+v", got)
 	}
 	if got.Services == nil || len(got.Services) != 0 {

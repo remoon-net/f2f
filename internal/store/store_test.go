@@ -3,7 +3,6 @@ package store
 import (
 	"bytes"
 	"crypto/ecdh"
-	"encoding/base32"
 	"encoding/hex"
 	"encoding/json"
 	"io"
@@ -155,19 +154,6 @@ func TestMigrationCreatesCollectionsAndDefaultSettings(t *testing.T) {
 		t.Errorf("settings collection must not have do_action")
 	}
 
-	rec, err := app.FindFirstRecordByData(settingsCollection, "key", settingKeyNodeID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	nodeID := settingRecordString(rec)
-	if len(nodeID) != 26 {
-		t.Fatalf("node_id length = %d, want 26", len(nodeID))
-	}
-	rawNode, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(nodeID)
-	if err != nil || len(rawNode) != 16 {
-		t.Fatalf("node_id %q is not 16-byte base32: %v (len %d)", nodeID, err, len(rawNode))
-	}
-
 	friendsCol, err := app.FindCollectionByNameOrId(friendsCollection)
 	if err != nil {
 		t.Fatal(err)
@@ -203,7 +189,7 @@ func TestMigrationCreatesCollectionsAndDefaultSettings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if settings.NodeID != nodeID || settings.Name != "" {
+	if settings.Name != "" {
 		t.Errorf("unexpected default settings: %+v", settings)
 	}
 	if settings.Profile != (Profile{}) {
@@ -220,8 +206,8 @@ func TestMigrationCreatesCollectionsAndDefaultSettings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if again.NodeID != nodeID {
-		t.Fatalf("node_id changed: %q -> %q", nodeID, again.NodeID)
+	if again.Name != "" {
+		t.Errorf("settings changed after EnsureDefaults: %+v", again)
 	}
 	total, err = app.CountRecords(settingsCollection)
 	if err != nil {
@@ -532,10 +518,6 @@ func TestServicesAPIAndHooks(t *testing.T) {
 
 func TestSettingsAPIAndValidation(t *testing.T) {
 	env := newTestEnv(t)
-	before, err := env.st.GetSettings()
-	if err != nil {
-		t.Fatal(err)
-	}
 
 	settingID := func(t *testing.T, key string) string {
 		t.Helper()
@@ -575,7 +557,7 @@ func TestSettingsAPIAndValidation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.NodeID != before.NodeID || got.Name != "alice" {
+	if got.Name != "alice" {
 		t.Errorf("unexpected settings: %+v", got)
 	}
 	if got.Profile.Title != "Alice" || got.Profile.Bio != "hi" || got.Profile.Avatar != "https://example.com/a.png" {
@@ -593,7 +575,6 @@ func TestSettingsAPIAndValidation(t *testing.T) {
 		{"long name", settingKeyName, strings.Repeat("a", 101)},
 		{"bad name type", settingKeyName, 123},
 		{"bad profile", settingKeyProfile, map[string]any{"title": 123}},
-		{"immutable node_id", settingKeyNodeID, strings.Repeat("A", 26)},
 	}
 	for _, tc := range invalid {
 		status, raw := env.do(t, http.MethodPatch, "/api/collections/settings/records/"+settingID(t, tc.key), map[string]any{

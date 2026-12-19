@@ -79,7 +79,6 @@ func run() error {
 		Web:    webHandler,
 		Tunnel: newTunnelHandler(node),
 		Info: caddymod.HomeInfo{
-			Node:    "skeleton",
 			Name:    "well-net",
 			Profile: caddymod.Profile{Title: "well-net", Bio: "well-f2f 桌面前端"},
 		},
