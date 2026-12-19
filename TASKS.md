@@ -26,11 +26,12 @@
       - 验收：启动后 curl 验证三个集合的 CRUD、唯一冲突、hidden 字段（`identity_private`/`psk`）不返回
       - 依赖：T1
       - 验证：`go test ./...` 通过（新增 InstallFunc 幂等创建 admin、loopback 自动 superuser、非 loopback 403、hidden 脱敏、PB 错误结构）；全量检查通过；启动后 curl 验证三集合 CRUD、唯一冲突 400、未找到 404、好友响应不含 `identity_private`/`psk` 且 `has_psk` 正确、admin 账号可登录。
-- [ ] T3 well-known 与主页数据动态化
+- [x] T3 well-known 与主页数据动态化
       - 对应：AC-1
       - 范围：只改 `internal/caddymod/`、`main.go` 及测试；`wellnet_home` 实时读取 store 的 settings 与启用 services；well-known 输出 name/profile/services（无绝对 URL）；主页显示 title/bio
       - 验收：`go test ./internal/caddymod/...` 通过；curl PATCH settings 或新增 service 后 well-known 立即变化
       - 依赖：T1、T2
+      - 验证：`go test ./internal/caddymod/...` 与全量检查通过；启动后用 curl PATCH settings 与新增 service，`/.well-known/well-net.json` 与主页立即反映变化
 
 ## 后续阶段（待细化）
 - 阶段 2：配置生效（friends/settings/linkers → sdk 动态节点；services（含 `@` 主页服务）→ Caddyfile 路由与热重载；隧道互访）

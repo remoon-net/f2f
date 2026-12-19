@@ -33,13 +33,24 @@ func (*Home) Provision(caddy.Context) error { return nil }
 
 func (m *Home) ServeHTTP(w http.ResponseWriter, r *http.Request, _ caddyhttp.Handler) error {
 	rt := getRuntime()
-	var info HomeInfo
-	if rt != nil {
-		info = rt.Info
+	host := requestHostname(r)
+	isDiscovery := host == "well.localhost" && r.URL.Path == "/.well-known/well-net.json"
+	if !isDiscovery && host != "well.localhost" && strings.HasSuffix(host, ".well-net.localhost") {
+		writeJSONError(w, http.StatusNotFound, "service_not_configured", "服务未配置")
+		return nil
 	}
 
-	host := requestHostname(r)
-	if host == "well.localhost" && r.URL.Path == "/.well-known/well-net.json" {
+	var info HomeInfo
+	if rt != nil && rt.Info != nil {
+		var err error
+		info, err = rt.Info()
+		if err != nil {
+			writeJSONError(w, http.StatusServiceUnavailable, "store_unavailable", "读取主页数据失败")
+			return nil
+		}
+	}
+
+	if isDiscovery {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			w.Header().Set("Allow", "GET, HEAD")
 			writeJSONError(w, http.StatusMethodNotAllowed, "method_not_allowed", "仅支持 GET")
@@ -51,11 +62,6 @@ func (m *Home) ServeHTTP(w http.ResponseWriter, r *http.Request, _ caddyhttp.Han
 			return nil
 		}
 		_ = json.NewEncoder(w).Encode(info.discovery())
-		return nil
-	}
-
-	if host != "well.localhost" && strings.HasSuffix(host, ".well-net.localhost") {
-		writeJSONError(w, http.StatusNotFound, "service_not_configured", "服务未配置")
 		return nil
 	}
 

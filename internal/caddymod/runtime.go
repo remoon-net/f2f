@@ -44,13 +44,17 @@ func (i HomeInfo) discovery() discoveryResponse {
 	}
 }
 
+// HomeInfoProvider loads homepage/discovery data on demand so changes to the
+// store are reflected immediately.
+type HomeInfoProvider func() (HomeInfo, error)
+
 // Runtime holds in-process dependencies injected into the custom Caddy handlers.
 type Runtime struct {
 	PB     http.Handler
 	Web    http.Handler
 	Home   http.Handler
 	Tunnel http.Handler
-	Info   HomeInfo
+	Info   HomeInfoProvider
 }
 
 var current atomic.Pointer[Runtime]

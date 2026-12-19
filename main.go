@@ -78,10 +78,7 @@ func run() error {
 		PB:     pbHandler,
 		Web:    webHandler,
 		Tunnel: newTunnelHandler(node),
-		Info: caddymod.HomeInfo{
-			Name:    "well-net",
-			Profile: caddymod.Profile{Title: "well-net", Bio: "well-f2f 桌面前端"},
-		},
+		Info:   newHomeInfoProvider(st),
 	})
 
 	if err := caddymod.LoadCaddyfile(caddyfile); err != nil {
@@ -98,6 +95,42 @@ func run() error {
 		return fmt.Errorf("运行桌面事件循环失败: %w", err)
 	}
 	return nil
+}
+
+// newHomeInfoProvider reads settings and enabled services from the store on
+// every request so well-known and homepage reflect changes immediately.
+func newHomeInfoProvider(st *store.Store) caddymod.HomeInfoProvider {
+	return func() (caddymod.HomeInfo, error) {
+		settings, err := st.GetSettings()
+		if err != nil {
+			return caddymod.HomeInfo{}, err
+		}
+		services, err := st.ListEnabledServices()
+		if err != nil {
+			return caddymod.HomeInfo{}, err
+		}
+		infos := make([]caddymod.ServiceInfo, 0, len(services))
+		for _, svc := range services {
+			// "@" 是主页反代配置，不是对外暴露的服务
+			if svc.Name == "@" {
+				continue
+			}
+			infos = append(infos, caddymod.ServiceInfo{
+				Name:        svc.Name,
+				Title:       svc.Title,
+				Description: svc.Description,
+			})
+		}
+		return caddymod.HomeInfo{
+			Name: settings.Name,
+			Profile: caddymod.Profile{
+				Title:  settings.Profile.Title,
+				Bio:    settings.Profile.Bio,
+				Avatar: settings.Profile.Avatar,
+			},
+			Services: infos,
+		}, nil
+	}
 }
 
 func startPocketBase(pb *pocketbase.PocketBase) (http.Handler, error) {

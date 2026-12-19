@@ -13,6 +13,7 @@ import (
 	"ganigeorgiev.com/pocketbase/pocketbase/apis"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
 
+	"remoon.net/well-net/internal/caddymod"
 	"remoon.net/well-net/internal/store"
 )
 
@@ -270,5 +271,125 @@ func TestLoopbackSuperuserMiddleware(t *testing.T) {
 	listText := string(raw)
 	if strings.Contains(listText, `"identity_private"`) || strings.Contains(listText, `"psk"`) || strings.Contains(listText, psk) {
 		t.Errorf("friends list leaks secrets: %s", listText)
+	}
+}
+
+func TestHomeDiscoveryReflectsStoreChanges(t *testing.T) {
+	app := newTestPB(t)
+	st := store.New(app)
+	if err := st.EnsureDefaults(); err != nil {
+		t.Fatalf("EnsureDefaults: %v", err)
+	}
+	if err := installInitialSuperuser(app, nil, ""); err != nil {
+		t.Fatalf("installInitialSuperuser: %v", err)
+	}
+	mux := newLoopbackMux(t, app)
+	caddymod.SetRuntime(&caddymod.Runtime{Info: newHomeInfoProvider(st)})
+	t.Cleanup(func() { caddymod.SetRuntime(nil) })
+
+	const loopback = "127.0.0.1:40000"
+
+	type discovery struct {
+		V       int    `json:"v"`
+		Name    string `json:"name"`
+		Profile struct {
+			Title string `json:"title"`
+			Bio   string `json:"bio"`
+		} `json:"profile"`
+		Services []struct {
+			Name        string `json:"name"`
+			Title       string `json:"title"`
+			Description string `json:"description"`
+		} `json:"services"`
+	}
+	getDiscovery := func() (discovery, string) {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodGet, "http://well.localhost/.well-known/well-net.json", nil)
+		req.Host = "well.localhost:7799"
+		rec := httptest.NewRecorder()
+		home := caddymod.Home{}
+		if err := home.ServeHTTP(rec, req, nil); err != nil {
+			t.Fatal(err)
+		}
+		if rec.Code != http.StatusOK {
+			t.Fatalf("discovery status = %d, body = %s", rec.Code, rec.Body.String())
+		}
+		var got discovery
+		if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
+			t.Fatalf("decode discovery: %v; body = %s", err, rec.Body.String())
+		}
+		return got, rec.Body.String()
+	}
+
+	got, _ := getDiscovery()
+	if got.V != 1 || got.Name != "" || len(got.Services) != 0 {
+		t.Fatalf("initial discovery = %+v", got)
+	}
+
+	settingIDs := map[string]string{}
+	status, raw := doPBRequest(t, mux, http.MethodGet, "/api/collections/settings/records", loopback, nil)
+	if status != http.StatusOK {
+		t.Fatalf("list settings status = %d, body = %s", status, raw)
+	}
+	var settingsList struct {
+		Items []struct {
+			ID  string `json:"id"`
+			Key string `json:"key"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(raw, &settingsList); err != nil {
+		t.Fatal(err)
+	}
+	for _, item := range settingsList.Items {
+		settingIDs[item.Key] = item.ID
+	}
+
+	status, raw = doPBRequest(t, mux, http.MethodPatch, "/api/collections/settings/records/"+settingIDs["name"], loopback, map[string]any{
+		"value": "alice",
+	})
+	if status != http.StatusOK {
+		t.Fatalf("patch name status = %d, body = %s", status, raw)
+	}
+	status, raw = doPBRequest(t, mux, http.MethodPatch, "/api/collections/settings/records/"+settingIDs["profile"], loopback, map[string]any{
+		"value": map[string]string{"title": "Alice", "bio": "hi"},
+	})
+	if status != http.StatusOK {
+		t.Fatalf("patch profile status = %d, body = %s", status, raw)
+	}
+
+	got, _ = getDiscovery()
+	if got.Name != "alice" || got.Profile.Title != "Alice" || got.Profile.Bio != "hi" {
+		t.Fatalf("discovery after settings patch = %+v", got)
+	}
+
+	createService := func(body map[string]any) {
+		t.Helper()
+		status, raw := doPBRequest(t, mux, http.MethodPost, "/api/collections/services/records", loopback, body)
+		if status != http.StatusOK {
+			t.Fatalf("create service %v status = %d, body = %s", body, status, raw)
+		}
+	}
+	createService(map[string]any{"name": "blog", "title": "博客", "description": "文章", "upstream": "127.0.0.1:8080"})
+	createService(map[string]any{"name": "docs", "upstream": "127.0.0.1:8081", "enabled": false})
+	createService(map[string]any{"name": "@", "title": "主页", "upstream": "127.0.0.1:9000"})
+
+	got, text := getDiscovery()
+	if len(got.Services) != 1 || got.Services[0].Name != "blog" || got.Services[0].Title != "博客" || got.Services[0].Description != "文章" {
+		t.Fatalf("services after create = %+v", got.Services)
+	}
+	if strings.Contains(text, "127.0.0.1") || strings.Contains(text, "upstream") {
+		t.Errorf("discovery leaks upstream: %s", text)
+	}
+
+	req := httptest.NewRequest(http.MethodGet, "http://well.localhost/", nil)
+	req.Host = "well.localhost:7799"
+	rec := httptest.NewRecorder()
+	home := caddymod.Home{}
+	if err := home.ServeHTTP(rec, req, nil); err != nil {
+		t.Fatal(err)
+	}
+	body := rec.Body.String()
+	if rec.Code != http.StatusOK || !strings.Contains(body, "<title>Alice</title>") || !strings.Contains(body, "<p>hi</p>") {
+		t.Errorf("homepage status = %d, body = %s", rec.Code, body)
 	}
 }
