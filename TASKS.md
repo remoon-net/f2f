@@ -86,12 +86,13 @@
       - 验证：`pnpm -C web check` 通过；`pnpm -C web dev` 下浏览器验证三个页面渲染与交互（列表、表单校验/保存、启停、do_action、删除、通知）；Go 测试 `go test ./...` 通过
 
 ## 阶段 4：好友配对
-- [ ] T12 well-f2f sdk 配对模式（修改 well-f2f，需确认）
+- [x] T12 well-f2f sdk 配对模式（修改 well-f2f，需确认）
       - 对应：AC-4
       - 范围：只改 `../well-f2f` 的 `sdk/` 及测试；`PeerConfig` 增加 `Pairing` 标志；配对模式 `Dial.PeerPublic` 可为空、`Dial.PairingCode` 必填；`acceptConfigFor` 的 verify 在配对模式跳过 `PeerPublic` 比对、校验配对码并记录对端 static；`Node` 握手成功后回写该 peer 的 `PeerPublic` 并触发 `OnPaired(name, peerPublic)` 回调；非配对模式行为不变；改动与提交在 well-f2f 仓库
       - 验收：well-f2f 测试通过（配对模式握手 + 回写 + 非配对模式不变）；well-net 更新 replace 后 `go test ./...` 通过
       - 依赖：T11
       - 备注：已确认可修改 well-f2f；实施前向用户汇报具体改动再动手
+      - 验证：`go test ./sdk/...` 通过（新增配对模式 verify 与端到端握手回写/OnPaired 测试）；`go test ./...`（well-f2f）与 `go test ./...`（well-net）通过
 - [ ] T13 配对核心与 store 变更（internal/pair/ + internal/store/）
       - 对应：AC-4
       - 范围：新增 `internal/pair/` 及测试；邀请状态内存管理（invite_id、secret、6 位码、5 分钟过期、3 次尝试）；邀请链接编解码；`friends.peer_public` 改为可选（新增迁移）；store 配对创建/回写好友方法（显式身份 + 空 peer_public + pairing_code；配对成功写 peer_public/psk/alias/display_name/whip_urls 并清 pairing_code）
