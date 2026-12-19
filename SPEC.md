@@ -1,11 +1,11 @@
 # well-net4 规格书
 
-- 状态：draft
+- 状态：done
 - 更新：2026-12-19
 - 相关：AGENTS.md、TASKS.md、docs/design.md（待建）
 
 ## 1. 目标
-well-f2f 的桌面 GUI 前端：Go 单程序。内嵌 Caddy 作唯一路由前层（Caddyfile 配置 + 热重载），PocketBase 存储（零端口），SvelteKit 管理面板，well-f2f sdk 隧道引擎，MyGo 系统托盘（桌面）与移动端入口（iOS/Android，后续）。本机 7799 端口提供全部 HTTP 能力。
+well-f2f 的桌面 GUI 前端：Go 单程序。内嵌 Caddy 作唯一路由前层（Caddyfile 配置 + 热重载），PocketBase 存储（零端口），SvelteKit 管理面板，well-f2f sdk 隧道引擎，MyGo 系统托盘（桌面）与移动端入口（Android 已完成；iOS 后续）。本机 7799 端口提供全部 HTTP 能力。
 
 ## 2. 范围
 ### 已完成（阶段 0：骨架）
@@ -230,6 +230,6 @@ DELETE /api/collections/linkers/records/{id}
 
 ## 7. 未决问题
 - [x] PocketBase 版本确认：v0.43.3（模块路径 `ganigeorgiev.com/pocketbase/pocketbase`）
-- [ ] well-f2f 依赖方式：本地 replace `../well-f2f` 的长期安排（阶段 4 需修改 sdk，先本地改并同步提交 well-f2f）
+- [x] well-f2f 依赖方式：保留本地 replace `../well-f2f`，与 well-f2f 同步开发，暂不发布模块版本（阶段 4 配对模式已提交 `../well-f2f` `c27c34b`）
 - [x] 主页服务使用特殊 service 名 `@`（替代 `home_upstream` 配置）
 - [x] 好友配对流程（阶段 4 细化，采用 sdk 配对模式）
