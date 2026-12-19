@@ -17,8 +17,11 @@ type Loader func() ([]Entry, error)
 // Settings reads and saves user-level app settings. Nil callbacks hide the
 // settings entry.
 type Settings struct {
-	GetPort func() int
-	SetPort func(port int) error
+	GetPort        func() int
+	SetPort        func(port int) error
+	ServiceRunning func() bool
+	StartService   func() error
+	StopService    func() error
 }
 
 // Model is the state the mobile home view reads. Its tick signal is bumped
@@ -29,6 +32,7 @@ type Model struct {
 	settings  Settings
 	page      *ui.Signal[int]
 	port      *ui.Signal[string]
+	serviceOn *ui.Signal[bool]
 	notice    *ui.Signal[string]
 	noticeErr *ui.Signal[bool]
 }
@@ -41,6 +45,7 @@ func NewModel(load Loader, settings Settings) *Model {
 		settings:  settings,
 		page:      ui.NewSignal(0),
 		port:      ui.NewSignal(""),
+		serviceOn: ui.NewSignal(false),
 		notice:    ui.NewSignal(""),
 		noticeErr: ui.NewSignal(false),
 	}
@@ -170,9 +175,36 @@ func itemRow(e Entry) {
 func (m *Model) openSettings() {
 	port := m.settings.GetPort()
 	m.port.Set(strconv.Itoa(port))
+	if m.serviceAvailable() {
+		m.serviceOn.Set(m.settings.ServiceRunning())
+	}
 	m.notice.Set("")
 	m.noticeErr.Set(false)
 	m.page.Set(1)
+}
+
+func (m *Model) serviceAvailable() bool {
+	return m.settings.ServiceRunning != nil && m.settings.StartService != nil && m.settings.StopService != nil
+}
+
+func (m *Model) toggleService() {
+	if !m.serviceAvailable() {
+		return
+	}
+	if m.settings.ServiceRunning() {
+		if err := m.settings.StopService(); err != nil {
+			m.setNotice("关闭服务失败: "+err.Error(), true)
+		} else {
+			m.setNotice("服务已关闭", false)
+		}
+	} else {
+		if err := m.settings.StartService(); err != nil {
+			m.setNotice("启动服务失败: "+err.Error(), true)
+		} else {
+			m.setNotice("服务已启动", false)
+		}
+	}
+	m.serviceOn.Set(m.settings.ServiceRunning())
 }
 
 func (m *Model) setNotice(text string, isErr bool) {
@@ -205,18 +237,34 @@ func settingsView(m *Model) {
 		})
 		ui.ScrollView().Style(s.Width(s.Fill), s.Grow(1)).Children(func() {
 			ui.Column().Style(bodyStyle).Children(func() {
+				if m.serviceAvailable() {
+					ui.Column().Style(secStyle).Children(func() {
+						ui.Text("本机服务").Style(secTitle).Role(ui.RoleHeading)
+						ui.Show(func() bool { return m.serviceOn.Get() }, func() {
+							ui.Text("运行中").Style(noticeOK)
+						}, func() {
+							ui.Text("已停止").Style(noticeBad)
+						})
+						ui.Button(func() string {
+							if m.serviceOn.Get() {
+								return "关闭服务"
+							}
+							return "启动服务"
+						}).OnClick(m.toggleService)
+					})
+				}
 				ui.Column().Style(secStyle).Children(func() {
 					ui.Text("服务端口").Style(secTitle).Role(ui.RoleHeading)
 					ui.Text("本机服务与隧道转发使用的端口，保存后立即生效。").Style(emptyText)
 					ui.TextInput(m.port).Placeholder(strconv.Itoa(userprefs.DefaultPort)).
 						OnSubmit(m.savePort).Label("端口").Style(s.Width(s.Fill))
 					ui.Button("保存端口").OnClick(m.savePort)
-					ui.Show(func() bool { return m.notice.Get() != "" }, func() {
-						ui.Show(m.noticeErr.Get, func() {
-							ui.Text(m.notice.Get()).Style(noticeBad)
-						}, func() {
-							ui.Text(m.notice.Get()).Style(noticeOK)
-						})
+				})
+				ui.Show(func() bool { return m.notice.Get() != "" }, func() {
+					ui.Show(m.noticeErr.Get, func() {
+						ui.Text(m.notice).Style(noticeBad)
+					}, func() {
+						ui.Text(m.notice).Style(noticeOK)
 					})
 				})
 				ui.Column().Style(secStyle).Children(func() {

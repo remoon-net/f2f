@@ -166,6 +166,47 @@ func TestViewSettingsSavesPort(t *testing.T) {
 	waitText(t, tt, "服务端口")
 }
 
+func TestViewSettingsTogglesService(t *testing.T) {
+	running := false
+	model := NewModel(func() ([]Entry, error) {
+		return BuildEntries(nil, nil, 7799), nil
+	}, Settings{
+		GetPort:        func() int { return 7799 },
+		SetPort:        func(int) error { return nil },
+		ServiceRunning: func() bool { return running },
+		StartService: func() error {
+			running = true
+			return nil
+		},
+		StopService: func() error {
+			running = false
+			return nil
+		},
+	})
+	tt := ui.NewTester(View(model), 360, 640)
+	defer tt.Close()
+
+	model.OpenSettings()
+	waitText(t, tt, "本机服务")
+	if !tt.HasText("已停止") || !tt.HasText("启动服务") {
+		t.Fatalf("stopped state texts = %q", tt.Texts())
+	}
+	if err := tt.Click("启动服务"); err != nil {
+		t.Fatalf("click 启动服务: %v", err)
+	}
+	waitText(t, tt, "服务已启动")
+	if !running || !tt.HasText("运行中") || !tt.HasText("关闭服务") {
+		t.Fatalf("started state running=%v texts=%q", running, tt.Texts())
+	}
+	if err := tt.Click("关闭服务"); err != nil {
+		t.Fatalf("click 关闭服务: %v", err)
+	}
+	waitText(t, tt, "服务已关闭")
+	if running || !tt.HasText("已停止") || !tt.HasText("启动服务") {
+		t.Fatalf("stopped state running=%v texts=%q", running, tt.Texts())
+	}
+}
+
 func TestViewRefreshReloads(t *testing.T) {
 	var friends []store.Friend
 	model := NewModel(func() ([]Entry, error) {

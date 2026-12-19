@@ -22,12 +22,15 @@ func pocketBaseDataDir() (string, error) {
 	return filepath.Join(dir, "pb_data"), nil
 }
 
-func setupPlatformUI(st *store.Store, settings *appSettings, _ *localService) {
+func setupPlatformUI(st *store.Store, settings *appSettings, service *localService) {
 	model := mobileui.NewModel(func() ([]mobileui.Entry, error) {
 		return loadMobileEntries(st, settings.Port())
 	}, mobileui.Settings{
-		GetPort: settings.Port,
-		SetPort: settings.SetPort,
+		GetPort:        settings.Port,
+		SetPort:        settings.SetPort,
+		ServiceRunning: service.Running,
+		StartService:   service.Start,
+		StopService:    service.Stop,
 	})
 	mygo.App.WhenReady(func() {
 		win := mygo.NewWindow(mygo.WindowOptions{

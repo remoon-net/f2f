@@ -24,8 +24,11 @@ func setupPlatformUI(st *store.Store, settings *appSettings, service *localServi
 	model := mobileui.NewModel(func() ([]mobileui.Entry, error) {
 		return loadMobileEntries(st, settings.Port())
 	}, mobileui.Settings{
-		GetPort: settings.Port,
-		SetPort: settings.SetPort,
+		GetPort:        settings.Port,
+		SetPort:        settings.SetPort,
+		ServiceRunning: service.Running,
+		StartService:   service.Start,
+		StopService:    service.Stop,
 	})
 	mygo.App.WhenReady(func() {
 		settingsWin := mygo.NewWindow(mygo.WindowOptions{
