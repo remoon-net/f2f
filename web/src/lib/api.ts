@@ -3,6 +3,9 @@ import type {
 	FriendPatch,
 	FriendRecord,
 	ListResponse,
+	PairInviteResponse,
+	PairJoinInput,
+	PairJoinResponse,
 	Profile,
 	ServiceInput,
 	ServicePatch,
@@ -14,6 +17,8 @@ import type {
 const FRIENDS_URL = '/api/collections/friends/records';
 const SERVICES_URL = '/api/collections/services/records';
 const SETTINGS_URL = '/api/collections/settings/records';
+const PAIR_INVITE_URL = '/api/wellnet/pair/invite';
+const PAIR_JOIN_URL = '/api/wellnet/pair/join';
 
 export class ApiError extends Error {
 	readonly status: number;
@@ -131,6 +136,14 @@ export function runFriendAction(
 	action: 'reconnect' | 'disconnect'
 ): Promise<FriendRecord> {
 	return updateFriend(id, { do_action: action });
+}
+
+export function createPairInvite(): Promise<PairInviteResponse> {
+	return request<PairInviteResponse>('POST', PAIR_INVITE_URL);
+}
+
+export function joinPairInvite(input: PairJoinInput): Promise<PairJoinResponse> {
+	return request<PairJoinResponse>('POST', PAIR_JOIN_URL, input);
 }
 
 export async function listServices(): Promise<ServiceRecord[]> {

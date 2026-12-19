@@ -6,6 +6,7 @@
 		placeholder,
 		name,
 		disabled = false,
+		readonly = false,
 		required = false,
 		invalid = false,
 		inputmode,
@@ -18,6 +19,7 @@
 		placeholder?: string;
 		name?: string;
 		disabled?: boolean;
+		readonly?: boolean;
 		required?: boolean;
 		invalid?: boolean;
 		inputmode?: 'none' | 'text' | 'decimal' | 'numeric' | 'tel' | 'search' | 'email' | 'url';
@@ -32,6 +34,7 @@
 	{placeholder}
 	{name}
 	{disabled}
+	{readonly}
 	{required}
 	{inputmode}
 	{maxlength}

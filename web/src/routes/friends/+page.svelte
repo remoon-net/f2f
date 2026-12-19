@@ -1,16 +1,19 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import QRCode from 'qrcode';
 	import {
 		ApiError,
 		createFriend,
+		createPairInvite,
 		deleteFriend,
 		errorMessage,
+		joinPairInvite,
 		listFriends,
 		runFriendAction,
 		updateFriend
 	} from '#lib/api.js';
 	import { notifications } from '#lib/notifications.svelte.js';
-	import type { FriendRecord } from '#lib/types.js';
+	import type { FriendRecord, PairInviteResponse } from '#lib/types.js';
 	import Button from '#lib/components/Button.svelte';
 	import Card from '#lib/components/Card.svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
@@ -43,6 +46,60 @@
 	let deleteTarget = $state<FriendRecord | null>(null);
 	let deleting = $state(false);
 	let deleteDialogOpen = $state(false);
+
+	let showPairing = $state(false);
+	let pairTab = $state<'invite' | 'join'>('invite');
+
+	let invite = $state<PairInviteResponse | null>(null);
+	let inviteQr = $state('');
+	let generating = $state(false);
+	let inviteError = $state<string | null>(null);
+	let copying = $state(false);
+	let clock = $state(Date.now());
+
+	let joinForm = $state({ link: '', code: '' });
+	let joining = $state(false);
+	let joinError = $state<string | null>(null);
+	let joinFieldErrors = $state<Record<string, string>>({});
+
+	const pairingAliasPattern = /^pair-[0-9a-f]{16}$/;
+
+	function isPendingPairingFriend(friend: FriendRecord): boolean {
+		return !friend.has_psk && pairingAliasPattern.test(friend.alias);
+	}
+
+	const visibleFriends = $derived(friends.filter((friend) => !isPendingPairingFriend(friend)));
+	const remainingSeconds = $derived(
+		invite ? Math.max(0, Math.floor((new Date(invite.expires_at).getTime() - clock) / 1000)) : 0
+	);
+	const inviteIsExpired = $derived(invite ? remainingSeconds <= 0 : false);
+	const remainingLabel = $derived.by(() => {
+		const total = remainingSeconds;
+		const minutes = Math.floor(total / 60);
+		const seconds = total % 60;
+		return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+	});
+	const expiresLabel = $derived(
+		invite
+			? new Date(invite.expires_at).toLocaleTimeString('zh-CN', {
+					hour12: false,
+					hour: '2-digit',
+					minute: '2-digit',
+					second: '2-digit'
+				})
+			: ''
+	);
+
+	$effect(() => {
+		if (!invite) {
+			return;
+		}
+		clock = Date.now();
+		const timer = setInterval(() => {
+			clock = Date.now();
+		}, 1000);
+		return () => clearInterval(timer);
+	});
 
 	function parseWhipUrls(raw: string): string[] {
 		return raw
@@ -166,6 +223,92 @@
 		});
 	}
 
+	function openPairing(tab: 'invite' | 'join') {
+		showPairing = true;
+		pairTab = tab;
+	}
+
+	async function generateInvite() {
+		if (generating) {
+			return;
+		}
+		generating = true;
+		inviteError = null;
+		inviteQr = '';
+		try {
+			const result = await createPairInvite();
+			invite = result;
+			clock = Date.now();
+			try {
+				inviteQr = await QRCode.toDataURL(result.link, {
+					width: 240,
+					margin: 1,
+					color: { dark: '#0f172a', light: '#ffffff' }
+				});
+			} catch {
+				inviteQr = '';
+			}
+			await load(false);
+		} catch (error) {
+			inviteError = errorMessage(error);
+		} finally {
+			generating = false;
+		}
+	}
+
+	async function copyInviteLink() {
+		if (!invite || copying) {
+			return;
+		}
+		copying = true;
+		try {
+			if (!navigator.clipboard?.writeText) {
+				throw new Error('clipboard unavailable');
+			}
+			await navigator.clipboard.writeText(invite.link);
+			notifications.success('邀请链接已复制');
+		} catch {
+			notifications.error('复制失败，请手动选择链接复制');
+		} finally {
+			copying = false;
+		}
+	}
+
+	async function submitJoin(event: SubmitEvent) {
+		event.preventDefault();
+		if (joining) {
+			return;
+		}
+		joining = true;
+		joinError = null;
+		joinFieldErrors = {};
+		try {
+			const result = await joinPairInvite({
+				link: joinForm.link.trim(),
+				code: joinForm.code.trim()
+			});
+			notifications.success(`已添加好友 ${result.friend.alias}`);
+			joinForm = { link: '', code: '' };
+			showPairing = false;
+			await load(false);
+		} catch (error) {
+			if (error instanceof ApiError) {
+				joinFieldErrors = error.fieldErrors();
+				joinError = error.message;
+			} else {
+				joinError = errorMessage(error);
+			}
+		} finally {
+			joining = false;
+		}
+	}
+
+	function resetJoinForm() {
+		joinForm = { link: '', code: '' };
+		joinError = null;
+		joinFieldErrors = {};
+	}
+
 	function askDelete(friend: FriendRecord) {
 		deleteTarget = friend;
 		deleteDialogOpen = true;
@@ -201,8 +344,183 @@
 			<h1 class="text-2xl font-semibold tracking-tight sm:text-3xl">好友</h1>
 			<p class="text-sm text-slate-400">管理好友关系、密钥与连接状态。</p>
 		</div>
-		<Button variant="primary" onclick={openCreateForm}>添加好友</Button>
+		<div class="flex flex-wrap items-center gap-2">
+			<Button onclick={() => openPairing('invite')}>配对好友</Button>
+			<Button variant="primary" onclick={openCreateForm}>添加好友</Button>
+		</div>
 	</header>
+
+	{#if showPairing}
+		<Card title="配对好友" description="生成邀请发给好友，或粘贴好友发来的邀请链接完成配对。">
+			{#snippet actions()}
+				<Button variant="ghost" size="sm" onclick={() => (showPairing = false)}>关闭</Button>
+			{/snippet}
+			<div class="space-y-5">
+				<div class="flex gap-2" role="tablist" aria-label="配对方式">
+					<Button
+						size="sm"
+						variant={pairTab === 'invite' ? 'primary' : 'ghost'}
+						onclick={() => (pairTab = 'invite')}
+					>
+						生成邀请
+					</Button>
+					<Button
+						size="sm"
+						variant={pairTab === 'join' ? 'primary' : 'ghost'}
+						onclick={() => (pairTab = 'join')}
+					>
+						加入邀请
+					</Button>
+				</div>
+
+				{#if pairTab === 'invite'}
+					{#if inviteError}
+						<p
+							class="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-sm text-rose-200"
+							role="alert"
+						>
+							{inviteError}
+						</p>
+					{/if}
+					{#if !invite}
+						<div class="space-y-3">
+							<p class="text-sm text-slate-400">
+								需要至少一个启用且填写了 whip 地址的 linker。生成后好友需在 5 分钟内输入 6 位配对码完成配对。
+							</p>
+							<Button variant="primary" loading={generating} onclick={() => void generateInvite()}>
+								生成邀请
+							</Button>
+						</div>
+					{:else}
+						<div class="grid gap-6 md:grid-cols-[auto_minmax(0,1fr)]">
+							<div class="flex flex-col items-center gap-3">
+								{#if inviteQr}
+									<img
+										src={inviteQr}
+										alt="邀请二维码"
+										class="h-48 w-48 rounded-lg border border-slate-700 bg-white p-1"
+									/>
+								{:else}
+									<div
+										class="flex h-48 w-48 items-center justify-center rounded-lg border border-dashed border-slate-700 text-xs text-slate-500"
+									>
+										二维码不可用
+									</div>
+								{/if}
+								<span class="text-xs text-slate-500">好友可扫码或粘贴链接</span>
+							</div>
+
+							<div class="space-y-4">
+								<dl class="grid gap-4 sm:grid-cols-2">
+									<div class="space-y-1">
+										<dt class="text-xs text-slate-500">6 位配对码</dt>
+										<dd class="font-mono text-3xl font-semibold tracking-[0.35em] text-sky-300">
+											{invite.code}
+										</dd>
+									</div>
+									<div class="space-y-1">
+										<dt class="text-xs text-slate-500">有效期</dt>
+										<dd class="text-sm {inviteIsExpired ? 'text-rose-300' : 'text-slate-200'}">
+											{inviteIsExpired ? '邀请已过期' : `剩余 ${remainingLabel}`}
+											<span class="mt-0.5 block text-xs text-slate-500">
+												到期时间 {expiresLabel}
+											</span>
+										</dd>
+									</div>
+								</dl>
+
+								<div class="space-y-1.5">
+									<label for="pair-invite-link" class="block text-sm font-medium text-slate-200">
+										邀请链接
+									</label>
+									<div class="flex gap-2">
+										<Input
+											id="pair-invite-link"
+											value={invite.link}
+											readonly
+											class="flex-1 font-mono text-xs"
+										/>
+										<Button onclick={() => void copyInviteLink()} loading={copying}>复制</Button>
+									</div>
+								</div>
+
+								<div class="flex flex-wrap items-center gap-3">
+									<Button
+										variant="secondary"
+										loading={generating}
+										onclick={() => void generateInvite()}
+									>
+										重新生成邀请
+									</Button>
+									<p class="text-xs text-slate-500">
+										请把链接与 6 位配对码分别发给好友；配对码不包含在链接中。
+									</p>
+								</div>
+							</div>
+						</div>
+					{/if}
+				{:else}
+					<form class="space-y-4" onsubmit={submitJoin}>
+						{#if joinError && Object.keys(joinFieldErrors).length === 0}
+							<p
+								class="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-sm text-rose-200"
+								role="alert"
+							>
+								{joinError}
+							</p>
+						{/if}
+						<div class="space-y-1.5">
+							<label for="pair-join-link" class="block text-sm font-medium text-slate-200">
+								邀请链接 <span class="text-rose-400">*</span>
+							</label>
+							<Textarea
+								id="pair-join-link"
+								bind:value={joinForm.link}
+								placeholder="well-net://pair?d=..."
+								rows={2}
+								disabled={joining}
+								invalid={Boolean(joinFieldErrors.link)}
+								required
+								class="font-mono text-xs"
+							/>
+							<FieldError message={joinFieldErrors.link} />
+						</div>
+						<div class="max-w-xs space-y-1.5">
+							<label for="pair-join-code" class="block text-sm font-medium text-slate-200">
+								6 位配对码 <span class="text-rose-400">*</span>
+							</label>
+							<Input
+								id="pair-join-code"
+								bind:value={joinForm.code}
+								placeholder="000000"
+								inputmode="numeric"
+								maxlength={6}
+								disabled={joining}
+								invalid={Boolean(joinFieldErrors.code)}
+								required
+								class="font-mono tracking-[0.3em]"
+							/>
+							<FieldError message={joinFieldErrors.code} />
+						</div>
+						{#if joinError && Object.keys(joinFieldErrors).length > 0}
+							<p class="text-sm text-rose-300" role="alert">{joinError}</p>
+						{/if}
+						<div class="flex justify-end gap-2">
+							<Button variant="ghost" disabled={joining} onclick={resetJoinForm}>清空</Button>
+							<Button
+								variant="primary"
+								type="submit"
+								loading={joining}
+								disabled={!joinForm.link.trim() || !joinForm.code.trim()}
+							>
+								加入配对
+							</Button>
+						</div>
+					</form>
+				{/if}
+			</div>
+		</Card>
+	{/if}
 
 	{#if showForm}
 		<Card title="添加好友" description="填写好友关系的公钥与认证信息，内部密钥由服务端自动生成。">
@@ -340,16 +658,19 @@
 			</div>
 		</Card>
 	{:else}
-		<Card title="好友列表" description={`共 ${friends.length} 位好友`}>
-			{#if friends.length === 0}
-				<EmptyState title="还没有好友" description="添加好友后即可通过隧道访问彼此的主页与服务。">
+		<Card title="好友列表" description={`共 ${visibleFriends.length} 位好友`}>
+			{#if visibleFriends.length === 0}
+				<EmptyState title="还没有好友" description="添加好友或使用配对邀请后即可通过隧道访问彼此的主页与服务。">
 					{#snippet action()}
-						<Button variant="primary" onclick={openCreateForm}>添加第一个好友</Button>
+						<div class="flex flex-wrap justify-center gap-2">
+							<Button variant="primary" onclick={openCreateForm}>添加第一个好友</Button>
+							<Button onclick={() => openPairing('join')}>配对添加好友</Button>
+						</div>
 					{/snippet}
 				</EmptyState>
 			{:else}
 				<ul class="space-y-3">
-					{#each friends as friend (friend.id)}
+					{#each visibleFriends as friend (friend.id)}
 						<li class="rounded-lg border border-slate-800 bg-slate-950/40 p-4">
 							<div class="flex flex-wrap items-start justify-between gap-4">
 								<div class="min-w-0 space-y-1">

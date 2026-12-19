@@ -81,3 +81,32 @@ export type ServicePatch = Partial<Omit<ServiceInput, 'name'>> & {
 };
 
 export const HOME_SERVICE_NAME = '@';
+
+export interface PairInviteResponse {
+	invite_id: string;
+	link: string;
+	code: string;
+	expires_at: string;
+}
+
+export interface PairFriendInfo {
+	id: string;
+	alias: string;
+	display_name: string;
+	identity_public: string;
+	peer_public: string;
+	has_psk: boolean;
+	whip_urls: string[];
+	enabled: boolean;
+}
+
+export interface PairJoinInput {
+	link: string;
+	code: string;
+	display_name?: string;
+	whip_urls?: string[];
+}
+
+export interface PairJoinResponse {
+	friend: PairFriendInfo;
+}

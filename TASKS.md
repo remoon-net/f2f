@@ -105,11 +105,12 @@
       - 验收：双实例集成测试（可复用 mock linker）完成生成邀请→加入→双方 friends 写入（密钥/PSK/whip_urls/alias 正确、pairing_code 清空、peer_public 回写）→双向互访；错误码/过期/重复使用/尝试超限失败；`go test ./...` 通过
       - 依赖：T13
       - 验证：`go test ./...` 与全量检查通过；新增 pair service 单测（邀请创建/链接/过期/错误码/次数/握手缺失/公钥不一致/ServeJoin 错误映射）、http 路由测试（main_test）与双实例 mock linker 集成测试（完整配对→双方 friends 校验→双向互访，错误码/尝试超限/重复使用/非法链接失败）
-- [ ] T15 配对 UI（好友页）
+- [x] T15 配对 UI（好友页）
       - 对应：AC-4
       - 范围：只改 `web/src/**`、`web/package.json`、`web/pnpm-lock.yaml` 及测试；新增已确认依赖 `qrcode`；好友页增加「配对好友」：生成邀请（链接复制、二维码、6 位码、过期提示）与加入邀请（粘贴链接 + 6 位码 + 提交），错误/成功反馈并刷新好友列表；补充 api 类型/调用
       - 验收：`pnpm -C web check` 通过；`pnpm -C web dev` 下浏览器验证生成邀请二维码/复制/过期展示与加入邀请错误/成功流程
       - 依赖：T14
+      - 验证：`pnpm -C web check` 通过；`pnpm -C web dev` + 浏览器验证真实后端无 linker 时错误提示、mock 邀请展示（二维码 data URL、6 位码、倒计时/到期时间、链接复制成功通知）、加入邀请错误提示与成功提交后好友列表刷新；待配对占位好友在列表中隐藏
 - [ ] T16 阶段 4 验收
       - 对应：AC-4
       - 范围：测试与必要修复；`go test ./...`、`pnpm -C web check` 与 dev 验证；不改验收标准
