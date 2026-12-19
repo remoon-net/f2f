@@ -1,0 +1,325 @@
+package node
+
+import (
+	"encoding/hex"
+	"reflect"
+	"strings"
+	"sync"
+	"testing"
+
+	"remoon.net/well-f2f/sdk"
+
+	"remoon.net/well-net/internal/store"
+)
+
+type fakeNode struct {
+	mu            sync.Mutex
+	addPeers      []sdk.PeerConfig
+	updatePeers   []sdk.PeerConfig
+	removedPeers  []string
+	deviceOptions []sdk.DeviceOptions
+	linkURLSets   [][]string
+}
+
+func (n *fakeNode) AddPeer(p sdk.PeerConfig) error {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.addPeers = append(n.addPeers, p)
+	return nil
+}
+
+func (n *fakeNode) UpdatePeer(p sdk.PeerConfig) error {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.updatePeers = append(n.updatePeers, p)
+	return nil
+}
+
+func (n *fakeNode) RemovePeer(name string) error {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.removedPeers = append(n.removedPeers, name)
+	return nil
+}
+
+func (n *fakeNode) SetDeviceOptions(opts sdk.DeviceOptions) error {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.deviceOptions = append(n.deviceOptions, opts)
+	return nil
+}
+
+func (n *fakeNode) SetLinkURLs(urls []string) error {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.linkURLSets = append(n.linkURLSets, append([]string(nil), urls...))
+	return nil
+}
+
+func (n *fakeNode) reset() {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.addPeers = nil
+	n.updatePeers = nil
+	n.removedPeers = nil
+	n.deviceOptions = nil
+	n.linkURLSets = nil
+}
+
+func (n *fakeNode) snapshot() (adds []sdk.PeerConfig, updates []sdk.PeerConfig, removed []string, devices []sdk.DeviceOptions, linkSets [][]string) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	return append([]sdk.PeerConfig(nil), n.addPeers...),
+		append([]sdk.PeerConfig(nil), n.updatePeers...),
+		append([]string(nil), n.removedPeers...),
+		append([]sdk.DeviceOptions(nil), n.deviceOptions...),
+		append([][]string(nil), n.linkURLSets...)
+}
+
+type fakeStore struct {
+	settings      store.Settings
+	friends       []store.Friend
+	linkers       []store.Linker
+	statusUpdates map[string]string
+}
+
+func (s *fakeStore) GetSettings() (store.Settings, error) {
+	return s.settings, nil
+}
+
+func (s *fakeStore) ListFriends() ([]store.Friend, error) {
+	return append([]store.Friend(nil), s.friends...), nil
+}
+
+func (s *fakeStore) ListLinkers() ([]store.Linker, error) {
+	return append([]store.Linker(nil), s.linkers...), nil
+}
+
+func (s *fakeStore) SetLinkerStatus(id, status string) error {
+	if s.statusUpdates == nil {
+		s.statusUpdates = make(map[string]string)
+	}
+	s.statusUpdates[id] = status
+	return nil
+}
+
+func testFriend(id, alias string) store.Friend {
+	return store.Friend{
+		ID:              id,
+		Alias:           alias,
+		IdentityPrivate: strings.Repeat("11", 32),
+		IdentityPublic:  strings.Repeat("22", 32),
+		PeerPublic:      strings.Repeat("33", 32),
+		PSK:             strings.Repeat("44", 32),
+		WhipURLs:        []string{"wss://whip/" + alias},
+		Enabled:         true,
+	}
+}
+
+func TestCoordinatorSyncMappingAndDiff(t *testing.T) {
+	fs := &fakeStore{
+		settings: store.Settings{StunURLs: []string{"stun:a:3478"}},
+		friends: []store.Friend{
+			testFriend("f-alice", "alice"),
+			func() store.Friend {
+				f := testFriend("f-bob", "bob")
+				f.Enabled = false
+				return f
+			}(),
+			func() store.Friend {
+				f := testFriend("f-carol", "carol")
+				f.PSK = ""
+				f.PairingCode = "123456"
+				f.WhipURLs = nil
+				return f
+			}(),
+		},
+		linkers: []store.Linker{
+			{ID: "l-1", Linker: "ws://link/1"},
+			{ID: "l-2", Linker: "ws://link/2", Disabled: true},
+		},
+	}
+	fn := &fakeNode{}
+	c := New(fn, fs)
+
+	if err := c.Sync(); err != nil {
+		t.Fatalf("Sync: %v", err)
+	}
+	adds, updates, removed, devices, linkSets := fn.snapshot()
+	if len(devices) != 1 || !reflect.DeepEqual(devices[0].Direct.STUN, []string{"stun:a:3478"}) {
+		t.Fatalf("device options = %+v", devices)
+	}
+	if len(adds) != 2 || adds[0].Name != "alice" || adds[1].Name != "carol" {
+		t.Fatalf("added peers = %+v", adds)
+	}
+	if len(removed) != 0 {
+		t.Fatalf("removed peers = %v", removed)
+	}
+	alice := adds[0]
+	priv, _ := hex.DecodeString(strings.Repeat("11", 32))
+	pub, _ := hex.DecodeString(strings.Repeat("22", 32))
+	peerPub, _ := hex.DecodeString(strings.Repeat("33", 32))
+	psk, _ := hex.DecodeString(strings.Repeat("44", 32))
+	if !reflect.DeepEqual(alice.Dial.Identity.Private, priv) ||
+		!reflect.DeepEqual(alice.Dial.Identity.Public, pub) ||
+		!reflect.DeepEqual(alice.Dial.PeerPublic, peerPub) ||
+		!reflect.DeepEqual(alice.Dial.PSK, psk) {
+		t.Errorf("alice dial keys mismatch: %+v", alice.Dial)
+	}
+	if !reflect.DeepEqual(alice.WhipURLs, []string{"wss://whip/alice"}) || !alice.Offerer {
+		t.Errorf("alice config = %+v", alice)
+	}
+	if !reflect.DeepEqual(alice.Direct.STUN, []string{"stun:a:3478"}) {
+		t.Errorf("alice direct = %+v", alice.Direct)
+	}
+	carol := adds[1]
+	if len(carol.Dial.PSK) != 0 || carol.Dial.PairingCode != "123456" {
+		t.Errorf("carol dial = %+v", carol.Dial)
+	}
+	if len(linkSets) != 1 || !reflect.DeepEqual(linkSets[0], []string{"ws://link/1"}) {
+		t.Fatalf("link url sets = %v", linkSets)
+	}
+	if fs.statusUpdates["l-1"] != LinkerStatusConnecting || fs.statusUpdates["l-2"] != LinkerStatusDisabled {
+		t.Fatalf("status updates = %+v", fs.statusUpdates)
+	}
+
+	// Idempotent sync should not touch the node again.
+	fn.reset()
+	if err := c.Sync(); err != nil {
+		t.Fatalf("second Sync: %v", err)
+	}
+	adds, updates, removed, devices, linkSets = fn.snapshot()
+	if len(adds) != 0 || len(updates) != 0 || len(removed) != 0 || len(devices) != 0 || len(linkSets) != 0 {
+		t.Fatalf("second sync made changes: adds=%v updates=%v removed=%v devices=%v links=%v", adds, updates, removed, devices, linkSets)
+	}
+
+	// STUN change updates device options and existing peers.
+	fs.settings.StunURLs = []string{"stun:b:3478"}
+	fn.reset()
+	if err := c.Sync(); err != nil {
+		t.Fatalf("Sync after stun change: %v", err)
+	}
+	_, updates, _, devices, _ = fn.snapshot()
+	if len(devices) != 1 || !reflect.DeepEqual(devices[0].Direct.STUN, []string{"stun:b:3478"}) {
+		t.Fatalf("updated device options = %+v", devices)
+	}
+	if len(updates) != 2 || !reflect.DeepEqual(updates[0].Direct.STUN, []string{"stun:b:3478"}) {
+		t.Fatalf("updated peers = %+v", updates)
+	}
+
+	// Disabling a friend removes the peer; disabling l-1 and enabling l-2 swaps link URLs.
+	fs.friends[0].Enabled = false
+	fs.friends[1].Enabled = true
+	fs.linkers[0].Disabled = true
+	fs.linkers[1].Disabled = false
+	fn.reset()
+	if err := c.Sync(); err != nil {
+		t.Fatalf("Sync after disable: %v", err)
+	}
+	adds, updates, removed, _, linkSets = fn.snapshot()
+	if !reflect.DeepEqual(removed, []string{"alice"}) {
+		t.Fatalf("removed peers = %v", removed)
+	}
+	if len(updates) != 0 || len(adds) != 1 || adds[0].Name != "bob" {
+		t.Fatalf("adds=%v updates=%v", adds, updates)
+	}
+	if len(linkSets) != 1 || !reflect.DeepEqual(linkSets[0], []string{"ws://link/2"}) {
+		t.Fatalf("link url sets = %v", linkSets)
+	}
+	if fs.statusUpdates["l-1"] != LinkerStatusDisabled || fs.statusUpdates["l-2"] != LinkerStatusConnecting {
+		t.Fatalf("status updates = %+v", fs.statusUpdates)
+	}
+}
+
+func TestCoordinatorActions(t *testing.T) {
+	friend := testFriend("f-alice", "alice")
+	fs := &fakeStore{
+		friends: []store.Friend{friend},
+		linkers: []store.Linker{{ID: "l-1", Linker: "ws://link/1"}},
+	}
+	fn := &fakeNode{}
+	c := New(fn, fs)
+	if err := c.Sync(); err != nil {
+		t.Fatalf("Sync: %v", err)
+	}
+
+	fn.reset()
+	if err := c.HandleEvent(store.Event{Collection: store.CollectionFriends, RecordID: "f-alice", Action: store.ActionDisconnect}); err != nil {
+		t.Fatalf("disconnect friend: %v", err)
+	}
+	_, _, removed, _, _ := fn.snapshot()
+	if !reflect.DeepEqual(removed, []string{"alice"}) {
+		t.Fatalf("disconnect removed peers = %v", removed)
+	}
+
+	fn.reset()
+	if err := c.Sync(); err != nil {
+		t.Fatalf("Sync while disconnected: %v", err)
+	}
+	adds, _, removed, _, _ := fn.snapshot()
+	if len(adds) != 0 || len(removed) != 0 {
+		t.Fatalf("disconnected friend reconnected unexpectedly: adds=%v removed=%v", adds, removed)
+	}
+
+	fn.reset()
+	if err := c.HandleEvent(store.Event{Collection: store.CollectionFriends, RecordID: "f-alice", Action: store.ActionReconnect}); err != nil {
+		t.Fatalf("reconnect friend: %v", err)
+	}
+	adds, _, _, _, _ = fn.snapshot()
+	if len(adds) != 1 || adds[0].Name != "alice" {
+		t.Fatalf("reconnect adds = %v", adds)
+	}
+
+	// Reconnect on an active friend rebuilds it (remove then add).
+	fn.reset()
+	if err := c.HandleEvent(store.Event{Collection: store.CollectionFriends, RecordID: "f-alice", Action: store.ActionReconnect}); err != nil {
+		t.Fatalf("force reconnect friend: %v", err)
+	}
+	adds, _, removed, _, _ = fn.snapshot()
+	if !reflect.DeepEqual(removed, []string{"alice"}) || len(adds) != 1 || adds[0].Name != "alice" {
+		t.Fatalf("force reconnect removed=%v adds=%v", removed, adds)
+	}
+
+	fn.reset()
+	if err := c.HandleEvent(store.Event{Collection: store.CollectionLinkers, RecordID: "l-1", Action: store.ActionDisconnect}); err != nil {
+		t.Fatalf("disconnect linker: %v", err)
+	}
+	_, _, _, _, linkSets := fn.snapshot()
+	if len(linkSets) != 1 || len(linkSets[0]) != 0 {
+		t.Fatalf("disconnect linker url sets = %v", linkSets)
+	}
+	if fs.statusUpdates["l-1"] != LinkerStatusStopped {
+		t.Fatalf("linker status after disconnect = %q", fs.statusUpdates["l-1"])
+	}
+
+	fn.reset()
+	if err := c.Sync(); err != nil {
+		t.Fatalf("Sync while linker disconnected: %v", err)
+	}
+	_, _, _, _, linkSets = fn.snapshot()
+	if len(linkSets) != 0 {
+		t.Fatalf("disconnected linker re-added: %v", linkSets)
+	}
+
+	fn.reset()
+	if err := c.HandleEvent(store.Event{Collection: store.CollectionLinkers, RecordID: "l-1", Action: store.ActionReconnect}); err != nil {
+		t.Fatalf("reconnect linker: %v", err)
+	}
+	_, _, _, _, linkSets = fn.snapshot()
+	if len(linkSets) != 1 || !reflect.DeepEqual(linkSets[0], []string{"ws://link/1"}) {
+		t.Fatalf("reconnect linker url sets = %v", linkSets)
+	}
+	if fs.statusUpdates["l-1"] != LinkerStatusConnecting {
+		t.Fatalf("linker status after reconnect = %q", fs.statusUpdates["l-1"])
+	}
+
+	// Reconnect on an active linker removes the URL then re-adds it.
+	fn.reset()
+	if err := c.HandleEvent(store.Event{Collection: store.CollectionLinkers, RecordID: "l-1", Action: store.ActionReconnect}); err != nil {
+		t.Fatalf("force reconnect linker: %v", err)
+	}
+	_, _, _, _, linkSets = fn.snapshot()
+	if len(linkSets) != 2 || len(linkSets[0]) != 0 || !reflect.DeepEqual(linkSets[1], []string{"ws://link/1"}) {
+		t.Fatalf("force reconnect linker url sets = %v", linkSets)
+	}
+}

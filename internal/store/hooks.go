@@ -14,6 +14,10 @@ const (
 	actionReload     = "reload"
 	actionReconnect  = "reconnect"
 	actionDisconnect = "disconnect"
+
+	ActionReload     = actionReload
+	ActionReconnect  = actionReconnect
+	ActionDisconnect = actionDisconnect
 )
 
 var allowedActions = map[string][]string{
@@ -44,6 +48,12 @@ func (s *Store) registerHooks() {
 
 	app.OnRecordCreate(friendsCollection).BindFunc(s.syncFriendBeforeSave)
 	app.OnRecordUpdate(friendsCollection).BindFunc(s.syncFriendBeforeSave)
+
+	for _, collection := range []string{settingsCollection, friendsCollection, servicesCollection, linkersCollection} {
+		app.OnRecordAfterCreateSuccess(collection).BindFunc(s.handleRecordChanged)
+		app.OnRecordAfterUpdateSuccess(collection).BindFunc(s.handleRecordChanged)
+		app.OnRecordAfterDeleteSuccess(collection).BindFunc(s.handleRecordChanged)
+	}
 
 	// PocketBase unhides hidden fields for superuser responses; loopback
 	// requests run as superuser, so enforce the friend secret redaction here.
@@ -98,16 +108,19 @@ func (s *Store) handleUpdateRequest(e *core.RecordRequestEvent) error {
 	}
 
 	e.Record.Set("do_action", "")
-	if err := s.executeAction(e.Collection.Name, action, e.Record); err != nil {
+	collection := e.Collection.Name
+	recordID := e.Record.Id
+	if err := e.Next(); err != nil {
 		return err
 	}
-	return e.Next()
+	return s.emit(Event{Collection: collection, RecordID: recordID, Action: action})
 }
 
-// executeAction is the stage-1 hook framework; concrete reload/reconnect/
-// disconnect handlers are wired in stage 2.
-func (s *Store) executeAction(_, _ string, _ *core.Record) error {
-	return nil
+func (s *Store) handleRecordChanged(e *core.RecordEvent) error {
+	if err := e.Next(); err != nil {
+		return err
+	}
+	return s.emit(Event{Collection: e.Record.Collection().Name, RecordID: e.Record.Id})
 }
 
 func (s *Store) syncFriendBeforeSave(e *core.RecordEvent) error {

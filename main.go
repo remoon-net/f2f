@@ -25,6 +25,7 @@ import (
 	"remoon.net/well-f2f/relay"
 	"remoon.net/well-f2f/sdk"
 	"remoon.net/well-net/internal/caddymod"
+	"remoon.net/well-net/internal/node"
 	"remoon.net/well-net/internal/store"
 	"remoon.net/well-net/web"
 )
@@ -68,16 +69,22 @@ func run() error {
 		return err
 	}
 
-	node, err := sdk.NewNode(skeletonNodeConfig{})
+	sdkNode, err := sdk.NewNode(emptyNodeConfig{})
 	if err != nil {
 		return fmt.Errorf("启动隧道节点失败: %w", err)
 	}
-	defer node.Close()
+	defer sdkNode.Close()
+
+	coord := node.New(sdkNode, st)
+	st.OnEvent(coord.HandleEvent)
+	if err := coord.Sync(); err != nil {
+		return fmt.Errorf("同步隧道节点配置失败: %w", err)
+	}
 
 	caddymod.SetRuntime(&caddymod.Runtime{
 		PB:     pbHandler,
 		Web:    webHandler,
-		Tunnel: newTunnelHandler(node),
+		Tunnel: newTunnelHandler(sdkNode),
 		Info:   newHomeInfoProvider(st),
 	})
 
@@ -271,11 +278,11 @@ func newWebHandler() (http.Handler, error) {
 	return http.FileServer(http.FS(buildFS)), nil
 }
 
-type skeletonNodeConfig struct{}
+type emptyNodeConfig struct{}
 
-func (skeletonNodeConfig) Direct() relay.DirectConfig { return relay.DirectConfig{} }
-func (skeletonNodeConfig) Peers() []sdk.PeerConfig    { return nil }
-func (skeletonNodeConfig) Device() (*sdk.DeviceConfig, bool) {
+func (emptyNodeConfig) Direct() relay.DirectConfig { return relay.DirectConfig{} }
+func (emptyNodeConfig) Peers() []sdk.PeerConfig    { return nil }
+func (emptyNodeConfig) Device() (*sdk.DeviceConfig, bool) {
 	return nil, false
 }
 

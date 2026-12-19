@@ -14,6 +14,11 @@ const (
 	servicesCollection = "services"
 	linkersCollection  = "linkers"
 
+	CollectionSettings = settingsCollection
+	CollectionFriends  = friendsCollection
+	CollectionServices = servicesCollection
+	CollectionLinkers  = linkersCollection
+
 	labelPattern       = `^[a-z0-9-]{1,32}$`
 	serviceNamePattern = `^(@|[a-z0-9-]{1,32})$`
 	hex32Pattern       = `^[0-9a-f]{64}$`

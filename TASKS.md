@@ -34,11 +34,12 @@
       - 验证：`go test ./internal/caddymod/...` 与全量检查通过；启动后用 curl PATCH settings 与新增 service，`/.well-known/well-net.json` 与主页立即反映变化
 
 ## 阶段 2：配置生效
-- [ ] T4 动态 sdk 节点配置（friends/settings/linkers → sdk）
+- [x] T4 动态 sdk 节点配置（friends/settings/linkers → sdk）
       - 对应：AC-2
       - 范围：只改 `internal/store/`（事件/触发所需）、新增 sdk 协调包（如 `internal/node/`）、`main.go` 及测试；启动时按 store 加载节点，PB hooks 增量同步：`settings.stun_urls` → Direct STUN（`SetDeviceOptions`），启用的 `friends` → `sdk.PeerConfig`（alias、identity_private/public、peer_public、psk、pairing_code、whip_urls；`AddPeer`/`UpdatePeer`/`RemovePeer`），未禁用的 `linkers` → `SetLinkURLs`；`linkers.status` 写配置态（connecting/stopped/disabled）；实现 friends/linkers 的 `do_action` reconnect/disconnect 并清空
       - 验收：`go test ./internal/...` 与 `go test ./...` 通过（配置映射、启停与增删改同步、do_action 执行与清空、STUN 更新）；启动后改动三表配置节点同步变化
       - 依赖：T3
+      - 验证：`go test ./...` 与全量检查通过（新增 coordinator 映射/增量同步/do_action 单测与 PB API 集成测试）；启动后 curl 创建好友与 linker、PATCH do_action，确认 do_action 清空且 linker status 在 connecting/stopped 间同步
 - [ ] T5 services → Caddyfile 路由与热重载
       - 对应：AC-2
       - 范围：只改 `internal/caddymod/`、`internal/store/`（事件/触发所需）、`main.go` 及测试；按启用的 services 生成 Caddyfile 路由（`<name>.well-net.localhost` 反代 upstream；启用 `@` 时 `well.localhost` 主页反代其 upstream 且 `/.well-known/well-net.json` 仍由 `wellnet_home` 优先处理，否则主页用 `wellnet_home`）；配置变化与 `do_action=reload` 时重建并 `caddy.Load` 热重载，加载失败保留旧配置

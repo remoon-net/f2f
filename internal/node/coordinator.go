@@ -1,0 +1,388 @@
+package node
+
+import (
+	"encoding/hex"
+	"fmt"
+	"reflect"
+	"slices"
+	"sort"
+	"sync"
+
+	"remoon.net/well-f2f/relay"
+	"remoon.net/well-f2f/sdk"
+	"remoon.net/well-f2f/tunnel"
+
+	"remoon.net/well-net/internal/store"
+)
+
+const (
+	LinkerStatusConnecting = "connecting"
+	LinkerStatusStopped    = "stopped"
+	LinkerStatusDisabled   = "disabled"
+)
+
+// SDKNode is the subset of *sdk.Node used by the coordinator.
+type SDKNode interface {
+	AddPeer(sdk.PeerConfig) error
+	UpdatePeer(sdk.PeerConfig) error
+	RemovePeer(string) error
+	SetDeviceOptions(sdk.DeviceOptions) error
+	SetLinkURLs([]string) error
+}
+
+// ConfigStore is the subset of *store.Store used by the coordinator.
+type ConfigStore interface {
+	GetSettings() (store.Settings, error)
+	ListFriends() ([]store.Friend, error)
+	ListLinkers() ([]store.Linker, error)
+	SetLinkerStatus(id, status string) error
+}
+
+type linkerStatusUpdate struct {
+	id     string
+	status string
+}
+
+// Coordinator reconciles the sdk node with the store configuration.
+type Coordinator struct {
+	node  SDKNode
+	store ConfigStore
+	mu    sync.Mutex
+
+	stunApplied bool
+	lastSTUN    []string
+
+	appliedPeers map[string]sdk.PeerConfig
+
+	linksApplied bool
+	appliedLinks map[string]struct{}
+
+	disconnectedFriends   map[string]bool
+	forceReconnectFriends map[string]bool
+	disconnectedLinkers   map[string]bool
+	forceReconnectLinkers map[string]bool
+	appliedLinkerStatus   map[string]string
+}
+
+func New(n SDKNode, st ConfigStore) *Coordinator {
+	return &Coordinator{
+		node:                  n,
+		store:                 st,
+		appliedPeers:          make(map[string]sdk.PeerConfig),
+		appliedLinks:          make(map[string]struct{}),
+		disconnectedFriends:   make(map[string]bool),
+		forceReconnectFriends: make(map[string]bool),
+		disconnectedLinkers:   make(map[string]bool),
+		forceReconnectLinkers: make(map[string]bool),
+		appliedLinkerStatus:   make(map[string]string),
+	}
+}
+
+// HandleEvent applies store mutations and do_action requests to the node.
+func (c *Coordinator) HandleEvent(ev store.Event) error {
+	switch ev.Collection {
+	case store.CollectionSettings, store.CollectionFriends, store.CollectionLinkers:
+	default:
+		return nil
+	}
+
+	if ev.Action == "" {
+		return c.Sync()
+	}
+
+	c.mu.Lock()
+	switch ev.Collection {
+	case store.CollectionFriends:
+		switch ev.Action {
+		case store.ActionDisconnect:
+			c.disconnectedFriends[ev.RecordID] = true
+			delete(c.forceReconnectFriends, ev.RecordID)
+		case store.ActionReconnect:
+			delete(c.disconnectedFriends, ev.RecordID)
+			c.forceReconnectFriends[ev.RecordID] = true
+		}
+	case store.CollectionLinkers:
+		switch ev.Action {
+		case store.ActionDisconnect:
+			c.disconnectedLinkers[ev.RecordID] = true
+			delete(c.forceReconnectLinkers, ev.RecordID)
+		case store.ActionReconnect:
+			delete(c.disconnectedLinkers, ev.RecordID)
+			c.forceReconnectLinkers[ev.RecordID] = true
+		}
+	}
+	c.mu.Unlock()
+	return c.Sync()
+}
+
+// Sync reconciles the node with the current store state.
+func (c *Coordinator) Sync() error {
+	c.mu.Lock()
+	updates, err := c.syncLocked()
+	c.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	for _, u := range updates {
+		if err := c.store.SetLinkerStatus(u.id, u.status); err != nil {
+			c.mu.Lock()
+			delete(c.appliedLinkerStatus, u.id)
+			c.mu.Unlock()
+			return err
+		}
+	}
+	return nil
+}
+
+func (c *Coordinator) syncLocked() ([]linkerStatusUpdate, error) {
+	settings, err := c.store.GetSettings()
+	if err != nil {
+		return nil, err
+	}
+	stun := append([]string{}, settings.StunURLs...)
+	direct := relay.DirectConfig{STUN: stun}
+	if !c.stunApplied || !slices.Equal(c.lastSTUN, stun) {
+		if err := c.node.SetDeviceOptions(sdk.DeviceOptions{Direct: direct}); err != nil {
+			return nil, err
+		}
+		c.lastSTUN = stun
+		c.stunApplied = true
+	}
+
+	if err := c.syncPeersLocked(direct); err != nil {
+		return nil, err
+	}
+	return c.syncLinkersLocked()
+}
+
+func (c *Coordinator) syncPeersLocked(direct relay.DirectConfig) error {
+	friends, err := c.store.ListFriends()
+	if err != nil {
+		return err
+	}
+
+	existingIDs := make(map[string]struct{}, len(friends))
+	desired := make(map[string]sdk.PeerConfig, len(friends))
+	for _, f := range friends {
+		existingIDs[f.ID] = struct{}{}
+		if !f.Enabled {
+			delete(c.disconnectedFriends, f.ID)
+			delete(c.forceReconnectFriends, f.ID)
+			continue
+		}
+		if c.disconnectedFriends[f.ID] {
+			delete(c.forceReconnectFriends, f.ID)
+			continue
+		}
+		cfg, err := peerConfigFromFriend(f, direct)
+		if err != nil {
+			return err
+		}
+		desired[f.Alias] = cfg
+	}
+	for id := range c.disconnectedFriends {
+		if _, ok := existingIDs[id]; !ok {
+			delete(c.disconnectedFriends, id)
+		}
+	}
+	for id := range c.forceReconnectFriends {
+		if _, ok := existingIDs[id]; !ok {
+			delete(c.forceReconnectFriends, id)
+		}
+	}
+
+	for _, f := range friends {
+		if !c.forceReconnectFriends[f.ID] {
+			continue
+		}
+		delete(c.forceReconnectFriends, f.ID)
+		if _, ok := c.appliedPeers[f.Alias]; !ok {
+			continue
+		}
+		if err := c.node.RemovePeer(f.Alias); err != nil {
+			return err
+		}
+		delete(c.appliedPeers, f.Alias)
+	}
+
+	for alias := range c.appliedPeers {
+		if _, ok := desired[alias]; ok {
+			continue
+		}
+		if err := c.node.RemovePeer(alias); err != nil {
+			return err
+		}
+		delete(c.appliedPeers, alias)
+	}
+
+	aliases := make([]string, 0, len(desired))
+	for alias := range desired {
+		aliases = append(aliases, alias)
+	}
+	sort.Strings(aliases)
+	for _, alias := range aliases {
+		want := desired[alias]
+		if have, ok := c.appliedPeers[alias]; ok {
+			if reflect.DeepEqual(have, want) {
+				continue
+			}
+			if err := c.node.UpdatePeer(want); err != nil {
+				return err
+			}
+		} else if err := c.node.AddPeer(want); err != nil {
+			return err
+		}
+		c.appliedPeers[alias] = want
+	}
+	return nil
+}
+
+func (c *Coordinator) syncLinkersLocked() ([]linkerStatusUpdate, error) {
+	linkers, err := c.store.ListLinkers()
+	if err != nil {
+		return nil, err
+	}
+
+	type linkerEntry struct {
+		rec    store.Linker
+		status string
+		active bool
+	}
+	existingIDs := make(map[string]struct{}, len(linkers))
+	entries := make([]linkerEntry, 0, len(linkers))
+	desired := make(map[string]struct{}, len(linkers))
+	for _, l := range linkers {
+		existingIDs[l.ID] = struct{}{}
+		entry := linkerEntry{rec: l}
+		switch {
+		case l.Disabled:
+			delete(c.disconnectedLinkers, l.ID)
+			delete(c.forceReconnectLinkers, l.ID)
+			entry.status = LinkerStatusDisabled
+		case c.disconnectedLinkers[l.ID]:
+			delete(c.forceReconnectLinkers, l.ID)
+			entry.status = LinkerStatusStopped
+		default:
+			entry.status = LinkerStatusConnecting
+			entry.active = true
+			desired[l.Linker] = struct{}{}
+		}
+		entries = append(entries, entry)
+	}
+	for id := range c.disconnectedLinkers {
+		if _, ok := existingIDs[id]; !ok {
+			delete(c.disconnectedLinkers, id)
+		}
+	}
+	for id := range c.forceReconnectLinkers {
+		if _, ok := existingIDs[id]; !ok {
+			delete(c.forceReconnectLinkers, id)
+		}
+	}
+
+	for _, entry := range entries {
+		if !c.forceReconnectLinkers[entry.rec.ID] {
+			continue
+		}
+		delete(c.forceReconnectLinkers, entry.rec.ID)
+		if !entry.active {
+			continue
+		}
+		if _, ok := c.appliedLinks[entry.rec.Linker]; !ok {
+			continue
+		}
+		delete(c.appliedLinks, entry.rec.Linker)
+		if err := c.node.SetLinkURLs(sortedStringSet(c.appliedLinks)); err != nil {
+			return nil, err
+		}
+		c.linksApplied = true
+	}
+
+	if !c.linksApplied || !equalStringSets(c.appliedLinks, desired) {
+		if err := c.node.SetLinkURLs(sortedStringSet(desired)); err != nil {
+			return nil, err
+		}
+		c.appliedLinks = desired
+		c.linksApplied = true
+	}
+
+	updates := make([]linkerStatusUpdate, 0, len(entries))
+	for _, entry := range entries {
+		if c.appliedLinkerStatus[entry.rec.ID] == entry.status {
+			continue
+		}
+		c.appliedLinkerStatus[entry.rec.ID] = entry.status
+		updates = append(updates, linkerStatusUpdate{id: entry.rec.ID, status: entry.status})
+	}
+	for id := range c.appliedLinkerStatus {
+		if _, ok := existingIDs[id]; !ok {
+			delete(c.appliedLinkerStatus, id)
+		}
+	}
+	return updates, nil
+}
+
+func peerConfigFromFriend(f store.Friend, direct relay.DirectConfig) (sdk.PeerConfig, error) {
+	priv, err := decodeHex("identity_private", f.IdentityPrivate)
+	if err != nil {
+		return sdk.PeerConfig{}, err
+	}
+	pub, err := decodeHex("identity_public", f.IdentityPublic)
+	if err != nil {
+		return sdk.PeerConfig{}, err
+	}
+	peerPub, err := decodeHex("peer_public", f.PeerPublic)
+	if err != nil {
+		return sdk.PeerConfig{}, err
+	}
+	psk, err := decodeHex("psk", f.PSK)
+	if err != nil {
+		return sdk.PeerConfig{}, err
+	}
+	return sdk.PeerConfig{
+		Name: f.Alias,
+		ManagerConfig: relay.ManagerConfig{
+			WhipURLs: append([]string(nil), f.WhipURLs...),
+			Dial: tunnel.DialConfig{
+				Identity:    tunnel.Identity{Private: priv, Public: pub},
+				PeerPublic:  peerPub,
+				PSK:         psk,
+				PairingCode: f.PairingCode,
+			},
+			Direct:  direct,
+			Offerer: true,
+		},
+	}, nil
+}
+
+func decodeHex(field, value string) ([]byte, error) {
+	if value == "" {
+		return nil, nil
+	}
+	b, err := hex.DecodeString(value)
+	if err != nil {
+		return nil, fmt.Errorf("friends.%s 无效 hex: %w", field, err)
+	}
+	return b, nil
+}
+
+func sortedStringSet(set map[string]struct{}) []string {
+	items := make([]string, 0, len(set))
+	for item := range set {
+		items = append(items, item)
+	}
+	sort.Strings(items)
+	return items
+}
+
+func equalStringSets(a, b map[string]struct{}) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for item := range a {
+		if _, ok := b[item]; !ok {
+			return false
+		}
+	}
+	return true
+}

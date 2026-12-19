@@ -3,6 +3,7 @@ package store
 import (
 	"sort"
 	"strings"
+	"sync"
 
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
 )
@@ -31,6 +32,9 @@ type Service struct {
 // app handlers. CRUD itself goes through PocketBase's built-in REST API.
 type Store struct {
 	app core.App
+
+	handlersMu sync.RWMutex
+	handlers   []EventHandler
 }
 
 func New(app core.App) *Store {
@@ -152,6 +156,43 @@ func settingRecordStrings(rec *core.Record) []string {
 	return out
 }
 
+type Friend struct {
+	ID              string
+	Alias           string
+	IdentityPrivate string
+	IdentityPublic  string
+	PeerPublic      string
+	PSK             string
+	PairingCode     string
+	WhipURLs        []string
+	Enabled         bool
+}
+
+func (s *Store) ListFriends() ([]Friend, error) {
+	records, err := s.app.FindAllRecords(friendsCollection)
+	if err != nil {
+		return nil, err
+	}
+	friends := make([]Friend, 0, len(records))
+	for _, rec := range records {
+		var whipURLs []string
+		_ = rec.UnmarshalJSONField("whip_urls", &whipURLs)
+		friends = append(friends, Friend{
+			ID:              rec.Id,
+			Alias:           rec.GetString("alias"),
+			IdentityPrivate: rec.GetString("identity_private"),
+			IdentityPublic:  rec.GetString("identity_public"),
+			PeerPublic:      rec.GetString("peer_public"),
+			PSK:             rec.GetString("psk"),
+			PairingCode:     rec.GetString("pairing_code"),
+			WhipURLs:        whipURLs,
+			Enabled:         rec.GetBool("enabled"),
+		})
+	}
+	sort.Slice(friends, func(i, j int) bool { return friends[i].Alias < friends[j].Alias })
+	return friends, nil
+}
+
 type Linker struct {
 	ID       string `json:"id"`
 	Name     string `json:"name"`
@@ -179,6 +220,18 @@ func (s *Store) ListLinkers() ([]Linker, error) {
 	}
 	sort.Slice(linkers, func(i, j int) bool { return linkers[i].Linker < linkers[j].Linker })
 	return linkers, nil
+}
+
+func (s *Store) SetLinkerStatus(id, status string) error {
+	rec, err := s.app.FindRecordById(linkersCollection, id)
+	if err != nil {
+		return err
+	}
+	if rec.GetString("status") == status {
+		return nil
+	}
+	rec.Set("status", status)
+	return s.app.Save(rec)
 }
 
 func (s *Store) ListEnabledServices() ([]Service, error) {
