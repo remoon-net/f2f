@@ -10,6 +10,11 @@ import (
 
 const maxAliasLen = 32
 
+// PlaceholderAlias is the friend alias used on the inviting side while pairing.
+func PlaceholderAlias(inviteID string) string {
+	return "pair-" + inviteID
+}
+
 // GeneratePSKHex returns a random 32-byte relationship PSK as hex.
 func GeneratePSKHex() (string, error) {
 	b := make([]byte, 32)

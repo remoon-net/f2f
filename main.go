@@ -26,6 +26,7 @@ import (
 	"remoon.net/well-f2f/sdk"
 	"remoon.net/well-net/internal/caddymod"
 	"remoon.net/well-net/internal/node"
+	"remoon.net/well-net/internal/pair"
 	"remoon.net/well-net/internal/store"
 	"remoon.net/well-net/web"
 )
@@ -56,7 +57,17 @@ func main() {
 func run() error {
 	pb := pocketbase.NewWithConfig(pocketbase.Config{HideStartBanner: true})
 	st := store.New(pb)
-	pbHandler, err := startPocketBase(pb)
+
+	sdkNode, err := sdk.NewNode(emptyNodeConfig{})
+	if err != nil {
+		return fmt.Errorf("启动隧道节点失败: %w", err)
+	}
+	defer sdkNode.Close()
+
+	coord := node.New(sdkNode, st)
+	pairSvc := pair.NewService(st, sdkNode, coord)
+
+	pbHandler, err := startPocketBase(pb, pairSvc)
 	if err != nil {
 		return err
 	}
@@ -69,16 +80,12 @@ func run() error {
 		return err
 	}
 
-	sdkNode, err := sdk.NewNode(emptyNodeConfig{})
-	if err != nil {
-		return fmt.Errorf("启动隧道节点失败: %w", err)
-	}
-	defer sdkNode.Close()
-
-	coord := node.New(sdkNode, st)
 	st.OnEvent(coord.HandleEvent)
 	if err := coord.Sync(); err != nil {
 		return fmt.Errorf("同步隧道节点配置失败: %w", err)
+	}
+	if err := pairSvc.Register(); err != nil {
+		return fmt.Errorf("注册配对服务失败: %w", err)
 	}
 
 	caddymod.SetRuntime(&caddymod.Runtime{
@@ -164,13 +171,14 @@ func newHomeInfoProvider(st *store.Store) caddymod.HomeInfoProvider {
 	}
 }
 
-func startPocketBase(pb *pocketbase.PocketBase) (http.Handler, error) {
+func startPocketBase(pb *pocketbase.PocketBase, pairSvc *pair.Service) (http.Handler, error) {
 	handlerCh := make(chan http.Handler, 1)
 	pb.OnServe().BindFunc(func(e *core.ServeEvent) error {
 		e.Server.Addr = adminHostPort
 		e.Listener = newMemListener()
 		e.InstallerFunc = installInitialSuperuser
 		bindLoopbackSuperuser(e.Router, e.App)
+		registerPairRoutes(e.Router, pairSvc)
 		if err := e.Next(); err != nil {
 			return err
 		}
@@ -201,6 +209,20 @@ func startPocketBase(pb *pocketbase.PocketBase) (http.Handler, error) {
 	case <-time.After(60 * time.Second):
 		return nil, errors.New("等待 PocketBase 启动超时")
 	}
+}
+
+func registerPairRoutes(r *router.Router[*core.RequestEvent], svc *pair.Service) {
+	if svc == nil {
+		return
+	}
+	r.POST("/api/wellnet/pair/invite", func(e *core.RequestEvent) error {
+		svc.ServeInvite(e.Response, e.Request)
+		return nil
+	})
+	r.POST("/api/wellnet/pair/join", func(e *core.RequestEvent) error {
+		svc.ServeJoin(e.Response, e.Request)
+		return nil
+	})
 }
 
 // installInitialSuperuser is PocketBase's InstallerFunc. It runs only when no

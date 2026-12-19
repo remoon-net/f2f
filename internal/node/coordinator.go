@@ -68,6 +68,8 @@ type Coordinator struct {
 	servicesApplied bool
 	appliedServices []string
 
+	internalServices map[string]http.Handler
+
 	disconnectedFriends   map[string]bool
 	forceReconnectFriends map[string]bool
 	disconnectedLinkers   map[string]bool
@@ -85,6 +87,7 @@ func newCoordinator(n SDKNode, st ConfigStore, forwarder *ServiceForwarder) *Coo
 		store:                 st,
 		forwarder:             forwarder,
 		appliedPeers:          make(map[string]sdk.PeerConfig),
+		internalServices:      make(map[string]http.Handler),
 		appliedLinks:          make(map[string]struct{}),
 		disconnectedFriends:   make(map[string]bool),
 		forceReconnectFriends: make(map[string]bool),
@@ -178,6 +181,26 @@ func (c *Coordinator) syncLocked() ([]linkerStatusUpdate, error) {
 	return updates, nil
 }
 
+// SetInternalService registers (or removes when handler is nil) an in-process
+// sdk service handler that is not backed by the services collection.
+func (c *Coordinator) SetInternalService(name string, handler http.Handler) error {
+	if name == "" {
+		return fmt.Errorf("internal service name is required")
+	}
+	c.mu.Lock()
+	if c.internalServices == nil {
+		c.internalServices = make(map[string]http.Handler)
+	}
+	if handler == nil {
+		delete(c.internalServices, name)
+	} else {
+		c.internalServices[name] = handler
+	}
+	c.servicesApplied = false
+	c.mu.Unlock()
+	return c.Sync()
+}
+
 func (c *Coordinator) syncServicesLocked() error {
 	services, err := c.store.ListEnabledServices()
 	if err != nil {
@@ -192,7 +215,13 @@ func (c *Coordinator) syncServicesLocked() error {
 		extras = append(extras, svc.Name)
 	}
 	sort.Strings(extras)
+	internalKeys := make([]string, 0, len(c.internalServices))
+	for name := range c.internalServices {
+		internalKeys = append(internalKeys, name)
+	}
+	sort.Strings(internalKeys)
 	keys := append([]string{homeInboundService}, extras...)
+	keys = append(keys, internalKeys...)
 	if c.servicesApplied && slices.Equal(c.appliedServices, keys) {
 		return nil
 	}
@@ -203,6 +232,9 @@ func (c *Coordinator) syncServicesLocked() error {
 			targetHost = key + ".well-net.localhost"
 		}
 		handlers[key] = c.forwarder.Handler(targetHost)
+	}
+	for name, handler := range c.internalServices {
+		handlers[name] = handler
 	}
 	if err := c.node.SetServices(handlers); err != nil {
 		return err
@@ -396,8 +428,10 @@ func peerConfigFromFriend(f store.Friend, direct relay.DirectConfig) (sdk.PeerCo
 	if err != nil {
 		return sdk.PeerConfig{}, err
 	}
+	pairing := f.PairingCode != "" && f.PeerPublic == ""
 	return sdk.PeerConfig{
-		Name: f.Alias,
+		Name:    f.Alias,
+		Pairing: pairing,
 		ManagerConfig: relay.ManagerConfig{
 			WhipURLs: append([]string(nil), f.WhipURLs...),
 			Dial: tunnel.DialConfig{

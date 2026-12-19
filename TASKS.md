@@ -99,11 +99,12 @@
       - 验收：`go test ./internal/pair/...` 与 store 测试通过（链接编解码、过期、错误码/尝试次数、PSK 生成、配对创建与回写）
       - 依赖：T12
       - 验证：`go test ./internal/pair/... ./internal/store/... ./...` 与全量检查通过（新增邀请生命周期/过期/失败次数、链接编解码、alias 派生、PSK 生成，store 迁移与配对创建/完成/删除测试）
-- [ ] T14 配对握手与 HTTP 接口
+- [x] T14 配对握手与 HTTP 接口
       - 对应：AC-4
       - 范围：只改 `internal/pair/`、`internal/node/`、`internal/store/`（必要时）、`main.go` 及测试；sdk 配对模式 `AddPeer` + 内部 `_pair` service + `OnPaired` 回写；B 生成长期身份 `AddPeer` 后经隧道调 `_pair`；新增 `POST /api/wellnet/pair/invite` 与 `POST /api/wellnet/pair/join`（PB Router，JSON 错误结构）；whip_urls 取启用 linkers 的 whip
       - 验收：双实例集成测试（可复用 mock linker）完成生成邀请→加入→双方 friends 写入（密钥/PSK/whip_urls/alias 正确、pairing_code 清空、peer_public 回写）→双向互访；错误码/过期/重复使用/尝试超限失败；`go test ./...` 通过
       - 依赖：T13
+      - 验证：`go test ./...` 与全量检查通过；新增 pair service 单测（邀请创建/链接/过期/错误码/次数/握手缺失/公钥不一致/ServeJoin 错误映射）、http 路由测试（main_test）与双实例 mock linker 集成测试（完整配对→双方 friends 校验→双向互访，错误码/尝试超限/重复使用/非法链接失败）
 - [ ] T15 配对 UI（好友页）
       - 对应：AC-4
       - 范围：只改 `web/src/**`、`web/package.json`、`web/pnpm-lock.yaml` 及测试；新增已确认依赖 `qrcode`；好友页增加「配对好友」：生成邀请（链接复制、二维码、6 位码、过期提示）与加入邀请（粘贴链接 + 6 位码 + 提交），错误/成功反馈并刷新好友列表；补充 api 类型/调用

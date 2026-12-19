@@ -14,6 +14,7 @@ import (
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
 
 	"remoon.net/well-net/internal/caddymod"
+	"remoon.net/well-net/internal/pair"
 	"remoon.net/well-net/internal/store"
 )
 
@@ -391,5 +392,54 @@ func TestHomeDiscoveryReflectsStoreChanges(t *testing.T) {
 	body := rec.Body.String()
 	if rec.Code != http.StatusOK || !strings.Contains(body, "<title>Alice</title>") || !strings.Contains(body, "<p>hi</p>") {
 		t.Errorf("homepage status = %d, body = %s", rec.Code, body)
+	}
+}
+
+func TestPairRoutesRegistered(t *testing.T) {
+	app := newTestPB(t)
+	st := store.New(app)
+	if err := st.EnsureDefaults(); err != nil {
+		t.Fatalf("EnsureDefaults: %v", err)
+	}
+	if err := installInitialSuperuser(app, nil, ""); err != nil {
+		t.Fatalf("installInitialSuperuser: %v", err)
+	}
+	r, err := apis.NewRouter(app)
+	if err != nil {
+		t.Fatalf("NewRouter: %v", err)
+	}
+	bindLoopbackSuperuser(r, app)
+	registerPairRoutes(r, pair.NewService(st, nil, nil))
+	mux, err := r.BuildMux()
+	if err != nil {
+		t.Fatalf("BuildMux: %v", err)
+	}
+
+	const loopback = "127.0.0.1:40000"
+	status, raw := doPBRequest(t, mux, http.MethodPost, "/api/wellnet/pair/invite", loopback, nil)
+	if status != http.StatusBadRequest {
+		t.Fatalf("invite without linker status = %d, body = %s", status, raw)
+	}
+	var inviteErr struct {
+		Status  int            `json:"status"`
+		Message string         `json:"message"`
+		Data    map[string]any `json:"data"`
+	}
+	if err := json.Unmarshal(raw, &inviteErr); err != nil {
+		t.Fatalf("decode invite error: %v; body = %s", err, raw)
+	}
+	if inviteErr.Status != http.StatusBadRequest || !strings.Contains(inviteErr.Message, "whip") {
+		t.Fatalf("unexpected invite error: %s", raw)
+	}
+
+	status, raw = doPBRequest(t, mux, http.MethodPost, "/api/wellnet/pair/join", loopback, map[string]any{
+		"link": "http://bad",
+		"code": "123456",
+	})
+	if status != http.StatusBadRequest {
+		t.Fatalf("join bad link status = %d, body = %s", status, raw)
+	}
+	if !strings.Contains(string(raw), "邀请链接无效") || !strings.Contains(string(raw), `"status":400`) {
+		t.Fatalf("unexpected join error: %s", raw)
 	}
 }

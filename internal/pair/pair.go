@@ -37,6 +37,8 @@ type Invite struct {
 	ExpiresAt  time.Time
 	Attempts   int
 	PeerPublic []byte
+	FriendID   string
+	Alias      string
 }
 
 func (i Invite) Expired(now time.Time) bool { return !now.Before(i.ExpiresAt) }
@@ -127,6 +129,62 @@ func (m *Manager) VerifyCode(id, code string) (Invite, error) {
 	return inv.snapshot(), nil
 }
 
+// SetFriend associates the invite with the host friend record and the
+// placeholder alias used as the sdk peer name while pairing.
+func (m *Manager) SetFriend(id, friendID, alias string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	inv, ok := m.invites[id]
+	if !ok {
+		return ErrInviteNotFound
+	}
+	if inv.Expired(m.now()) {
+		delete(m.invites, id)
+		return ErrInviteExpired
+	}
+	inv.FriendID = friendID
+	inv.Alias = alias
+	return nil
+}
+
+// Consume verifies the code and removes the invite atomically on success.
+func (m *Manager) Consume(id, code string) (Invite, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	inv, ok := m.invites[id]
+	if !ok {
+		return Invite{}, ErrInviteNotFound
+	}
+	if inv.Expired(m.now()) {
+		delete(m.invites, id)
+		return Invite{}, ErrInviteExpired
+	}
+	if subtle.ConstantTimeCompare([]byte(inv.Code), []byte(code)) != 1 {
+		inv.Attempts++
+		if inv.Attempts >= MaxAttempts {
+			delete(m.invites, id)
+			return Invite{}, ErrTooManyAttempts
+		}
+		return Invite{}, ErrInvalidCode
+	}
+	delete(m.invites, id)
+	return inv.snapshot(), nil
+}
+
+// SetPeerPublicByAlias records the peer static key for the invite whose
+// placeholder alias matches alias.
+func (m *Manager) SetPeerPublicByAlias(alias string, peerPublic []byte) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, inv := range m.invites {
+		if inv.Alias == alias {
+			inv.PeerPublic = append([]byte(nil), peerPublic...)
+			return true
+		}
+	}
+	return false
+}
+
 // SetPeerPublic records the peer static key observed during the pairing
 // handshake.
 func (m *Manager) SetPeerPublic(id string, peerPublic []byte) error {
@@ -144,6 +202,21 @@ func (m *Manager) SetPeerPublic(id string, peerPublic []byte) error {
 	return nil
 }
 
+// Has reports whether an unexpired invite exists for id.
+func (m *Manager) Has(id string) bool {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	inv, ok := m.invites[id]
+	if !ok {
+		return false
+	}
+	if inv.Expired(m.now()) {
+		delete(m.invites, id)
+		return false
+	}
+	return true
+}
+
 func (m *Manager) Delete(id string) {
 	m.mu.Lock()
 	delete(m.invites, id)
@@ -152,14 +225,19 @@ func (m *Manager) Delete(id string) {
 
 // Cleanup removes expired invites and returns how many were removed.
 func (m *Manager) Cleanup() int {
+	return len(m.CleanupExpired())
+}
+
+// CleanupExpired removes expired invites and returns their snapshots.
+func (m *Manager) CleanupExpired() []Invite {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	now := m.now()
-	removed := 0
+	var removed []Invite
 	for id, inv := range m.invites {
 		if inv.Expired(now) {
+			removed = append(removed, inv.snapshot())
 			delete(m.invites, id)
-			removed++
 		}
 	}
 	return removed
