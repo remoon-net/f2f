@@ -49,7 +49,7 @@ well-f2f 的桌面 GUI 前端：Go 单程序。内嵌 Caddy 作唯一路由前�
 - AC-2 及以后：进入对应阶段再定
 
 ## 5. 约束
-- 技术栈：Golang 1.27 + PocketBase v0.36.x + 内嵌 Caddy v2 + well-f2f sdk + MyGo（beta）+ pnpm + TypeScript + SvelteKit（adapter-static）
+- 技术栈：Golang 1.27 + PocketBase v0.43.x（`ganigeorgiev.com/pocketbase/pocketbase`）+ 内嵌 Caddy v2 + well-f2f sdk + MyGo（beta）+ pnpm + TypeScript + SvelteKit（adapter-static）
 - 监听：唯一 TCP 127.0.0.1:7799；PocketBase / 隧道 / 静态均零端口（进程内）
 - 安全：默认只监听本机 loopback；隧道加密沿用 well-f2f（Noise IK）
 - 依赖限制：不新增 Web 框架 / ORM；隧道只用 well-f2f sdk
@@ -142,7 +142,7 @@ DELETE /api/collections/linkers/records/{id}
 - 阶段 1 只落字段与 hook 空框架；具体动作（services `reload`、friends/linkers `reconnect`/`disconnect`）在阶段 2 实现；settings 不保留 `do_action`，阶段 2 再定
 
 ## 7. 未决问题
-- [x] PocketBase 版本确认：v0.36.1
+- [x] PocketBase 版本确认：v0.43.3（模块路径 `ganigeorgiev.com/pocketbase/pocketbase`）
 - [ ] well-f2f 依赖方式：本地 replace `../well-f2f` 的长期安排
 - [x] 主页服务使用特殊 service 名 `@`（替代 `home_upstream` 配置）
 - [ ] 好友配对流程（阶段 3/4 细化）
