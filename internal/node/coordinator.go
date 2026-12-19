@@ -3,10 +3,12 @@ package node
 import (
 	"encoding/hex"
 	"fmt"
+	"net"
 	"net/http"
 	"reflect"
 	"slices"
 	"sort"
+	"strconv"
 	"sync"
 
 	"remoon.net/well-f2f/relay"
@@ -23,8 +25,12 @@ const (
 
 	homeServiceName    = "@"
 	homeInboundService = "home"
-	localCaddyAddr     = "127.0.0.1:7799"
+	defaultLocalPort   = 7799
 )
+
+func localCaddyAddr(port int) string {
+	return net.JoinHostPort("127.0.0.1", strconv.Itoa(port))
+}
 
 // SDKNode is the subset of *sdk.Node used by the coordinator.
 type SDKNode interface {
@@ -78,7 +84,29 @@ type Coordinator struct {
 }
 
 func New(n SDKNode, st ConfigStore) *Coordinator {
-	return newCoordinator(n, st, NewServiceForwarder(localCaddyAddr))
+	return NewWithPort(n, st, defaultLocalPort)
+}
+
+// NewWithPort makes a Coordinator forwarding inbound services to local Caddy
+// listening on port.
+func NewWithPort(n SDKNode, st ConfigStore, port int) *Coordinator {
+	if port < 1 || port > 65535 {
+		port = defaultLocalPort
+	}
+	return newCoordinator(n, st, NewServiceForwarder(localCaddyAddr(port)))
+}
+
+// SetLocalPort retargets inbound service forwarding to the given local port
+// and re-registers the service handlers.
+func (c *Coordinator) SetLocalPort(port int) error {
+	if port < 1 || port > 65535 {
+		return fmt.Errorf("端口 %d 无效", port)
+	}
+	c.mu.Lock()
+	c.forwarder.SetAddr(localCaddyAddr(port))
+	c.servicesApplied = false
+	c.mu.Unlock()
+	return c.Sync()
 }
 
 func newCoordinator(n SDKNode, st ConfigStore, forwarder *ServiceForwarder) *Coordinator {

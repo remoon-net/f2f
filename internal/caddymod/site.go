@@ -8,7 +8,10 @@ import (
 	"sync"
 )
 
-const homeServiceName = "@"
+const (
+	homeServiceName = "@"
+	defaultPort     = 7799
+)
 
 // ServiceRoute describes one enabled exposed service.
 type ServiceRoute struct {
@@ -19,9 +22,13 @@ type ServiceRoute struct {
 type ServiceRouteProvider func() ([]ServiceRoute, error)
 
 // BuildCaddyfile returns the base Caddyfile with the dynamic service routes
-// generated from services. The base Caddyfile stays the fixed routing source;
-// only service site blocks and the "@" homepage proxy are generated.
-func BuildCaddyfile(base []byte, services []ServiceRoute) ([]byte, error) {
+// generated from services on the given local port. The base Caddyfile stays
+// the fixed routing source; only service site blocks, the "@" homepage proxy
+// and the local port are substituted.
+func BuildCaddyfile(base []byte, services []ServiceRoute, port int) ([]byte, error) {
+	if port < 1 || port > 65535 {
+		return nil, fmt.Errorf("端口 %d 无效", port)
+	}
 	homeUpstream := ""
 	serviceRoutes := make([]ServiceRoute, 0, len(services))
 	seen := make(map[string]struct{}, len(services))
@@ -53,9 +60,12 @@ func BuildCaddyfile(base []byte, services []ServiceRoute) ([]byte, error) {
 	sort.Slice(serviceRoutes, func(i, j int) bool { return serviceRoutes[i].Name < serviceRoutes[j].Name })
 
 	text := strings.TrimRight(string(base), "\n")
+	if port != defaultPort {
+		text = strings.ReplaceAll(text, fmt.Sprintf(":%d", defaultPort), fmt.Sprintf(":%d", port))
+	}
 	if homeUpstream != "" {
 		var err error
-		text, err = applyHomeUpstream(text, homeUpstream)
+		text, err = applyHomeUpstream(text, homeUpstream, port)
 		if err != nil {
 			return nil, err
 		}
@@ -65,14 +75,14 @@ func BuildCaddyfile(base []byte, services []ServiceRoute) ([]byte, error) {
 	for _, svc := range serviceRoutes {
 		name := strings.TrimSpace(svc.Name)
 		upstream := strings.TrimSpace(svc.Upstream)
-		fmt.Fprintf(&b, "\n\nhttp://%s.well-net.localhost:7799 {\n\tbind 127.0.0.1\n\n\troute {\n\t\treverse_proxy %s\n\t}\n}", name, upstream)
+		fmt.Fprintf(&b, "\n\nhttp://%s.well-net.localhost:%d {\n\tbind 127.0.0.1\n\n\troute {\n\t\treverse_proxy %s\n\t}\n}", name, port, upstream)
 	}
 	b.WriteString("\n")
 	return []byte(b.String()), nil
 }
 
-func applyHomeUpstream(text, upstream string) (string, error) {
-	const addr = "http://well.localhost:7799 {"
+func applyHomeUpstream(text, upstream string, port int) (string, error) {
+	addr := fmt.Sprintf("http://well.localhost:%d {", port)
 	start := strings.Index(text, addr)
 	if start < 0 {
 		return "", errors.New("Caddyfile 缺少 well.localhost 站点块")
@@ -119,14 +129,34 @@ type ServiceRouter struct {
 	base     []byte
 	provider ServiceRouteProvider
 	load     func([]byte) error
+	port     int
 }
 
-func NewServiceRouter(base []byte, provider ServiceRouteProvider) *ServiceRouter {
-	return newServiceRouter(base, provider, LoadCaddyfile)
+func NewServiceRouter(base []byte, provider ServiceRouteProvider, port int) *ServiceRouter {
+	return newServiceRouter(base, provider, port, LoadCaddyfile)
 }
 
-func newServiceRouter(base []byte, provider ServiceRouteProvider, load func([]byte) error) *ServiceRouter {
-	return &ServiceRouter{base: base, provider: provider, load: load}
+func newServiceRouter(base []byte, provider ServiceRouteProvider, port int, load func([]byte) error) *ServiceRouter {
+	if port < 1 || port > 65535 {
+		port = defaultPort
+	}
+	return &ServiceRouter{base: base, provider: provider, load: load, port: port}
+}
+
+func (r *ServiceRouter) Port() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.port
+}
+
+func (r *ServiceRouter) SetPort(port int) error {
+	if port < 1 || port > 65535 {
+		return fmt.Errorf("端口 %d 无效", port)
+	}
+	r.mu.Lock()
+	r.port = port
+	r.mu.Unlock()
+	return nil
 }
 
 func (r *ServiceRouter) Reload() error {
@@ -136,7 +166,7 @@ func (r *ServiceRouter) Reload() error {
 	if err != nil {
 		return err
 	}
-	content, err := BuildCaddyfile(r.base, routes)
+	content, err := BuildCaddyfile(r.base, routes, r.port)
 	if err != nil {
 		return err
 	}

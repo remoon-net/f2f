@@ -18,10 +18,7 @@ type ServiceForwarder struct {
 }
 
 func NewServiceForwarder(addr string) *ServiceForwarder {
-	_, port, _ := net.SplitHostPort(addr)
-	return &ServiceForwarder{
-		addr: addr,
-		port: port,
+	f := &ServiceForwarder{
 		transport: &http.Transport{
 			Proxy: nil,
 			DialContext: (&net.Dialer{
@@ -30,6 +27,15 @@ func NewServiceForwarder(addr string) *ServiceForwarder {
 			}).DialContext,
 		},
 	}
+	f.SetAddr(addr)
+	return f
+}
+
+// SetAddr changes the local Caddy address that new handlers forward to.
+func (f *ServiceForwarder) SetAddr(addr string) {
+	_, port, _ := net.SplitHostPort(addr)
+	f.addr = addr
+	f.port = port
 }
 
 // Handler returns an inbound service handler that rewrites Host to

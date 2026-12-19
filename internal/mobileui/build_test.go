@@ -22,7 +22,7 @@ func TestBuildEntries(t *testing.T) {
 		{Name: "off", Title: "停用", Upstream: "127.0.0.1:8083", Enabled: false},
 	}
 
-	entries := BuildEntries(friends, services)
+	entries := BuildEntries(friends, services, 7799)
 	var got []string
 	for _, e := range entries {
 		got = append(got, string(e.Kind)+"|"+e.Key+"|"+e.Title+"|"+e.Subtitle+"|"+e.URL)
@@ -38,6 +38,15 @@ func TestBuildEntries(t *testing.T) {
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("entries =\n%q\nwant\n%q", got, want)
+	}
+
+	custom := BuildEntries(friends[:1], nil, 18080)
+	if custom[0].URL != "http://well-net.localhost:18080" || custom[1].URL != "http://well.localhost:18080" || custom[2].URL != "http://alice.well.localhost:18080" {
+		t.Errorf("custom port URLs = %q, %q, %q", custom[0].URL, custom[1].URL, custom[2].URL)
+	}
+	fallback := BuildEntries(nil, nil, 0)
+	if fallback[0].URL != "http://well-net.localhost:7799" {
+		t.Errorf("invalid port should fall back to default, got %q", fallback[0].URL)
 	}
 }
 

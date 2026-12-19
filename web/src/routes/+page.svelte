@@ -107,6 +107,11 @@
 	const previewTitle = $derived(form.title.trim() || form.name.trim() || '未命名');
 	const previewBio = $derived(form.bio.trim() || '暂无简介');
 	const previewInitial = $derived((form.name.trim() || form.title.trim() || 'W').charAt(0).toUpperCase());
+
+	function hostURL(host: string, path = '/'): string {
+		const port = typeof window === 'undefined' ? '7799' : window.location.port;
+		return `http://${host}${port ? `:${port}` : ''}${path}`;
+	}
 </script>
 
 <svelte:head>
@@ -229,12 +234,12 @@
 					<dl class="space-y-3 text-xs">
 						<div class="space-y-1">
 							<dt class="text-slate-500">主页</dt>
-							<dd class="break-all font-mono text-brand-700 dark:text-brand-300">http://well.localhost:7799/</dd>
+							<dd class="break-all font-mono text-brand-700 dark:text-brand-300">{hostURL('well.localhost')}</dd>
 						</div>
 						<div class="space-y-1">
 							<dt class="text-slate-500">well-known 服务发现</dt>
 							<dd class="break-all font-mono text-brand-700 dark:text-brand-300">
-								http://well.localhost:7799/.well-known/well-net.json
+								{hostURL('well.localhost', '/.well-known/well-net.json')}
 							</dd>
 						</div>
 					</dl>

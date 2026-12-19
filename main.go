@@ -28,16 +28,22 @@ import (
 	"remoon.net/well-net/internal/node"
 	"remoon.net/well-net/internal/pair"
 	"remoon.net/well-net/internal/store"
+	"remoon.net/well-net/internal/userprefs"
 	"remoon.net/well-net/web"
 )
 
 const (
-	adminHostPort = "well-net.localhost:7799"
-	adminURL      = "http://" + adminHostPort
-
 	initialSuperuserEmail    = "admin@well-net.localhost"
 	initialSuperuserPassword = "admin@well-net.localhost"
 )
+
+func adminHostPort(port int) string {
+	return fmt.Sprintf("well-net.localhost:%d", port)
+}
+
+func adminURL(port int) string {
+	return "http://" + adminHostPort(port)
+}
 
 //go:embed Caddyfile
 var caddyfile []byte
@@ -51,6 +57,7 @@ func main() {
 
 func run() error {
 	mygo.App.SetName("well-net")
+	port := userprefs.Port()
 
 	dataDir, err := pocketBaseDataDir()
 	if err != nil {
@@ -69,10 +76,10 @@ func run() error {
 	}
 	defer sdkNode.Close()
 
-	coord := node.New(sdkNode, st)
+	coord := node.NewWithPort(sdkNode, st, port)
 	pairSvc := pair.NewService(st, sdkNode, coord)
 
-	pbHandler, err := startPocketBase(pb, pairSvc)
+	pbHandler, err := startPocketBase(pb, pairSvc, port)
 	if err != nil {
 		return err
 	}
@@ -100,7 +107,7 @@ func run() error {
 		Info:   newHomeInfoProvider(st),
 	})
 
-	routes := caddymod.NewServiceRouter(caddyfile, newServiceRouteProvider(st))
+	routes := caddymod.NewServiceRouter(caddyfile, newServiceRouteProvider(st), port)
 	st.OnEvent(func(ev store.Event) error {
 		if ev.Collection != store.CollectionServices {
 			return nil
@@ -116,7 +123,27 @@ func run() error {
 		}
 	}()
 
-	setupPlatformUI(st)
+	settings := &appSettings{port: port, apply: func(port int) error {
+		oldPort := routes.Port()
+		if err := routes.SetPort(port); err != nil {
+			return err
+		}
+		if err := routes.Reload(); err != nil {
+			_ = routes.SetPort(oldPort)
+			return err
+		}
+		if err := coord.SetLocalPort(port); err != nil {
+			_ = routes.SetPort(oldPort)
+			if relErr := routes.Reload(); relErr != nil {
+				log.Printf("恢复 Caddy 端口失败: %v", relErr)
+			}
+			_ = coord.SetLocalPort(oldPort)
+			return err
+		}
+		return nil
+	}}
+
+	setupPlatformUI(st, settings)
 	if err := mygo.App.Run(); err != nil {
 		return fmt.Errorf("运行应用事件循环失败: %w", err)
 	}
@@ -176,10 +203,47 @@ func newHomeInfoProvider(st *store.Store) caddymod.HomeInfoProvider {
 	}
 }
 
-func startPocketBase(pb *pocketbase.PocketBase, pairSvc *pair.Service) (http.Handler, error) {
+// appSettings holds the active local port and applies changes to the
+// running Caddy and tunnel forwarder before persisting them to user
+// preferences.
+type appSettings struct {
+	mu    sync.Mutex
+	port  int
+	apply func(port int) error
+}
+
+func (s *appSettings) Port() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.port
+}
+
+func (s *appSettings) SetPort(port int) error {
+	if err := userprefs.ValidatePort(port); err != nil {
+		return err
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if port == s.port {
+		return nil
+	}
+	if err := s.apply(port); err != nil {
+		return fmt.Errorf("应用端口失败: %w", err)
+	}
+	if err := userprefs.SetPort(port); err != nil {
+		if applyErr := s.apply(s.port); applyErr != nil {
+			log.Printf("恢复端口失败: %v", applyErr)
+		}
+		return fmt.Errorf("保存端口失败: %w", err)
+	}
+	s.port = port
+	return nil
+}
+
+func startPocketBase(pb *pocketbase.PocketBase, pairSvc *pair.Service, port int) (http.Handler, error) {
 	handlerCh := make(chan http.Handler, 1)
 	pb.OnServe().BindFunc(func(e *core.ServeEvent) error {
-		e.Server.Addr = adminHostPort
+		e.Server.Addr = adminHostPort(port)
 		e.Listener = newMemListener()
 		e.InstallerFunc = installInitialSuperuser
 		bindLoopbackSuperuser(e.Router, e.App)

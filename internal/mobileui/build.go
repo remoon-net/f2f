@@ -6,13 +6,7 @@ import (
 	"strings"
 
 	"remoon.net/well-net/internal/store"
-)
-
-const (
-	AdminURL   = "http://well-net.localhost:7799"
-	HomeURL    = "http://well.localhost:7799"
-	friendURL  = "http://%s.well.localhost:7799"
-	serviceURL = "http://%s.well-net.localhost:7799"
+	"remoon.net/well-net/internal/userprefs"
 )
 
 // EntryKind tells which section an entry belongs to.
@@ -72,11 +66,15 @@ func VisibleServices(services []store.Service) []store.Service {
 
 // BuildEntries turns store records into the mobile entry list: local
 // management links first, then enabled friends' homepages and enabled
-// services.
-func BuildEntries(friends []store.Friend, services []store.Service) []Entry {
+// services. port is the local service port; invalid values fall back to
+// the default port.
+func BuildEntries(friends []store.Friend, services []store.Service, port int) []Entry {
+	if userprefs.ValidatePort(port) != nil {
+		port = userprefs.DefaultPort
+	}
 	entries := []Entry{
-		{Key: "admin", Kind: KindAdmin, Title: "管理页", Subtitle: "well-net.localhost", URL: AdminURL},
-		{Key: "home", Kind: KindHome, Title: "我的主页", Subtitle: "well.localhost", URL: HomeURL},
+		{Key: "admin", Kind: KindAdmin, Title: "管理页", Subtitle: "well-net.localhost", URL: fmt.Sprintf("http://well-net.localhost:%d", port)},
+		{Key: "home", Kind: KindHome, Title: "我的主页", Subtitle: "well.localhost", URL: fmt.Sprintf("http://well.localhost:%d", port)},
 	}
 	for _, f := range VisibleFriends(friends) {
 		title := strings.TrimSpace(f.DisplayName)
@@ -88,7 +86,7 @@ func BuildEntries(friends []store.Friend, services []store.Service) []Entry {
 			Kind:     KindFriend,
 			Title:    title,
 			Subtitle: fmt.Sprintf("%s.well.localhost", f.Alias),
-			URL:      fmt.Sprintf(friendURL, f.Alias),
+			URL:      fmt.Sprintf("http://%s.well.localhost:%d", f.Alias, port),
 		})
 	}
 	for _, svc := range VisibleServices(services) {
@@ -101,7 +99,7 @@ func BuildEntries(friends []store.Friend, services []store.Service) []Entry {
 			Kind:     KindService,
 			Title:    title,
 			Subtitle: fmt.Sprintf("%s.well-net.localhost", svc.Name),
-			URL:      fmt.Sprintf(serviceURL, svc.Name),
+			URL:      fmt.Sprintf("http://%s.well-net.localhost:%d", svc.Name, port),
 		})
 	}
 	return entries

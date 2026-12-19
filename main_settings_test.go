@@ -1,0 +1,42 @@
+package main
+
+import (
+	"errors"
+	"testing"
+
+	"github.com/egoist/mygo"
+
+	"remoon.net/well-net/internal/userprefs"
+)
+
+func TestAppSettingsSetPortAppliesAndPersists(t *testing.T) {
+	mygo.App.SetPath(mygo.PathUserData, t.TempDir())
+	t.Cleanup(func() { mygo.App.SetPath(mygo.PathUserData, "") })
+
+	var applied []int
+	s := &appSettings{
+		port: userprefs.DefaultPort,
+		apply: func(port int) error {
+			applied = append(applied, port)
+			return nil
+		},
+	}
+	if err := s.SetPort(18080); err != nil {
+		t.Fatalf("SetPort: %v", err)
+	}
+	if s.Port() != 18080 || userprefs.Port() != 18080 {
+		t.Fatalf("port = %d, prefs = %d, want 18080", s.Port(), userprefs.Port())
+	}
+	if len(applied) != 1 || applied[0] != 18080 {
+		t.Fatalf("applied = %v, want [18080]", applied)
+	}
+
+	bindErr := errors.New("bind failed")
+	s.apply = func(int) error { return bindErr }
+	if err := s.SetPort(18081); !errors.Is(err, bindErr) {
+		t.Fatalf("SetPort error = %v, want %v", err, bindErr)
+	}
+	if s.Port() != 18080 || userprefs.Port() != 18080 {
+		t.Fatalf("failed SetPort changed port to %d / prefs %d", s.Port(), userprefs.Port())
+	}
+}

@@ -212,9 +212,9 @@
 	}
 
 	function serviceURL(service: Pick<ServiceRecord, 'name'>): string {
-		return service.name === HOME_SERVICE_NAME
-			? 'http://well.localhost:7799/'
-			: `http://${service.name}.well-net.localhost:7799/`;
+		const host = service.name === HOME_SERVICE_NAME ? 'well.localhost' : `${service.name}.well-net.localhost`;
+		const port = typeof window === 'undefined' ? '7799' : window.location.port;
+		return `http://${host}${port ? `:${port}` : ''}/`;
 	}
 </script>
 

@@ -37,7 +37,7 @@ func TestBuildCaddyfileWithServices(t *testing.T) {
 		{Name: "blog", Upstream: "127.0.0.1:8080"},
 		{Name: "docs", Upstream: "unix//tmp/well-docs.sock"},
 		{Name: "@", Upstream: "http://127.0.0.1:9000"},
-	})
+	}, 7799)
 	if err != nil {
 		t.Fatalf("BuildCaddyfile: %v", err)
 	}
@@ -50,6 +50,33 @@ func TestBuildCaddyfileWithServices(t *testing.T) {
 	}
 	if !strings.Contains(text, "http://blog.well-net.localhost:7799") || !strings.Contains(text, "http://docs.well-net.localhost:7799") {
 		t.Errorf("generated Caddyfile missing service blocks:\n%s", text)
+	}
+
+	custom, err := BuildCaddyfile(base, []ServiceRoute{
+		{Name: "blog", Upstream: "127.0.0.1:8080"},
+		{Name: "@", Upstream: "http://127.0.0.1:9000"},
+	}, 18080)
+	if err != nil {
+		t.Fatalf("BuildCaddyfile custom port: %v", err)
+	}
+	customText := string(custom)
+	if strings.Contains(customText, ":7799") {
+		t.Errorf("custom port Caddyfile still contains default port:\n%s", customText)
+	}
+	for _, want := range []string{
+		"http://well-net.localhost:18080",
+		"http://well.localhost:18080",
+		"http://*.well-net.localhost:18080",
+		"http://*.well.localhost:18080",
+		"http://*.*.well.localhost:18080",
+		"http://blog.well-net.localhost:18080",
+	} {
+		if !strings.Contains(customText, want) {
+			t.Errorf("custom port Caddyfile missing %q:\n%s", want, customText)
+		}
+	}
+	if _, err := BuildCaddyfile(base, nil, 0); err == nil {
+		t.Error("expected error for invalid port")
 	}
 
 	adapted := adaptCaddyfile(t, content)
@@ -71,7 +98,7 @@ func TestBuildCaddyfileWithoutHomeService(t *testing.T) {
 	base := loadBaseCaddyfile(t)
 	content, err := BuildCaddyfile(base, []ServiceRoute{
 		{Name: "blog", Upstream: "127.0.0.1:8080"},
-	})
+	}, 7799)
 	if err != nil {
 		t.Fatalf("BuildCaddyfile: %v", err)
 	}
@@ -93,7 +120,7 @@ func TestServiceRouterReload(t *testing.T) {
 	var loaded []string
 	router := newServiceRouter(base, func() ([]ServiceRoute, error) {
 		return routes, providerErr
-	}, func(content []byte) error {
+	}, 7799, func(content []byte) error {
 		if loadErr != nil {
 			return loadErr
 		}
@@ -132,14 +159,25 @@ func TestServiceRouterReload(t *testing.T) {
 	if len(loaded) != 2 {
 		t.Fatalf("loaded changed after loader failure: %d", len(loaded))
 	}
+
+	loadErr = nil
+	if err := router.SetPort(18080); err != nil {
+		t.Fatalf("SetPort: %v", err)
+	}
+	if err := router.Reload(); err != nil {
+		t.Fatalf("Reload after SetPort: %v", err)
+	}
+	if len(loaded) != 3 || !strings.Contains(loaded[2], "http://blog.well-net.localhost:18080") || router.Port() != 18080 {
+		t.Fatalf("loaded after SetPort = %v", loaded)
+	}
 }
 
 func TestBuildCaddyfileRejectsInvalidService(t *testing.T) {
 	base := loadBaseCaddyfile(t)
-	if _, err := BuildCaddyfile(base, []ServiceRoute{{Name: "", Upstream: "127.0.0.1:8080"}}); err == nil {
+	if _, err := BuildCaddyfile(base, []ServiceRoute{{Name: "", Upstream: "127.0.0.1:8080"}}, 7799); err == nil {
 		t.Fatal("expected error for empty service name")
 	}
-	if _, err := BuildCaddyfile(base, []ServiceRoute{{Name: "blog", Upstream: "127.0.0.1:8080\ninjected"}}); err == nil {
+	if _, err := BuildCaddyfile(base, []ServiceRoute{{Name: "blog", Upstream: "127.0.0.1:8080\ninjected"}}, 7799); err == nil {
 		t.Fatal("expected error for newline in upstream")
 	}
 }

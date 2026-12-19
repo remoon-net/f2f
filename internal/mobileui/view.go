@@ -2,29 +2,58 @@ package mobileui
 
 import (
 	"context"
+	"strconv"
+	"strings"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+
+	"remoon.net/well-net/internal/userprefs"
 )
 
 // Loader reads the current entry list from the local store.
 type Loader func() ([]Entry, error)
 
+// Settings reads and saves user-level app settings. Nil callbacks hide the
+// settings entry.
+type Settings struct {
+	GetPort func() int
+	SetPort func(port int) error
+}
+
 // Model is the state the mobile home view reads. Its tick signal is bumped
 // to ask the view to reload the entries.
 type Model struct {
-	load Loader
-	tick *ui.Signal[int]
+	load      Loader
+	tick      *ui.Signal[int]
+	settings  Settings
+	page      *ui.Signal[int]
+	port      *ui.Signal[string]
+	notice    *ui.Signal[string]
+	noticeErr *ui.Signal[bool]
 }
 
 // NewModel makes a Model backed by load.
-func NewModel(load Loader) *Model {
-	return &Model{load: load, tick: ui.NewSignal(0)}
+func NewModel(load Loader, settings Settings) *Model {
+	return &Model{
+		load:      load,
+		tick:      ui.NewSignal(0),
+		settings:  settings,
+		page:      ui.NewSignal(0),
+		port:      ui.NewSignal(""),
+		notice:    ui.NewSignal(""),
+		noticeErr: ui.NewSignal(false),
+	}
 }
 
 // Refresh asks the view to reload the entries from the store.
 func (m *Model) Refresh() {
 	m.tick.Update(func(n int) int { return n + 1 })
+}
+
+// OpenSettings switches the view to its settings page.
+func (m *Model) OpenSettings() {
+	m.openSettings()
 }
 
 var (
@@ -43,6 +72,12 @@ var (
 	itemSub   = s.Of(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 	emptyText = s.Of(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
 	pageTitle = s.Of(s.FontSize(22), s.FontWeight(s.Bold), s.TextColor(s.Palette.Text))
+	infoStyle = s.Of(
+		s.Width(s.Fill), s.Gap(2), s.Padding(12, 14), s.Radius(8),
+		s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+	)
+	noticeOK  = s.Of(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
+	noticeBad = s.Of(s.FontSize(13), s.TextColor(s.Palette.Danger))
 )
 
 // View returns the view function showing the entry list for m.
@@ -53,6 +88,14 @@ func View(m *Model) func() {
 }
 
 func view(m *Model) {
+	ui.Show(func() bool { return m.page.Get() == 0 }, func() {
+		listView(m)
+	}, func() {
+		settingsView(m)
+	})
+}
+
+func listView(m *Model) {
 	entries := ui.NewAsync(m.tick.Get, func(_ context.Context, _ int) ([]Entry, error) {
 		return m.load()
 	})
@@ -60,6 +103,9 @@ func view(m *Model) {
 		ui.Row().Style(headStyle).Children(func() {
 			ui.Text("well-net").Style(pageTitle).Role(ui.RoleHeading)
 			ui.Spacer()
+			if m.settings.GetPort != nil && m.settings.SetPort != nil {
+				ui.Button("设置").OnClick(m.openSettings)
+			}
 			ui.Button("刷新").OnClick(func() { ui.Refresh(entries) })
 		})
 		ui.Errored(func(err error, reset func()) {
@@ -118,5 +164,69 @@ func itemRow(e Entry) {
 	}).Children(func() {
 		ui.Text(e.Title).Style(itemTitle)
 		ui.Text(e.Subtitle).Style(itemSub)
+	})
+}
+
+func (m *Model) openSettings() {
+	port := m.settings.GetPort()
+	m.port.Set(strconv.Itoa(port))
+	m.notice.Set("")
+	m.noticeErr.Set(false)
+	m.page.Set(1)
+}
+
+func (m *Model) setNotice(text string, isErr bool) {
+	m.notice.Set(text)
+	m.noticeErr.Set(isErr)
+}
+
+func (m *Model) savePort() {
+	port, err := strconv.Atoi(strings.TrimSpace(m.port.Get()))
+	if err == nil {
+		err = userprefs.ValidatePort(port)
+	}
+	if err != nil {
+		m.setNotice("端口必须在 1-65535 之间", true)
+		return
+	}
+	if err := m.settings.SetPort(port); err != nil {
+		m.setNotice(err.Error(), true)
+		return
+	}
+	m.setNotice("端口已保存: "+strconv.Itoa(port), false)
+	m.Refresh()
+}
+
+func settingsView(m *Model) {
+	ui.Column().Style(pageStyle).Children(func() {
+		ui.Row().Style(headStyle).Children(func() {
+			ui.Button("返回").OnClick(func() { m.page.Set(0) })
+			ui.Text("设置").Style(pageTitle).Role(ui.RoleHeading)
+		})
+		ui.ScrollView().Style(s.Width(s.Fill), s.Grow(1)).Children(func() {
+			ui.Column().Style(bodyStyle).Children(func() {
+				ui.Column().Style(secStyle).Children(func() {
+					ui.Text("服务端口").Style(secTitle).Role(ui.RoleHeading)
+					ui.Text("本机服务与隧道转发使用的端口，保存后立即生效。").Style(emptyText)
+					ui.TextInput(m.port).Placeholder(strconv.Itoa(userprefs.DefaultPort)).
+						OnSubmit(m.savePort).Label("端口").Style(s.Width(s.Fill))
+					ui.Button("保存端口").OnClick(m.savePort)
+					ui.Show(func() bool { return m.notice.Get() != "" }, func() {
+						ui.Show(m.noticeErr.Get, func() {
+							ui.Text(m.notice.Get()).Style(noticeBad)
+						}, func() {
+							ui.Text(m.notice.Get()).Style(noticeOK)
+						})
+					})
+				})
+				ui.Column().Style(secStyle).Children(func() {
+					ui.Text("其他").Style(secTitle)
+					ui.Column().Style(infoStyle).Children(func() {
+						ui.Text("开机自启").Style(itemTitle)
+						ui.Text("TODO：待实现").Style(itemSub)
+					})
+				})
+			})
+		})
 	})
 }

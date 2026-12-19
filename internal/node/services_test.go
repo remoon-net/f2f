@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"reflect"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -130,6 +131,47 @@ func TestServiceForwarderRewritesHost(t *testing.T) {
 		if got.header.Get("X-Req") != "value" {
 			t.Errorf("forwarded headers = %v", got.header)
 		}
+	}
+}
+
+func TestCoordinatorSetLocalPortRetargetsServices(t *testing.T) {
+	var gotHost string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotHost = r.Host
+		w.WriteHeader(http.StatusOK)
+	}))
+	t.Cleanup(srv.Close)
+	_, portStr, err := net.SplitHostPort(srv.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	port, err := strconv.Atoi(portStr)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	fs := &fakeStore{services: []store.Service{{Name: "blog", Enabled: true}}}
+	fn := &fakeNode{}
+	c := New(fn, fs)
+	if err := c.Sync(); err != nil {
+		t.Fatalf("Sync: %v", err)
+	}
+	fn.reset()
+	if err := c.SetLocalPort(port); err != nil {
+		t.Fatalf("SetLocalPort: %v", err)
+	}
+	sets := fn.serviceSnapshot()
+	if len(sets) != 1 {
+		t.Fatalf("service sets = %d, want 1", len(sets))
+	}
+	req := httptest.NewRequest(http.MethodGet, "http://blog.alice.well.localhost/", nil)
+	rec := httptest.NewRecorder()
+	sets[0]["blog"].ServeHTTP(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status = %d, want 200", rec.Code)
+	}
+	if want := "blog.well-net.localhost:" + portStr; gotHost != want {
+		t.Errorf("host = %q, want %q", gotHost, want)
 	}
 }
 

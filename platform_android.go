@@ -22,21 +22,12 @@ func pocketBaseDataDir() (string, error) {
 	return filepath.Join(dir, "pb_data"), nil
 }
 
-func loadMobileEntries(st *store.Store) ([]mobileui.Entry, error) {
-	friends, err := st.ListFriends()
-	if err != nil {
-		return nil, err
-	}
-	services, err := st.ListEnabledServices()
-	if err != nil {
-		return nil, err
-	}
-	return mobileui.BuildEntries(friends, services), nil
-}
-
-func setupPlatformUI(st *store.Store) {
+func setupPlatformUI(st *store.Store, settings *appSettings) {
 	model := mobileui.NewModel(func() ([]mobileui.Entry, error) {
-		return loadMobileEntries(st)
+		return loadMobileEntries(st, settings.Port())
+	}, mobileui.Settings{
+		GetPort: settings.Port,
+		SetPort: settings.SetPort,
 	})
 	mygo.App.WhenReady(func() {
 		win := mygo.NewWindow(mygo.WindowOptions{
@@ -57,6 +48,9 @@ func setupPlatformUI(st *store.Store) {
 		startBackgroundKeeper()
 	})
 }
+
+// TODO: 开机自启设置（BOOT_COMPLETED 接收器 + 启动前台服务），
+// 设置页暂以「TODO：待实现」占位。
 
 var backgroundKeeper androidbg.Keeper
 

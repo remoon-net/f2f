@@ -8,6 +8,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"remoon.net/well-net/internal/store"
+	"remoon.net/well-net/internal/userprefs"
 )
 
 // waitText frames the tester until text shows, or fails the test.
@@ -36,8 +37,8 @@ func TestViewShowsEntriesAndOpensURL(t *testing.T) {
 		{Name: "blog", Title: "博客", Enabled: true},
 	}
 	model := NewModel(func() ([]Entry, error) {
-		return BuildEntries(friends, services), nil
-	})
+		return BuildEntries(friends, services, 7799), nil
+	}, Settings{})
 	tt := ui.NewTester(View(model), 360, 640)
 	defer tt.Close()
 
@@ -68,8 +69,8 @@ func TestViewShowsEntriesAndOpensURL(t *testing.T) {
 
 func TestViewEmptyState(t *testing.T) {
 	model := NewModel(func() ([]Entry, error) {
-		return BuildEntries(nil, nil), nil
-	})
+		return BuildEntries(nil, nil, 7799), nil
+	}, Settings{})
 	tt := ui.NewTester(View(model), 360, 640)
 	defer tt.Close()
 
@@ -85,8 +86,8 @@ func TestViewErrorAndRetry(t *testing.T) {
 		if fail {
 			return nil, errors.New("store unavailable")
 		}
-		return BuildEntries(nil, nil), nil
-	})
+		return BuildEntries(nil, nil, 7799), nil
+	}, Settings{})
 	tt := ui.NewTester(View(model), 360, 640)
 	defer tt.Close()
 
@@ -101,11 +102,75 @@ func TestViewErrorAndRetry(t *testing.T) {
 	waitText(t, tt, "管理页")
 }
 
+func TestViewSettingsSavesPort(t *testing.T) {
+	port := 7799
+	saved := 0
+	model := NewModel(func() ([]Entry, error) {
+		return BuildEntries(nil, nil, port), nil
+	}, Settings{
+		GetPort: func() int { return port },
+		SetPort: func(p int) error {
+			if err := userprefs.ValidatePort(p); err != nil {
+				return err
+			}
+			port = p
+			saved++
+			return nil
+		},
+	})
+	tt := ui.NewTester(View(model), 360, 640)
+	defer tt.Close()
+
+	waitText(t, tt, "管理页")
+	if err := tt.Click("设置"); err != nil {
+		t.Fatalf("click 设置: %v", err)
+	}
+	waitText(t, tt, "服务端口")
+	for _, want := range []string{"开机自启", "TODO：待实现"} {
+		if !tt.HasText(want) {
+			t.Errorf("missing text %q; texts = %q", want, tt.Texts())
+		}
+	}
+
+	model.port.Set("70000")
+	if err := tt.Click("保存端口"); err != nil {
+		t.Fatalf("click 保存端口: %v", err)
+	}
+	waitText(t, tt, "端口必须在 1-65535 之间")
+	if saved != 0 {
+		t.Fatalf("invalid port saved %d times", saved)
+	}
+
+	model.port.Set("18080")
+	if err := tt.Click("保存端口"); err != nil {
+		t.Fatalf("click 保存端口: %v", err)
+	}
+	waitText(t, tt, "端口已保存: 18080")
+	if saved != 1 || port != 18080 {
+		t.Fatalf("saved=%d port=%d, want 1 and 18080", saved, port)
+	}
+
+	if err := tt.Click("返回"); err != nil {
+		t.Fatalf("click 返回: %v", err)
+	}
+	waitText(t, tt, "管理页")
+	if err := tt.Click("管理页"); err != nil {
+		t.Fatalf("click 管理页: %v", err)
+	}
+	wantOpened := []string{"http://well-net.localhost:18080"}
+	if got := tt.OpenedURLs(); !slices.Equal(got, wantOpened) {
+		t.Errorf("opened = %q, want %q", got, wantOpened)
+	}
+
+	model.OpenSettings()
+	waitText(t, tt, "服务端口")
+}
+
 func TestViewRefreshReloads(t *testing.T) {
 	var friends []store.Friend
 	model := NewModel(func() ([]Entry, error) {
-		return BuildEntries(friends, nil), nil
-	})
+		return BuildEntries(friends, nil, 7799), nil
+	}, Settings{})
 	tt := ui.NewTester(View(model), 360, 640)
 	defer tt.Close()
 
