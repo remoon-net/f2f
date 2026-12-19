@@ -42,11 +42,6 @@ const (
 //go:embed Caddyfile
 var caddyfile []byte
 
-//go:embed assets/tray.png
-var trayIcon []byte
-
-var tray *mygo.Tray
-
 func main() {
 	if err := run(); err != nil {
 		log.Printf("well-net: %v", err)
@@ -55,7 +50,17 @@ func main() {
 }
 
 func run() error {
-	pb := pocketbase.NewWithConfig(pocketbase.Config{HideStartBanner: true})
+	mygo.App.SetName("well-net")
+
+	dataDir, err := pocketBaseDataDir()
+	if err != nil {
+		return fmt.Errorf("准备数据目录失败: %w", err)
+	}
+	pb := pocketbase.NewWithConfig(pocketbase.Config{
+		DefaultDataDir:  dataDir,
+		HideStartBanner: true,
+		DBConnect:       newDBConnect(),
+	})
 	st := store.New(pb)
 
 	sdkNode, err := sdk.NewNode(emptyNodeConfig{})
@@ -111,9 +116,9 @@ func run() error {
 		}
 	}()
 
-	setupTray()
+	setupPlatformUI(st)
 	if err := mygo.App.Run(); err != nil {
-		return fmt.Errorf("运行桌面事件循环失败: %w", err)
+		return fmt.Errorf("运行应用事件循环失败: %w", err)
 	}
 	return nil
 }
@@ -401,29 +406,6 @@ func writeJSONError(w http.ResponseWriter, status int, code, message string) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(status)
 	_, _ = fmt.Fprintf(w, `{"error":{"code":%q,"message":%q}}`, code, message)
-}
-
-func setupTray() {
-	mygo.App.SetName("well-net")
-	mygo.App.WhenReady(func() {
-		t, err := mygo.NewTray(mygo.TrayOptions{
-			Icon:           trayIcon,
-			IconIsTemplate: true,
-			ToolTip:        "well-net",
-		})
-		if err != nil {
-			log.Printf("托盘初始化失败: %v", err)
-			return
-		}
-		tray = t
-		t.OnClick(func() {
-			go func() {
-				if err := mygo.Shell.OpenExternal(adminURL); err != nil {
-					log.Printf("打开管理页失败: %v", err)
-				}
-			}()
-		})
-	})
 }
 
 // memListener is a zero-port net.Listener used to satisfy PocketBase's

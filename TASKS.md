@@ -118,8 +118,34 @@
       - 依赖：T12、T13、T14、T15
       - 验证：`go test -count=1 ./...`、`go build ./...`、`go vet ./...`、`gofmt -l .`、`pnpm -C web check` 通过；`../well-f2f` `go test ./sdk/...` 通过；`pnpm -C web dev` 浏览器验证二维码/6 位码/倒计时/过期态/复制/加入错误与成功流程；双实例集成测试覆盖配对互访与失败场景
 
+## 阶段 5：Android 移动端
+- [x] T17 Android 构建基础与平台分层
+      - 对应：AC-5
+      - 范围：go.mod/go.sum 以 tool 方式加入 `github.com/egoist/mygo/cmd/mygo`；新增 `mygo.json`、`resources/icon.png`；`main.go` 按平台取数据目录（Android 用 MyGo `PathUserData/pb_data`，桌面不变）与平台 UI 入口；拆出 `platform_desktop.go`（`//go:build !android`，沿用托盘）与 `platform_android.go` 骨架（`//go:build android`）；`AGENTS.md` 补 Android 命令与备注
+      - 验收：`go tool mygo build -platform android` 产出 APK；桌面全量检查通过且行为/数据目录不变
+      - 依赖：无
+      - 验证：`GOFLAGS=-tags=no_default_driver MYGO_LDFLAGS=-checklinkname=0 go tool mygo build -platform android` 产出 `dist/android/well-net-0.1.0.apk`/`.aab`；桌面 `go test ./...`、`go build ./...`、`go vet ./...`、`gofmt -l .`、`pnpm -C web check`、`pnpm -C web build` 通过；Waydroid x86_64 安装启动后数据写入 MyGo 用户数据目录，Caddy 监听 127.0.0.1:7799（`MYGO_LDFLAGS=-checklinkname=0` 规避 anet 的 go:linkname，`no_default_driver` + `mattn/go-sqlite3` 规避 modernc libc 在 amd64 Android 的 seccomp 崩溃，见 SPEC 阶段 5）
+- [x] T18 移动端入口列表与原生 UI
+      - 对应：AC-5
+      - 范围：新增 `internal/mobileui/`（入口列表构建与单测：管理页、我的主页、启用好友主页、启用服务；store 变化/回到前台时刷新）；`platform_android.go` 用 MyGo 原生 UI 渲染列表，点击 `mygo.Shell.OpenExternal` 用系统浏览器打开；含空/加载/错误态
+      - 验收：`internal/mobileui` 单测与原生 UI 测试通过；模拟器上点击条目能在系统浏览器打开对应地址
+      - 依赖：T17
+      - 验证：`go test ./internal/mobileui/...` 通过（列表构建、配对占位隐藏、空态/错误重试/刷新、`ui.Tester` 点击打开 URL）；Waydroid 实测：原生窗口显示「本机/我的主页/好友/我的服务」，点击管理页在系统浏览器打开 `http://well-net.localhost:7799/`，通过 API 新增服务后列表自动刷新出现「博客」，点击打开 `http://blog.well-net.localhost:7799/`
+- [x] T19 Android 前台服务常驻
+      - 对应：AC-5
+      - 范围：新增 `modules/androidbg/`（`mygo native new -lang kotlin`：Go 接口 + Kotlin 实现 + AndroidManifest，`specialUse` 前台服务 + 常驻通知）；App 启动时启动并持有；非 Android 平台为空操作
+      - 验收：模拟器上启动 App 后 `dumpsys activity services` 可见前台服务；切后台/打开系统浏览器后经 `adb forward` 访问 127.0.0.1:7799 仍正常
+      - 依赖：T18
+      - 验证：`go tool mygo native check modules/androidbg` 通过；Waydroid 启动后 `dumpsys activity services net.remoon.wellnet` 显示 `WellNetService`（`isForeground=true`、常驻通知）；切到系统浏览器 45s 后进程仍活，`adb forward tcp:17799 tcp:7799` + `curl -H 'Host: well-net.localhost:7799' http://127.0.0.1:17799/` 返回 200、well-known 正常
+- [x] T20 阶段 5 验收
+      - 对应：AC-5
+      - 范围：测试与必要修复；`go test ./...`、`go tool mygo build -platform android`、模拟器安装与 adb 验证；不改验收标准
+      - 验收：AC-5 全部满足
+      - 依赖：T17、T18、T19
+      - 验证：`go test -count=1 ./...`、`go build ./...`、`go vet ./...`、`gofmt -l .`、`pnpm -C web check`、`pnpm -C web build` 通过；多 ABI APK 构建通过（`dist/android/well-net-0.1.0.apk`）；Waydroid x86_64（Android 13/API 33）安装并实测入口列表、系统浏览器打开、后台常驻、adb forward 访问 127.0.0.1:7799 正常
+
 ## 后续阶段（待细化）
-- 阶段 5：移动端（MyGo iOS/Android：简单主页 + 系统浏览器打开链接）
+- 阶段 6：iOS 移动端（需 macOS/Xcode）
 
 ## 完成定义
 - [ ] 所有 AC 通过

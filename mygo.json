@@ -1,0 +1,11 @@
+{
+  "name": "well-net",
+  "slug": "well-net",
+  "identifier": "net.remoon.wellnet",
+  "version": "0.1.0",
+  "out": "dist",
+  "android": {
+    "minSdk": 26,
+    "cleartextLocalhost": true
+  }
+}

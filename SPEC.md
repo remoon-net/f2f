@@ -48,8 +48,16 @@ well-f2f 的桌面 GUI 前端：Go 单程序。内嵌 Caddy 作唯一路由前�
 - 前端好友页增加配对入口：生成邀请（复制链接、二维码、6 位码、过期提示）与加入邀请（粘贴链接 + 输入 6 位码）；二维码使用前端 npm `qrcode` 依赖
 - 双方 `whip_urls` 取自已启用 `linkers` 的 `whip` 字段；无法获取时给出明确错误
 
+### 阶段 5：移动端（Android，已完成）
+- 同一主程序支持 Android（Go 构建标签区分桌面/移动）：手机上同样运行 PocketBase（零端口）、内嵌 Caddy（127.0.0.1:7799）与 well-f2f sdk；Android 数据目录使用 MyGo 用户数据目录（`PathUserData` 下 `pb_data`），桌面仍用 `./pb_data`
+- Android 上 PocketBase 的 SQLite 驱动改用 `github.com/mattn/go-sqlite3`（cgo，`no_default_driver` 构建标签 + `pocketbase.Config.DBConnect`）：PocketBase 默认的纯 Go 驱动 `modernc.org/libc v1.80.1` 在 linux/amd64 上直接调用 `SYS_lstat`/`SYS_stat`，被 Android seccomp 拦截导致启动崩溃（Waydroid x86_64 实测）；桌面端保持默认纯 Go 驱动
+- 移动端主页为 MyGo 原生 UI 入口列表，数据实时来自本机 store：管理页 `http://well-net.localhost:7799`、我的主页 `http://well.localhost:7799`、启用的好友主页 `http://<alias>.well.localhost:7799`、启用的服务 `http://<name>.well-net.localhost:7799`；点击用系统浏览器打开（`mygo.Shell.OpenExternal`）
+- 后台常驻：新增 Kotlin 原生模块 `modules/androidbg/` 启动 `specialUse` 类型前台服务（常驻通知），App 启动即持有，切到后台/系统浏览器后本地服务持续可用（不用 MyGo `Power.KeepRunning`，其仅约 3 分钟）
+- 新增 `mygo.json` 与 `resources/icon.png`；Go 模块以 tool 方式加入 `github.com/egoist/mygo/cmd/mygo`（v1.0.0-beta.14），用 `go tool mygo build -platform android` 构建
+- iOS 本阶段不做
+
 ### 后续（待细化）
-- 移动端：MyGo 编译 iOS/Android，App 主页为简单入口列表，点击用系统浏览器打开链接（与桌面一致）
+- iOS 移动端（需 macOS/Xcode 构建与验证）
 
 ### 不做（Non-goals）
 - 不做 VPN / TUN / 整网 IP
@@ -60,7 +68,7 @@ well-f2f 的桌面 GUI 前端：Go 单程序。内嵌 Caddy 作唯一路由前�
 - 场景 1（管理）：托盘点击打开 `http://well-net.localhost:7799`，看到好友列表，可添加好友、配置暴露服务与主页
 - 场景 2（主页）：访问 `http://well.localhost:7799` 看到自己主页（默认 wellnet_home，可改成反代其它端口）；访问 `http://<friend>.well.localhost:7799` 打开好友主页（经隧道）
 - 场景 3（互访）：访问 `http://blog.<friend>.well.localhost:7799` 走隧道访问好友暴露的服务；好友访问我的 `<service>.well-net.localhost` 经隧道 + Caddy 反代到本机 upstream
-- 场景 4（移动端，后续）：手机上打开 MyGo App，主页显示简单入口列表；点击用系统浏览器打开管理页或好友服务链接
+- 场景 4（移动端，Android）：手机上打开 MyGo App，主页显示入口列表；点击用系统浏览器打开管理页、我的主页、好友主页或我的服务链接；App 切到后台后本地服务仍经常驻前台服务存活
 - 场景 5（配对）：A 生成邀请链接/二维码与 6 位码 → B 粘贴链接并输入 6 位码 → 双方自动互写好友并建立连接，免手动配置即可互访
 
 ## 4. 验收标准（必须可验证）
@@ -89,13 +97,21 @@ well-f2f 的桌面 GUI 前端：Go 单程序。内嵌 Caddy 作唯一路由前�
   - 配对完成后双方无需手动配置即可经隧道互访主页与启用服务；重复使用、错误邀请、错误码、尝试超限不能再次配对
   - 前端好友页可完成生成邀请（含二维码渲染、复制链接）与加入邀请流程，展示过期/错误/成功状态
   - `internal/pair` 单测、双实例集成测试、`go test ./...` 与 `pnpm -C web check` / dev 页面验证通过（前端开发期用 `pnpm dev`）
-- AC-5 及以后：进入对应阶段再定
+- AC-5（阶段 5，Android 移动端）：
+  - `go tool mygo build -platform android` 产出 APK；桌面端全量检查（`go test ./...`、`go build ./...`、`go vet ./...`、`gofmt -l .`、`pnpm -C web check`、`pnpm -C web build`）仍通过且行为/数据目录不变
+  - Android 启动后：Caddy 监听 127.0.0.1:7799、PocketBase 零端口、sdk 节点启动，数据写入 MyGo 用户数据目录
+  - App 主页显示入口列表（管理页、我的主页、启用的好友主页、启用的服务），随 store 变化刷新；点击条目用系统浏览器打开对应 URL
+  - 切到后台/系统浏览器后进程保持运行：前台服务（常驻通知）存在，经 `adb forward` 访问 127.0.0.1:7799 的管理页与 `/.well-known/well-net.json` 仍正常响应
+  - 入口列表构建与原生 UI 视图有自动化测试（无需 Android 设备即可跑）；模拟器（AVD）上完成安装与上述验证
+  - iOS 不在本阶段范围
+- AC-6 及以后：进入对应阶段再定
 
 ## 5. 约束
 - 技术栈：Golang 1.27 + PocketBase v0.43.x（`ganigeorgiev.com/pocketbase/pocketbase`）+ 内嵌 Caddy v2 + well-f2f sdk + MyGo（beta）+ pnpm + TypeScript + SvelteKit（adapter-static）
 - 监听：唯一 TCP 127.0.0.1:7799；PocketBase / 隧道 / 静态均零端口（进程内）
 - 安全：默认只监听本机 loopback；隧道加密沿用 well-f2f（Noise IK）
 - 依赖限制：不新增 Web 框架 / ORM；隧道只用 well-f2f sdk
+- 移动端：阶段 5 仅 Android；Android 常驻使用 specialUse 前台服务（Play 上架需申报）
 - 操作尽量走 PocketBase 后台（内置 CRUD / Admin UI），SvelteKit 只是简化；执行类操作统一用 `do_action` 字段触发（PATCH 设置，PB `OnRecordUpdateRequest` hook 读取后清空并执行，参考 go-onebots）
 
 ## 6. 接口与数据契约
