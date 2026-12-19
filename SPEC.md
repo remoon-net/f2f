@@ -38,7 +38,7 @@ well-f2f 的桌面 GUI 前端：Go 单程序。内嵌 Caddy 作唯一路由前�
 - 服务管理：列表/新增/编辑/删除/启停；特殊 `@` 主页服务标注说明；显示访问地址 `http://<name>.well-net.localhost:7799`；支持 `do_action=reload`
 - 所有变更成功后刷新数据并反馈结果
 
-### 下一阶段（阶段 4：好友配对）
+### 阶段 4：好友配对（已完成）
 - 修改 well-f2f sdk 增加配对模式（已确认，改动与提交在 `../well-f2f`）：`PeerConfig` 增加 `Pairing` 标志；配对模式下 `Dial.PeerPublic` 可为空、`Dial.PairingCode` 非空；入站握手在配对模式下跳过公钥预比对，配对码通过后把对端 static 回写为该 peer 的 `PeerPublic` 并通过回调通知上层
 - A 生成邀请（邀请链接 + 二维码 + 6 位确认码，5 分钟过期，最多 3 次尝试）时即创建 `friends` 记录（非临时：A 长期身份、`peer_public` 空、`pairing_code=secret`、占位 alias），协调器以配对模式 `AddPeer` 并注册内部 `_pair` service
 - B 生成自己的长期 X25519 身份并 `AddPeer`（B 长期身份 + A 公钥 + `secret` + 邀请中的 A whip_urls），通过隧道调用 A 的 `_pair` service 发送 6 位码与自身信息
