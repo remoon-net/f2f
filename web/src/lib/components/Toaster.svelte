@@ -3,9 +3,9 @@
 	import { notifications } from '#lib/notifications.svelte.js';
 
 	const styles: Record<NotificationKind, string> = {
-		success: 'border-emerald-500/40 bg-emerald-500/10 text-emerald-100',
-		error: 'border-rose-500/40 bg-rose-500/10 text-rose-100',
-		info: 'border-sky-500/40 bg-sky-500/10 text-sky-100'
+		success: 'border-emerald-500/40 bg-emerald-500/10 text-emerald-800 dark:text-emerald-100',
+		error: 'border-rose-500/40 bg-rose-500/10 text-rose-800 dark:text-rose-100',
+		info: 'border-brand-500/40 bg-brand-500/10 text-brand-800 dark:text-brand-100'
 	};
 </script>
 
@@ -16,7 +16,7 @@
 >
 	{#each notifications.items as item (item.id)}
 		<div
-			class="pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-lg border px-4 py-3 text-sm shadow-lg shadow-black/30 backdrop-blur {styles[
+			class="pointer-events-auto flex w-full max-w-sm items-start gap-3 rounded-lg border px-4 py-3 text-sm shadow-lg shadow-slate-900/10 backdrop-blur dark:shadow-black/30 {styles[
 				item.kind
 			]}"
 			role={item.kind === 'error' ? 'alert' : 'status'}

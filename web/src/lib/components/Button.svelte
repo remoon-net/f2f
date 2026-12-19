@@ -29,12 +29,13 @@
 	} = $props();
 
 	const variants: Record<Variant, string> = {
-		primary: 'bg-sky-500 text-slate-950 hover:bg-sky-400 focus-visible:ring-sky-400',
+		primary: 'bg-brand-500 text-white hover:bg-brand-600 focus-visible:ring-brand-400',
 		secondary:
-			'border border-slate-700 bg-slate-800/80 text-slate-100 hover:bg-slate-700 focus-visible:ring-slate-500',
-		ghost: 'text-slate-300 hover:bg-slate-800 hover:text-slate-100 focus-visible:ring-slate-600',
+			'border border-slate-300 bg-white text-slate-800 hover:bg-slate-100 focus-visible:ring-slate-500 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-100 dark:hover:bg-slate-700',
+		ghost:
+			'text-slate-700 hover:bg-slate-100 hover:text-slate-900 focus-visible:ring-slate-600 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-100',
 		danger:
-			'border border-rose-500/40 bg-rose-500/10 text-rose-200 hover:bg-rose-500/20 focus-visible:ring-rose-400'
+			'border border-rose-300 bg-rose-50 text-rose-700 hover:bg-rose-100 focus-visible:ring-rose-400 dark:border-rose-500/40 dark:bg-rose-500/10 dark:text-rose-200 dark:hover:bg-rose-500/20'
 	};
 
 	const sizes: Record<Size, string> = {

@@ -115,9 +115,9 @@
 
 <div class="space-y-6">
 	<header class="space-y-2">
-		<p class="text-xs font-medium uppercase tracking-widest text-sky-400">well-net</p>
+		<p class="text-xs font-medium uppercase tracking-widest text-brand-600 dark:text-brand-400">well-net</p>
 		<h1 class="text-2xl font-semibold tracking-tight sm:text-3xl">主页设置</h1>
-		<p class="text-sm text-slate-400">配置显示名称与个人资料，好友通过 well-known 发现你的主页。</p>
+		<p class="text-sm text-slate-600 dark:text-slate-400">配置显示名称与个人资料，好友通过 well-known 发现你的主页。</p>
 	</header>
 
 	{#if loading}
@@ -127,7 +127,7 @@
 	{:else if loadError}
 		<Card>
 			<div class="flex flex-col items-center gap-4 py-8 text-center">
-				<p class="text-sm text-rose-300">{loadError}</p>
+				<p class="text-sm text-rose-600 dark:text-rose-300">{loadError}</p>
 				<Button onclick={() => void load()}>重试</Button>
 			</div>
 		</Card>
@@ -136,7 +136,7 @@
 			<Card title="个人资料" description="名称用于 well-known 发现，资料展示在主页。">
 				<form class="space-y-5" onsubmit={save}>
 					<div class="space-y-1.5">
-						<label for="setting-name" class="block text-sm font-medium text-slate-200">显示名称</label>
+						<label for="setting-name" class="block text-sm font-medium text-slate-800 dark:text-slate-200">显示名称</label>
 						<Input
 							id="setting-name"
 							bind:value={form.name}
@@ -151,7 +151,7 @@
 
 					<div class="grid gap-5 sm:grid-cols-2">
 						<div class="space-y-1.5">
-							<label for="setting-title" class="block text-sm font-medium text-slate-200">主页标题</label>
+							<label for="setting-title" class="block text-sm font-medium text-slate-800 dark:text-slate-200">主页标题</label>
 							<Input
 								id="setting-title"
 								bind:value={form.title}
@@ -162,7 +162,7 @@
 							/>
 						</div>
 						<div class="space-y-1.5">
-							<label for="setting-avatar" class="block text-sm font-medium text-slate-200">头像地址</label>
+							<label for="setting-avatar" class="block text-sm font-medium text-slate-800 dark:text-slate-200">头像地址</label>
 							<Input
 								id="setting-avatar"
 								bind:value={form.avatar}
@@ -175,7 +175,7 @@
 					</div>
 
 					<div class="space-y-1.5">
-						<label for="setting-bio" class="block text-sm font-medium text-slate-200">简介</label>
+						<label for="setting-bio" class="block text-sm font-medium text-slate-800 dark:text-slate-200">简介</label>
 						<Textarea
 							id="setting-bio"
 							bind:value={form.bio}
@@ -202,24 +202,26 @@
 								<img
 									src={form.avatar.trim()}
 									alt="头像预览"
-									class="h-12 w-12 rounded-full border border-slate-700 object-cover"
+									class="h-12 w-12 rounded-full border border-slate-300 object-cover dark:border-slate-700"
 									onerror={(event) => {
 										(event.currentTarget as HTMLImageElement).style.display = 'none';
 									}}
 								/>
 							{:else}
 								<span
-									class="flex h-12 w-12 items-center justify-center rounded-full bg-sky-500/20 text-lg font-semibold text-sky-200"
+									class="flex h-12 w-12 items-center justify-center rounded-full bg-brand-500/20 text-lg font-semibold text-brand-700 dark:text-brand-200"
 								>
 									{previewInitial}
 								</span>
 							{/if}
 							<div class="min-w-0">
-								<p class="truncate text-base font-semibold text-slate-100">{previewTitle}</p>
+								<p class="truncate text-base font-semibold text-slate-900 dark:text-slate-100">
+									{previewTitle}
+								</p>
 								<p class="truncate text-xs text-slate-500">{form.name.trim() || '未填写显示名称'}</p>
 							</div>
 						</div>
-						<p class="whitespace-pre-wrap text-sm text-slate-400">{previewBio}</p>
+						<p class="whitespace-pre-wrap text-sm text-slate-600 dark:text-slate-400">{previewBio}</p>
 					</div>
 				</Card>
 
@@ -227,11 +229,11 @@
 					<dl class="space-y-3 text-xs">
 						<div class="space-y-1">
 							<dt class="text-slate-500">主页</dt>
-							<dd class="break-all font-mono text-sky-300">http://well.localhost:7799/</dd>
+							<dd class="break-all font-mono text-brand-700 dark:text-brand-300">http://well.localhost:7799/</dd>
 						</div>
 						<div class="space-y-1">
 							<dt class="text-slate-500">well-known 服务发现</dt>
-							<dd class="break-all font-mono text-sky-300">
+							<dd class="break-all font-mono text-brand-700 dark:text-brand-300">
 								http://well.localhost:7799/.well-known/well-net.json
 							</dd>
 						</div>

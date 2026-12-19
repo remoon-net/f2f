@@ -340,9 +340,9 @@
 <div class="space-y-6">
 	<header class="flex flex-wrap items-start justify-between gap-4">
 		<div class="space-y-2">
-			<p class="text-xs font-medium uppercase tracking-widest text-sky-400">well-net</p>
+			<p class="text-xs font-medium uppercase tracking-widest text-brand-600 dark:text-brand-400">well-net</p>
 			<h1 class="text-2xl font-semibold tracking-tight sm:text-3xl">好友</h1>
-			<p class="text-sm text-slate-400">管理好友关系、密钥与连接状态。</p>
+			<p class="text-sm text-slate-600 dark:text-slate-400">管理好友关系、密钥与连接状态。</p>
 		</div>
 		<div class="flex flex-wrap items-center gap-2">
 			<Button onclick={() => openPairing('invite')}>配对好友</Button>
@@ -376,7 +376,7 @@
 				{#if pairTab === 'invite'}
 					{#if inviteError}
 						<p
-							class="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-sm text-rose-200"
+							class="rounded-lg border border-rose-300 bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:border-rose-500/40 dark:bg-rose-500/10 dark:text-rose-200"
 							role="alert"
 						>
 							{inviteError}
@@ -384,7 +384,7 @@
 					{/if}
 					{#if !invite}
 						<div class="space-y-3">
-							<p class="text-sm text-slate-400">
+							<p class="text-sm text-slate-600 dark:text-slate-400">
 								需要至少一个启用且填写了 whip 地址的 linker。生成后好友需在 5 分钟内输入 6 位配对码完成配对。
 							</p>
 							<Button variant="primary" loading={generating} onclick={() => void generateInvite()}>
@@ -398,11 +398,11 @@
 									<img
 										src={inviteQr}
 										alt="邀请二维码"
-										class="h-48 w-48 rounded-lg border border-slate-700 bg-white p-1"
+										class="h-48 w-48 rounded-lg border border-slate-300 bg-white p-1 dark:border-slate-700"
 									/>
 								{:else}
 									<div
-										class="flex h-48 w-48 items-center justify-center rounded-lg border border-dashed border-slate-700 text-xs text-slate-500"
+										class="flex h-48 w-48 items-center justify-center rounded-lg border border-dashed border-slate-300 text-xs text-slate-500 dark:border-slate-700"
 									>
 										二维码不可用
 									</div>
@@ -414,13 +414,19 @@
 								<dl class="grid gap-4 sm:grid-cols-2">
 									<div class="space-y-1">
 										<dt class="text-xs text-slate-500">6 位配对码</dt>
-										<dd class="font-mono text-3xl font-semibold tracking-[0.35em] text-sky-300">
+										<dd
+											class="font-mono text-3xl font-semibold tracking-[0.35em] text-brand-700 dark:text-brand-300"
+										>
 											{invite.code}
 										</dd>
 									</div>
 									<div class="space-y-1">
 										<dt class="text-xs text-slate-500">有效期</dt>
-										<dd class="text-sm {inviteIsExpired ? 'text-rose-300' : 'text-slate-200'}">
+										<dd
+											class="text-sm {inviteIsExpired
+												? 'text-rose-600 dark:text-rose-300'
+												: 'text-slate-800 dark:text-slate-200'}"
+										>
 											{inviteIsExpired ? '邀请已过期' : `剩余 ${remainingLabel}`}
 											<span class="mt-0.5 block text-xs text-slate-500">
 												到期时间 {expiresLabel}
@@ -430,7 +436,10 @@
 								</dl>
 
 								<div class="space-y-1.5">
-									<label for="pair-invite-link" class="block text-sm font-medium text-slate-200">
+									<label
+										for="pair-invite-link"
+										class="block text-sm font-medium text-slate-800 dark:text-slate-200"
+									>
 										邀请链接
 									</label>
 									<div class="flex gap-2">
@@ -463,15 +472,18 @@
 					<form class="space-y-4" onsubmit={submitJoin}>
 						{#if joinError && Object.keys(joinFieldErrors).length === 0}
 							<p
-								class="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-sm text-rose-200"
+								class="rounded-lg border border-rose-300 bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:border-rose-500/40 dark:bg-rose-500/10 dark:text-rose-200"
 								role="alert"
 							>
 								{joinError}
 							</p>
 						{/if}
 						<div class="space-y-1.5">
-							<label for="pair-join-link" class="block text-sm font-medium text-slate-200">
-								邀请链接 <span class="text-rose-400">*</span>
+							<label
+								for="pair-join-link"
+								class="block text-sm font-medium text-slate-800 dark:text-slate-200"
+							>
+								邀请链接 <span class="text-rose-600 dark:text-rose-400">*</span>
 							</label>
 							<Textarea
 								id="pair-join-link"
@@ -486,8 +498,11 @@
 							<FieldError message={joinFieldErrors.link} />
 						</div>
 						<div class="max-w-xs space-y-1.5">
-							<label for="pair-join-code" class="block text-sm font-medium text-slate-200">
-								6 位配对码 <span class="text-rose-400">*</span>
+							<label
+								for="pair-join-code"
+								class="block text-sm font-medium text-slate-800 dark:text-slate-200"
+							>
+								6 位配对码 <span class="text-rose-600 dark:text-rose-400">*</span>
 							</label>
 							<Input
 								id="pair-join-code"
@@ -503,7 +518,7 @@
 							<FieldError message={joinFieldErrors.code} />
 						</div>
 						{#if joinError && Object.keys(joinFieldErrors).length > 0}
-							<p class="text-sm text-rose-300" role="alert">{joinError}</p>
+							<p class="text-sm text-rose-600 dark:text-rose-300" role="alert">{joinError}</p>
 						{/if}
 						<div class="flex justify-end gap-2">
 							<Button variant="ghost" disabled={joining} onclick={resetJoinForm}>清空</Button>
@@ -527,7 +542,7 @@
 			<form class="space-y-5" onsubmit={submitCreate}>
 				{#if formError && Object.keys(fieldErrors).length === 0}
 					<p
-						class="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-sm text-rose-200"
+						class="rounded-lg border border-rose-300 bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:border-rose-500/40 dark:bg-rose-500/10 dark:text-rose-200"
 						role="alert"
 					>
 						{formError}
@@ -536,8 +551,11 @@
 
 				<div class="grid gap-5 sm:grid-cols-2">
 					<div class="space-y-1.5">
-						<label for="friend-alias" class="block text-sm font-medium text-slate-200">
-							别名 <span class="text-rose-400">*</span>
+						<label
+							for="friend-alias"
+							class="block text-sm font-medium text-slate-800 dark:text-slate-200"
+						>
+							别名 <span class="text-rose-600 dark:text-rose-400">*</span>
 						</label>
 						<Input
 							id="friend-alias"
@@ -554,7 +572,10 @@
 					</div>
 
 					<div class="space-y-1.5">
-						<label for="friend-display-name" class="block text-sm font-medium text-slate-200">
+						<label
+							for="friend-display-name"
+							class="block text-sm font-medium text-slate-800 dark:text-slate-200"
+						>
 							显示名称
 						</label>
 						<Input
@@ -570,8 +591,11 @@
 				</div>
 
 				<div class="space-y-1.5">
-					<label for="friend-peer-public" class="block text-sm font-medium text-slate-200">
-						对方公钥 <span class="text-rose-400">*</span>
+					<label
+						for="friend-peer-public"
+						class="block text-sm font-medium text-slate-800 dark:text-slate-200"
+					>
+						对方公钥 <span class="text-rose-600 dark:text-rose-400">*</span>
 					</label>
 					<Input
 						id="friend-peer-public"
@@ -587,7 +611,10 @@
 
 				<div class="grid gap-5 sm:grid-cols-2">
 					<div class="space-y-1.5">
-						<label for="friend-psk" class="block text-sm font-medium text-slate-200">PSK</label>
+						<label
+							for="friend-psk"
+							class="block text-sm font-medium text-slate-800 dark:text-slate-200">PSK</label
+						>
 						<Input
 							id="friend-psk"
 							type="password"
@@ -602,7 +629,10 @@
 					</div>
 
 					<div class="space-y-1.5">
-						<label for="friend-pairing-code" class="block text-sm font-medium text-slate-200">
+						<label
+							for="friend-pairing-code"
+							class="block text-sm font-medium text-slate-800 dark:text-slate-200"
+						>
 							配对码
 						</label>
 						<Input
@@ -619,7 +649,10 @@
 				</div>
 
 				<div class="space-y-1.5">
-					<label for="friend-whip-urls" class="block text-sm font-medium text-slate-200">
+					<label
+						for="friend-whip-urls"
+						class="block text-sm font-medium text-slate-800 dark:text-slate-200"
+					>
 						Whip URLs
 					</label>
 					<Textarea
@@ -653,7 +686,7 @@
 	{:else if loadError}
 		<Card>
 			<div class="flex flex-col items-center gap-4 py-8 text-center">
-				<p class="text-sm text-rose-300">{loadError}</p>
+				<p class="text-sm text-rose-600 dark:text-rose-300">{loadError}</p>
 				<Button onclick={() => void load()}>重试</Button>
 			</div>
 		</Card>
@@ -671,28 +704,32 @@
 			{:else}
 				<ul class="space-y-3">
 					{#each visibleFriends as friend (friend.id)}
-						<li class="rounded-lg border border-slate-800 bg-slate-950/40 p-4">
+						<li
+							class="rounded-lg border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950/40"
+						>
 							<div class="flex flex-wrap items-start justify-between gap-4">
 								<div class="min-w-0 space-y-1">
 									<div class="flex flex-wrap items-center gap-2">
-										<h3 class="font-mono text-sm font-semibold text-slate-100">{friend.alias}</h3>
+										<h3 class="font-mono text-sm font-semibold text-slate-900 dark:text-slate-100">
+											{friend.alias}
+										</h3>
 										<span
 											class="rounded-full border px-2 py-0.5 text-[11px] {friend.enabled
-												? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
-												: 'border-slate-600 bg-slate-800 text-slate-400'}"
+												? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+												: 'border-slate-300 bg-slate-100 text-slate-600 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-400'}"
 										>
 											{friend.enabled ? '已启用' : '已禁用'}
 										</span>
 										<span
 											class="rounded-full border px-2 py-0.5 text-[11px] {friend.has_psk
-												? 'border-sky-500/30 bg-sky-500/10 text-sky-300'
-												: 'border-amber-500/30 bg-amber-500/10 text-amber-300'}"
+												? 'border-brand-500/30 bg-brand-500/10 text-brand-700 dark:text-brand-300'
+												: 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300'}"
 										>
 											{friend.has_psk ? '已配置 PSK' : '未配置 PSK'}
 										</span>
 									</div>
 									{#if friend.display_name}
-										<p class="text-sm text-slate-300">{friend.display_name}</p>
+										<p class="text-sm text-slate-700 dark:text-slate-300">{friend.display_name}</p>
 									{/if}
 								</div>
 								<div class="flex flex-wrap items-center gap-2">
@@ -730,11 +767,13 @@
 							<dl class="mt-4 grid gap-3 text-xs sm:grid-cols-2">
 								<div class="space-y-1">
 									<dt class="text-slate-500">identity_public</dt>
-									<dd class="break-all font-mono text-slate-300">{friend.identity_public}</dd>
+									<dd class="break-all font-mono text-slate-700 dark:text-slate-300">
+										{friend.identity_public}
+									</dd>
 								</div>
 								<div class="space-y-1">
 									<dt class="text-slate-500">Whip URLs</dt>
-									<dd class="space-y-1 text-slate-300">
+									<dd class="space-y-1 text-slate-700 dark:text-slate-300">
 										{#if friend.whip_urls && friend.whip_urls.length > 0}
 											{#each friend.whip_urls as url, index (url + index)}
 												<div class="break-all font-mono">{url}</div>

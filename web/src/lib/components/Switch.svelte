@@ -26,12 +26,12 @@
 	aria-label={ariaLabel}
 	{disabled}
 	onclick={toggle}
-	class="group inline-flex items-center gap-2.5 rounded-lg text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 disabled:cursor-not-allowed disabled:opacity-50"
+	class="group inline-flex items-center gap-2.5 rounded-lg text-left transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 disabled:cursor-not-allowed disabled:opacity-50"
 >
 	<span
 		class="relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition {checked
-			? 'bg-sky-500'
-			: 'bg-slate-700'}"
+			? 'bg-brand-500'
+			: 'bg-slate-300 dark:bg-slate-700'}"
 		aria-hidden="true"
 	>
 		<span
@@ -41,6 +41,6 @@
 		></span>
 	</span>
 	{#if label}
-		<span class="text-sm text-slate-200">{label}</span>
+		<span class="text-sm text-slate-800 dark:text-slate-200">{label}</span>
 	{/if}
 </button>

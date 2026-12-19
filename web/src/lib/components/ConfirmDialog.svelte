@@ -60,13 +60,13 @@
 		event.preventDefault();
 		close();
 	}}
-	class="w-[min(28rem,calc(100vw-2rem))] rounded-xl border border-slate-700 bg-slate-900 p-0 text-slate-100 shadow-2xl backdrop:bg-slate-950/70"
+	class="w-[min(28rem,calc(100vw-2rem))] rounded-xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-900/40 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:backdrop:bg-slate-950/70"
 >
 	<div class="space-y-4 p-5">
 		<div class="space-y-1.5">
-			<h2 class="text-base font-semibold text-slate-100">{title}</h2>
+			<h2 class="text-base font-semibold text-slate-900 dark:text-slate-100">{title}</h2>
 			{#if description}
-				<p class="text-sm text-slate-400">{description}</p>
+				<p class="text-sm text-slate-600 dark:text-slate-400">{description}</p>
 			{/if}
 		</div>
 		<div class="flex justify-end gap-2">

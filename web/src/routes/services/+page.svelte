@@ -225,16 +225,20 @@
 <div class="space-y-6">
 	<header class="flex flex-wrap items-start justify-between gap-4">
 		<div class="space-y-2">
-			<p class="text-xs font-medium uppercase tracking-widest text-sky-400">well-net</p>
+			<p class="text-xs font-medium uppercase tracking-widest text-brand-600 dark:text-brand-400">well-net</p>
 			<h1 class="text-2xl font-semibold tracking-tight sm:text-3xl">服务</h1>
-			<p class="text-sm text-slate-400">配置对外暴露的本机服务与主页反代，变更后自动热重载 Caddy 路由。</p>
+			<p class="text-sm text-slate-600 dark:text-slate-400">
+				配置对外暴露的本机服务与主页反代，变更后自动热重载 Caddy 路由。
+			</p>
 		</div>
 		<Button variant="primary" onclick={openCreateForm}>添加服务</Button>
 	</header>
 
-	<div class="rounded-lg border border-sky-500/25 bg-sky-500/5 px-4 py-3 text-xs text-sky-200/80">
-		特殊服务名 <code class="rounded bg-sky-500/10 px-1 font-mono">@</code> 表示主页服务，会将
-		<code class="rounded bg-sky-500/10 px-1 font-mono">well.localhost</code>
+	<div
+		class="rounded-lg border border-brand-200 bg-brand-50 px-4 py-3 text-xs text-brand-800 dark:border-brand-500/25 dark:bg-brand-500/5 dark:text-brand-200/80"
+	>
+		特殊服务名 <code class="rounded bg-brand-500/10 px-1 font-mono">@</code> 表示主页服务，会将
+		<code class="rounded bg-brand-500/10 px-1 font-mono">well.localhost</code>
 		反代到该 upstream；well-known 仍由内置处理。
 	</div>
 
@@ -246,7 +250,7 @@
 			<form class="space-y-5" onsubmit={submit}>
 				{#if formError && Object.keys(fieldErrors).length === 0}
 					<p
-						class="rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-sm text-rose-200"
+						class="rounded-lg border border-rose-300 bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:border-rose-500/40 dark:bg-rose-500/10 dark:text-rose-200"
 						role="alert"
 					>
 						{formError}
@@ -255,8 +259,11 @@
 
 				<div class="grid gap-5 sm:grid-cols-2">
 					<div class="space-y-1.5">
-						<label for="service-name" class="block text-sm font-medium text-slate-200">
-							服务名 <span class="text-rose-400">*</span>
+						<label
+							for="service-name"
+							class="block text-sm font-medium text-slate-800 dark:text-slate-200"
+						>
+							服务名 <span class="text-rose-600 dark:text-rose-400">*</span>
 						</label>
 						<Input
 							id="service-name"
@@ -273,7 +280,11 @@
 					</div>
 
 					<div class="space-y-1.5">
-						<label for="service-title" class="block text-sm font-medium text-slate-200">标题</label>
+						<label
+							for="service-title"
+							class="block text-sm font-medium text-slate-800 dark:text-slate-200"
+							>标题</label
+						>
 						<Input
 							id="service-title"
 							bind:value={form.title}
@@ -287,8 +298,11 @@
 				</div>
 
 				<div class="space-y-1.5">
-					<label for="service-upstream" class="block text-sm font-medium text-slate-200">
-						Upstream <span class="text-rose-400">*</span>
+					<label
+						for="service-upstream"
+						class="block text-sm font-medium text-slate-800 dark:text-slate-200"
+					>
+						Upstream <span class="text-rose-600 dark:text-rose-400">*</span>
 					</label>
 					<Input
 						id="service-upstream"
@@ -305,7 +319,11 @@
 				</div>
 
 				<div class="space-y-1.5">
-					<label for="service-description" class="block text-sm font-medium text-slate-200">描述</label>
+					<label
+						for="service-description"
+						class="block text-sm font-medium text-slate-800 dark:text-slate-200"
+						>描述</label
+					>
 					<Textarea
 						id="service-description"
 						bind:value={form.description}
@@ -338,7 +356,7 @@
 	{:else if loadError}
 		<Card>
 			<div class="flex flex-col items-center gap-4 py-8 text-center">
-				<p class="text-sm text-rose-300">{loadError}</p>
+				<p class="text-sm text-rose-600 dark:text-rose-300">{loadError}</p>
 				<Button onclick={() => void load()}>重试</Button>
 			</div>
 		</Card>
@@ -353,33 +371,35 @@
 			{:else}
 				<ul class="space-y-3">
 					{#each services as service (service.id)}
-						<li class="rounded-lg border border-slate-800 bg-slate-950/40 p-4">
+						<li
+							class="rounded-lg border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-950/40"
+						>
 							<div class="flex flex-wrap items-start justify-between gap-4">
 								<div class="min-w-0 space-y-1">
 									<div class="flex flex-wrap items-center gap-2">
-										<h3 class="font-mono text-sm font-semibold text-slate-100">
+										<h3 class="font-mono text-sm font-semibold text-slate-900 dark:text-slate-100">
 											{service.name === HOME_SERVICE_NAME ? '@' : service.name}
 										</h3>
 										{#if service.name === HOME_SERVICE_NAME}
 											<span
-												class="rounded-full border border-violet-500/30 bg-violet-500/10 px-2 py-0.5 text-[11px] text-violet-300"
+												class="rounded-full border border-violet-500/30 bg-violet-500/10 px-2 py-0.5 text-[11px] text-violet-700 dark:text-violet-300"
 											>
 												主页服务
 											</span>
 										{/if}
 										<span
 											class="rounded-full border px-2 py-0.5 text-[11px] {service.enabled
-												? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
-												: 'border-slate-600 bg-slate-800 text-slate-400'}"
+												? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+												: 'border-slate-300 bg-slate-100 text-slate-600 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-400'}"
 										>
 											{service.enabled ? '已启用' : '已禁用'}
 										</span>
 									</div>
 									{#if service.title}
-										<p class="text-sm text-slate-200">{service.title}</p>
+										<p class="text-sm text-slate-800 dark:text-slate-200">{service.title}</p>
 									{/if}
 									{#if service.description}
-										<p class="text-sm text-slate-400">{service.description}</p>
+										<p class="text-sm text-slate-600 dark:text-slate-400">{service.description}</p>
 									{/if}
 								</div>
 								<div class="flex flex-wrap items-center gap-2">
@@ -418,7 +438,9 @@
 							<dl class="mt-4 grid gap-3 text-xs sm:grid-cols-2">
 								<div class="space-y-1">
 									<dt class="text-slate-500">Upstream</dt>
-									<dd class="break-all font-mono text-slate-300">{service.upstream}</dd>
+									<dd class="break-all font-mono text-slate-700 dark:text-slate-300">
+										{service.upstream}
+									</dd>
 								</div>
 								<div class="space-y-1">
 									<dt class="text-slate-500">访问地址</dt>
@@ -427,7 +449,7 @@
 											href={serviceURL(service)}
 											target="_blank"
 											rel="noreferrer"
-											class="font-mono text-sky-300 underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-400"
+											class="font-mono text-brand-700 underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 dark:text-brand-300"
 										>
 											{serviceURL(service)}
 										</a>

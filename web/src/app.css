@@ -1,5 +1,23 @@
 @import 'tailwindcss';
 
+@theme {
+	--color-brand-50: #eefaff;
+	--color-brand-100: #d4f1fb;
+	--color-brand-200: #a9e2f4;
+	--color-brand-300: #6ccbe8;
+	--color-brand-400: #28a8cb;
+	--color-brand-500: #007da3;
+	--color-brand-600: #006584;
+	--color-brand-700: #00506a;
+	--color-brand-800: #003e53;
+	--color-brand-900: #002f40;
+	--color-brand-950: #001e29;
+}
+
+:root {
+	color-scheme: light dark;
+}
+
 @layer base {
 	button:not(:disabled),
 	[role='button']:not([aria-disabled='true']) {
