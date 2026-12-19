@@ -16,14 +16,21 @@ well-f2f 的桌面 GUI 前端：Go 单程序。内嵌 Caddy 作唯一路由前�
 - MyGo 托盘骨架（App.Run + tray 图标 + 点击打开 `http://well-net.localhost:7799`）
 - SvelteKit adapter-static + Tailwind + `trailingSlash='always'`
 
-### 下一阶段（阶段 1：数据与配置基础）
+### 阶段 1：数据与配置基础（已完成）
 - `internal/store/`：PocketBase 数据模型与迁移，`settings`（KV）/`friends`/`services` 三集合，字段校验与默认值
 - 配置 CRUD 直接用 PocketBase 内置 REST API（`/api/collections/{collection}/records`），不写 `internal/api/` 手写 CRUD；本地 loopback 请求经 Go 中间件自动以首个 superuser 身份执行，`InstallFunc` 内创建初始 superuser
 - `wellnet_home`：`/.well-known/well-net.json` 与 `well.localhost` 主页改为实时读取 store（settings + 启用的 services）
 - 本阶段只落数据与配置 API，不接隧道动态配置、不做服务反代路由热重载与前端页面
 
+### 下一阶段（阶段 2：配置生效）
+- `friends` / `settings` / `linkers` → sdk 节点动态更新：启动时按 store 加载，之后由 PocketBase hooks 增量同步（`AddPeer` / `UpdatePeer` / `RemovePeer`、`SetDeviceOptions`、`SetLinkURLs`）
+- `settings.stun_urls` → sdk Direct STUN；启用的 `friends` → sdk PeerConfig（alias、per-peer X25519 密钥、peer_public、psk/pairing_code、whip_urls）；未禁用的 `linkers` → device link URLs；`linkers.status` 写入配置态
+- `do_action` 生效：friends/linkers `reconnect` / `disconnect`，services `reload`
+- `services`（含特殊 `@` 主页服务）→ Caddyfile 路由生成与 `caddy.Load` 热重载
+- 入站隧道分发：sdk ServeSession 按 service 分发 → 重写 Host 为本机 Caddy 对应 host → Caddy 反代
+- `friends` / `settings` / `linkers` / `services` 变更即时生效，隧道互访打通
+
 ### 后续（待细化）
-- 配置生效：`friends` / `settings` / `linkers` → sdk 节点动态更新；`services`（含特殊 `@` 主页服务）→ Caddyfile 路由与热重载；隧道互访
 - 管理面板功能：好友列表 / 配置暴露服务与主页 / 配对入口
 - 好友配对：邀请链接 / 二维码 / 6 位码
 - 移动端：MyGo 编译 iOS/Android，App 主页为简单入口列表，点击用系统浏览器打开链接（与桌面一致）
@@ -46,7 +53,13 @@ well-f2f 的桌面 GUI 前端：Go 单程序。内嵌 Caddy 作唯一路由前�
   - PocketBase 内置 CRUD（`/api/collections/{collection}/records`）可完成规定的 CRUD；本地 loopback 请求经中间件自动以 superuser 身份执行（`InstallFunc` 创建初始 superuser `admin@well-net.localhost` / `admin@well-net.localhost`）；错误响应沿用 PB 默认结构 `{"status","message","data"}`；好友接口不泄露 `identity_private` 与 `psk`（字段 `hidden` + `OnRecordEnrich` 脱敏）
   - `GET http://well.localhost:7799/.well-known/well-net.json` 与 `http://well.localhost:7799/` 实时反映 settings 与启用的 services；services 只含 `name`/`title`/`description`，不含绝对 URL
   - `go test ./internal/...` 与仓库全量检查通过
-- AC-2 及以后：进入对应阶段再定
+- AC-2（阶段 2）：
+  - 启动时按 store 加载 sdk 节点：`settings.stun_urls`、启用的 `friends`（alias + X25519 身份 + peer_public + psk/pairing_code + whip_urls）、未禁用的 `linkers`（linker URL）生效
+  - 经 PB CRUD/PATCH 增删改好友、修改 STUN、启停 linker 后 sdk 节点动态更新；`friends`/`linkers` 的 `do_action` `reconnect` / `disconnect` 执行后字段清空且连接行为生效；`linkers.status` 反映配置态（`connecting` / `stopped` / `disabled`）
+  - 启用的 services 生成 `<service>.well-net.localhost` 反代到对应 upstream；启用 `@` 时 `well.localhost` 主页反代其 upstream，否则内置 `wellnet_home`；`/.well-known/well-net.json` 始终由 `wellnet_home` 提供；配置变化或 `do_action=reload` 后立即热重载，`do_action` 清空
+  - 入站隧道按 service 分发并重写 Host 到本机 Caddy 对应 host：好友可访问我的主页（`home`）与启用服务，未启用或不存在的服务不可访问
+  - 双实例（或本地 relay 集成测试）互访主页与服务通过；`go test ./...` 与仓库全量检查通过
+- AC-3 及以后：进入对应阶段再定
 
 ## 5. 约束
 - 技术栈：Golang 1.27 + PocketBase v0.43.x（`ganigeorgiev.com/pocketbase/pocketbase`）+ 内嵌 Caddy v2 + well-f2f sdk + MyGo（beta）+ pnpm + TypeScript + SvelteKit（adapter-static）
@@ -133,6 +146,17 @@ DELETE /api/collections/linkers/records/{id}
 - 好友的 `identity_private` / `psk` 为 `hidden` 字段，内置 API 响应不返回；`has_psk` 供面板展示；POST 创建好友时经 PB `OnRecordCreateRequest` hook 服务端生成 per-peer X25519 密钥对（`identity_private` / `identity_public`）
 - 错误响应沿用 PB 默认结构 `{"status","message","data"}`：字段校验失败 400、记录未找到 404、唯一约束冲突 400（PB 行为）
 - `/.well-known/well-net.json` 每次请求从 store 读取 settings 与 `enabled=true` 的 services（按 `name` 排序）
+
+### 配置生效（阶段 2）
+- sdk 映射：
+  - `settings.stun_urls` → `relay.DirectConfig.STUN`（经 `sdk.SetDeviceOptions` 及节点默认 direct 生效）
+  - `friends`：`enabled=true` → `sdk.PeerConfig{Name: alias, Dial: tunnel.DialConfig{Identity: {Private, Public}, PeerPublic, PSK, PairingCode}, WhipURLs: whip_urls}`（hex 字段解码为字节；`psk` 为空则不设；`enabled=false` 不加载并移除）
+  - `linkers`：`disabled=false` → `sdk.SetLinkURLs`；`status` 写配置态（`connecting` / `stopped` / `disabled`；sdk 不暴露实时连接状态，阶段 2 不做实时回写）
+  - `do_action`：`reconnect` 重建对应连接；`disconnect` 断开/移除对应连接；`services` 的 `reload` 重建路由并热重载；保存后字段清空
+- Caddy 路由生成（Caddyfile 唯一配置中心，变更走 `caddy.Load`）：
+  - 启用 `<name>` → `http://<name>.well-net.localhost:7799` 反代到其 upstream
+  - 启用 `@` → `http://well.localhost:7799` 主页反代到其 upstream，保留 `/.well-known/well-net.json` 由 `wellnet_home` 优先处理；未启用 `@` 时主页由 `wellnet_home` 提供
+- 入站分发：sdk 服务键 `home` 对应本机 `well.localhost:7799`，各启用 service 键对应 `<name>.well-net.localhost:7799`；入站 handler 重写 Host 后转发本机 Caddy
 
 ### do_action 机制（执行类操作统一入口，参考 go-onebots）
 - 需要「执行操作」的 collection 加 `do_action` select 字段（`Required=false`），枚举为该集合支持的动作

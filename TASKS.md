@@ -33,8 +33,29 @@
       - 依赖：T1、T2
       - 验证：`go test ./internal/caddymod/...` 与全量检查通过；启动后用 curl PATCH settings 与新增 service，`/.well-known/well-net.json` 与主页立即反映变化
 
+## 阶段 2：配置生效
+- [ ] T4 动态 sdk 节点配置（friends/settings/linkers → sdk）
+      - 对应：AC-2
+      - 范围：只改 `internal/store/`（事件/触发所需）、新增 sdk 协调包（如 `internal/node/`）、`main.go` 及测试；启动时按 store 加载节点，PB hooks 增量同步：`settings.stun_urls` → Direct STUN（`SetDeviceOptions`），启用的 `friends` → `sdk.PeerConfig`（alias、identity_private/public、peer_public、psk、pairing_code、whip_urls；`AddPeer`/`UpdatePeer`/`RemovePeer`），未禁用的 `linkers` → `SetLinkURLs`；`linkers.status` 写配置态（connecting/stopped/disabled）；实现 friends/linkers 的 `do_action` reconnect/disconnect 并清空
+      - 验收：`go test ./internal/...` 与 `go test ./...` 通过（配置映射、启停与增删改同步、do_action 执行与清空、STUN 更新）；启动后改动三表配置节点同步变化
+      - 依赖：T3
+- [ ] T5 services → Caddyfile 路由与热重载
+      - 对应：AC-2
+      - 范围：只改 `internal/caddymod/`、`internal/store/`（事件/触发所需）、`main.go` 及测试；按启用的 services 生成 Caddyfile 路由（`<name>.well-net.localhost` 反代 upstream；启用 `@` 时 `well.localhost` 主页反代其 upstream 且 `/.well-known/well-net.json` 仍由 `wellnet_home` 优先处理，否则主页用 `wellnet_home`）；配置变化与 `do_action=reload` 时重建并 `caddy.Load` 热重载，加载失败保留旧配置
+      - 验收：单测生成的 Caddyfile 含/不含预期路由；启动后新增/修改/禁用 service 与 `@` 后 curl 路由即时生效；`do_action=reload` 后字段清空并重载
+      - 依赖：T3
+- [ ] T6 入站隧道分发（好友 → 我）
+      - 对应：AC-2
+      - 范围：只改 `internal/node/`（或 `internal/caddymod/`）、`main.go` 及测试；sdk `SetServices` 注册 `home` 与各启用 service 处理器：收到隧道请求重写 Host 为本机 Caddy 对应 host（`well.localhost:7799` / `<name>.well-net.localhost:7799`）并转发本机 Caddy；未启用/不存在服务不可访问
+      - 验收：集成测试中好友经隧道访问我的主页与启用 service 成功，禁用/不存在服务失败；全量检查通过
+      - 依赖：T4、T5
+- [ ] T7 阶段 2 端到端验收
+      - 对应：AC-2
+      - 范围：测试与必要修复；双实例（或本地 relay 集成测试）验证好友/服务互访、配置动态生效与 do_action；不改验收标准
+      - 验收：`go test ./...` 与仓库全量检查通过；双实例互访主页与服务通过
+      - 依赖：T4、T5、T6
+
 ## 后续阶段（待细化）
-- 阶段 2：配置生效（friends/settings/linkers → sdk 动态节点；services（含 `@` 主页服务）→ Caddyfile 路由与热重载；隧道互访）
 - 阶段 3：管理面板功能（好友列表 / 添加好友 / 配置暴露服务与主页）
 - 阶段 4：好友配对（邀请链接 / 二维码 / 6 位码）
 - 阶段 5：移动端（MyGo iOS/Android：简单主页 + 系统浏览器打开链接）
