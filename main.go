@@ -88,7 +88,14 @@ func run() error {
 		Info:   newHomeInfoProvider(st),
 	})
 
-	if err := caddymod.LoadCaddyfile(caddyfile); err != nil {
+	routes := caddymod.NewServiceRouter(caddyfile, newServiceRouteProvider(st))
+	st.OnEvent(func(ev store.Event) error {
+		if ev.Collection != store.CollectionServices {
+			return nil
+		}
+		return routes.Reload()
+	})
+	if err := routes.Reload(); err != nil {
 		return err
 	}
 	defer func() {
@@ -102,6 +109,23 @@ func run() error {
 		return fmt.Errorf("运行桌面事件循环失败: %w", err)
 	}
 	return nil
+}
+
+func newServiceRouteProvider(st *store.Store) caddymod.ServiceRouteProvider {
+	return func() ([]caddymod.ServiceRoute, error) {
+		services, err := st.ListEnabledServices()
+		if err != nil {
+			return nil, err
+		}
+		routes := make([]caddymod.ServiceRoute, 0, len(services))
+		for _, svc := range services {
+			routes = append(routes, caddymod.ServiceRoute{
+				Name:     svc.Name,
+				Upstream: svc.Upstream,
+			})
+		}
+		return routes, nil
+	}
 }
 
 // newHomeInfoProvider reads settings and enabled services from the store on

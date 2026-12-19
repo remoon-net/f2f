@@ -40,11 +40,12 @@
       - 验收：`go test ./internal/...` 与 `go test ./...` 通过（配置映射、启停与增删改同步、do_action 执行与清空、STUN 更新）；启动后改动三表配置节点同步变化
       - 依赖：T3
       - 验证：`go test ./...` 与全量检查通过（新增 coordinator 映射/增量同步/do_action 单测与 PB API 集成测试）；启动后 curl 创建好友与 linker、PATCH do_action，确认 do_action 清空且 linker status 在 connecting/stopped 间同步
-- [ ] T5 services → Caddyfile 路由与热重载
+- [x] T5 services → Caddyfile 路由与热重载
       - 对应：AC-2
       - 范围：只改 `internal/caddymod/`、`internal/store/`（事件/触发所需）、`main.go` 及测试；按启用的 services 生成 Caddyfile 路由（`<name>.well-net.localhost` 反代 upstream；启用 `@` 时 `well.localhost` 主页反代其 upstream 且 `/.well-known/well-net.json` 仍由 `wellnet_home` 优先处理，否则主页用 `wellnet_home`）；配置变化与 `do_action=reload` 时重建并 `caddy.Load` 热重载，加载失败保留旧配置
       - 验收：单测生成的 Caddyfile 含/不含预期路由；启动后新增/修改/禁用 service 与 `@` 后 curl 路由即时生效；`do_action=reload` 后字段清空并重载
       - 依赖：T3
+      - 验证：`go test ./...` 与全量检查通过（新增 Caddyfile 生成/适配/热重载与非法输入单测）；启动后 curl 验证新增/修改/禁用 service 与 `@` 即时生效、well-known 保留、do_action=reload 清空并重载
 - [ ] T6 入站隧道分发（好友 → 我）
       - 对应：AC-2
       - 范围：只改 `internal/node/`（或 `internal/caddymod/`）、`main.go` 及测试；sdk `SetServices` 注册 `home` 与各启用 service 处理器：收到隧道请求重写 Host 为本机 Caddy 对应 host（`well.localhost:7799` / `<name>.well-net.localhost:7799`）并转发本机 Caddy；未启用/不存在服务不可访问
