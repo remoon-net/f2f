@@ -43,7 +43,7 @@ well-f2f 的桌面 GUI 前端：Go 单程序。内嵌 Caddy 作唯一路由前�
 - AC-0（阶段 0，已完成）：`go build ./...` 与 `pnpm -C web build` 通过；程序启动后 Caddy 监听 7799、PocketBase 零端口且 cron 正常、托盘可点击打开管理页、四个 host 路由命中
 - AC-1（阶段 1）：
   - 全新数据目录启动后自动创建 `settings` / `friends` / `services` 集合与默认 settings 单例（含稳定的 `node_id`）
-  - PocketBase 内置 CRUD（`/api/collections/{collection}/records`）可完成规定的 CRUD；本地 loopback 请求经中间件自动以 superuser 身份执行（`InstallFunc` 创建初始 superuser `admin@well-net.localhost` / `admin@well-net.localhost`）；错误响应沿用 PB 默认结构 `{"code","message","data"}`；好友接口不泄露 `identity_private` 与 `psk`（字段 `hidden`）
+  - PocketBase 内置 CRUD（`/api/collections/{collection}/records`）可完成规定的 CRUD；本地 loopback 请求经中间件自动以 superuser 身份执行（`InstallFunc` 创建初始 superuser `admin@well-net.localhost` / `admin@well-net.localhost`）；错误响应沿用 PB 默认结构 `{"status","message","data"}`；好友接口不泄露 `identity_private` 与 `psk`（字段 `hidden` + `OnRecordEnrich` 脱敏）
   - `GET http://well.localhost:7799/.well-known/well-net.json` 与 `http://well.localhost:7799/` 实时反映 settings 与启用的 services；services 只含 `name`/`title`/`description`，不含绝对 URL
   - `go test ./internal/...` 与仓库全量检查通过
 - AC-2 及以后：进入对应阶段再定
@@ -119,8 +119,8 @@ PATCH  /api/collections/services/records/{id}     {title?, description?, upstrea
 DELETE /api/collections/services/records/{id}
 ```
 - 鉴权：Go 中间件（PB `OnServe` 挂到 Router）识别本地 loopback 请求，自动注入首个 superuser 上下文以通过 collection API rules；`InstallFunc` 内创建初始 superuser（`admin@well-net.localhost` / `admin@well-net.localhost`）
-- 好友的 `identity_private` / `psk` 为 `hidden` 字段，内置 API 响应不返回；`has_psk` 供面板展示；POST 创建好友时经 PB `OnRecordBeforeCreateRequest` hook 服务端生成 per-peer X25519 密钥对（`identity_private` / `identity_public`）
-- 错误响应沿用 PB 默认结构 `{"code","message","data"}`：字段校验失败 400、记录未找到 404、唯一约束冲突 400（PB 行为）
+- 好友的 `identity_private` / `psk` 为 `hidden` 字段，内置 API 响应不返回；`has_psk` 供面板展示；POST 创建好友时经 PB `OnRecordCreateRequest` hook 服务端生成 per-peer X25519 密钥对（`identity_private` / `identity_public`）
+- 错误响应沿用 PB 默认结构 `{"status","message","data"}`：字段校验失败 400、记录未找到 404、唯一约束冲突 400（PB 行为）
 - `/.well-known/well-net.json` 每次请求从 store 读取 settings 与 `enabled=true` 的 services（按 `name` 排序）
 
 ### do_action 机制（执行类操作统一入口，参考 go-onebots）

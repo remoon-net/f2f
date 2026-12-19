@@ -1,0 +1,589 @@
+package store
+
+import (
+	"bytes"
+	"crypto/ecdh"
+	"encoding/base32"
+	"encoding/hex"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"github.com/pocketbase/pocketbase"
+	"github.com/pocketbase/pocketbase/apis"
+	"github.com/pocketbase/pocketbase/core"
+)
+
+type testEnv struct {
+	st    *Store
+	app   *pocketbase.PocketBase
+	token string
+}
+
+func bootstrapTestApp(t *testing.T) *pocketbase.PocketBase {
+	t.Helper()
+	app := pocketbase.NewWithConfig(pocketbase.Config{
+		DefaultDataDir:  t.TempDir(),
+		HideStartBanner: true,
+	})
+	if err := app.Bootstrap(); err != nil {
+		t.Fatalf("Bootstrap: %v", err)
+	}
+	if err := app.RunAllMigrations(); err != nil {
+		t.Fatalf("RunAllMigrations: %v", err)
+	}
+	app.Settings().Logs.MaxDays = 0
+	t.Cleanup(func() {
+		if err := app.ResetBootstrapState(); err != nil {
+			t.Errorf("ResetBootstrapState: %v", err)
+		}
+	})
+	return app
+}
+
+func newTestEnv(t *testing.T) *testEnv {
+	t.Helper()
+	app := bootstrapTestApp(t)
+	st := New(app)
+	if err := st.EnsureDefaults(); err != nil {
+		t.Fatalf("EnsureDefaults: %v", err)
+	}
+
+	col, err := app.FindCollectionByNameOrId(core.CollectionNameSuperusers)
+	if err != nil {
+		t.Fatalf("find superusers collection: %v", err)
+	}
+	su := core.NewRecord(col)
+	su.SetEmail("admin@well-net.localhost")
+	su.SetPassword("admin@well-net.localhost")
+	if err := app.Save(su); err != nil {
+		t.Fatalf("create superuser: %v", err)
+	}
+	token, err := su.NewAuthToken()
+	if err != nil {
+		t.Fatalf("NewAuthToken: %v", err)
+	}
+	return &testEnv{st: st, app: app, token: token}
+}
+
+func (env *testEnv) do(t *testing.T, method, path string, body any) (int, []byte) {
+	t.Helper()
+	router, err := apis.NewRouter(env.app)
+	if err != nil {
+		t.Fatalf("NewRouter: %v", err)
+	}
+	mux, err := router.BuildMux()
+	if err != nil {
+		t.Fatalf("BuildMux: %v", err)
+	}
+
+	var reader io.Reader
+	if body != nil {
+		data, err := json.Marshal(body)
+		if err != nil {
+			t.Fatalf("marshal body: %v", err)
+		}
+		reader = bytes.NewReader(data)
+	}
+	req := httptest.NewRequest(method, path, reader)
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Authorization", env.token)
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	return rec.Code, rec.Body.Bytes()
+}
+
+func decodeMap(t *testing.T, raw []byte) map[string]any {
+	t.Helper()
+	var out map[string]any
+	if err := json.Unmarshal(raw, &out); err != nil {
+		t.Fatalf("decode %q: %v", string(raw), err)
+	}
+	return out
+}
+
+func assertValidationField(t *testing.T, status int, raw []byte, field string) {
+	t.Helper()
+	if status != http.StatusBadRequest {
+		t.Fatalf("status = %d, want 400; body = %s", status, raw)
+	}
+	var payload struct {
+		Code    int            `json:"code"`
+		Status  int            `json:"status"`
+		Message string         `json:"message"`
+		Data    map[string]any `json:"data"`
+	}
+	if err := json.Unmarshal(raw, &payload); err != nil {
+		t.Fatalf("decode error response %q: %v", raw, err)
+	}
+	if payload.Code != http.StatusBadRequest && payload.Status != http.StatusBadRequest {
+		t.Fatalf("error status = %d/%d, want 400; body = %s", payload.Code, payload.Status, raw)
+	}
+	if _, ok := payload.Data[field]; !ok {
+		t.Fatalf("data missing field %q: %s", field, raw)
+	}
+}
+
+func TestMigrationCreatesCollectionsAndDefaultSettings(t *testing.T) {
+	app := bootstrapTestApp(t)
+
+	for _, name := range []string{settingsCollection, friendsCollection, servicesCollection} {
+		if _, err := app.FindCollectionByNameOrId(name); err != nil {
+			t.Fatalf("collection %q missing: %v", name, err)
+		}
+	}
+
+	total, err := app.CountRecords(settingsCollection)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if total != 1 {
+		t.Fatalf("settings count = %d, want 1", total)
+	}
+
+	rec, err := app.FindRecordById(settingsCollection, SettingsRecordID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nodeID := rec.GetString("node_id")
+	if len(nodeID) != 26 {
+		t.Fatalf("node_id length = %d, want 26", len(nodeID))
+	}
+	rawNode, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(nodeID)
+	if err != nil || len(rawNode) != 16 {
+		t.Fatalf("node_id %q is not 16-byte base32: %v (len %d)", nodeID, err, len(rawNode))
+	}
+
+	friendsCol, err := app.FindCollectionByNameOrId(friendsCollection)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"identity_private", "psk"} {
+		field, ok := friendsCol.Fields.GetByName(name).(*core.TextField)
+		if !ok || !field.Hidden {
+			t.Errorf("friends.%s must be hidden", name)
+		}
+	}
+	doAction, ok := friendsCol.Fields.GetByName("do_action").(*core.SelectField)
+	if !ok || len(doAction.Values) != 2 || doAction.Values[0] != actionReconnect || doAction.Values[1] != actionDisconnect {
+		t.Errorf("friends.do_action = %#v", doAction)
+	}
+	servicesCol, err := app.FindCollectionByNameOrId(servicesCollection)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f, ok := servicesCol.Fields.GetByName("do_action").(*core.SelectField); !ok || len(f.Values) != 1 || f.Values[0] != actionReload {
+		t.Errorf("services.do_action = %#v", f)
+	}
+	if f, ok := rec.Collection().Fields.GetByName("do_action").(*core.SelectField); !ok || len(f.Values) != 1 || f.Values[0] != actionReload {
+		t.Errorf("settings.do_action = %#v", f)
+	}
+
+	st := New(app)
+	settings, err := st.GetSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if settings.NodeID != nodeID || settings.Name != "" || settings.HomeUpstream != "" {
+		t.Errorf("unexpected default settings: %+v", settings)
+	}
+	if settings.Profile != (Profile{}) {
+		t.Errorf("default profile = %+v", settings.Profile)
+	}
+	if settings.LinkURLs == nil || len(settings.LinkURLs) != 0 {
+		t.Errorf("default link_urls = %#v", settings.LinkURLs)
+	}
+	if settings.StunURLs == nil || len(settings.StunURLs) != 0 {
+		t.Errorf("default stun_urls = %#v", settings.StunURLs)
+	}
+
+	if err := st.EnsureDefaults(); err != nil {
+		t.Fatal(err)
+	}
+	again, err := st.GetSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again.NodeID != nodeID {
+		t.Fatalf("node_id changed: %q -> %q", nodeID, again.NodeID)
+	}
+	total, err = app.CountRecords(settingsCollection)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if total != 1 {
+		t.Fatalf("settings count after EnsureDefaults = %d, want 1", total)
+	}
+}
+
+func TestFriendsAPIAndHooks(t *testing.T) {
+	env := newTestEnv(t)
+	peerPublic := strings.Repeat("ab", 32)
+	psk := strings.Repeat("cd", 32)
+
+	status, raw := env.do(t, http.MethodPost, "/api/collections/friends/records", map[string]any{
+		"alias":        "alice",
+		"display_name": "Alice",
+		"peer_public":  peerPublic,
+		"psk":          psk,
+	})
+	if status != http.StatusOK {
+		t.Fatalf("create alice status = %d, body = %s", status, raw)
+	}
+	text := string(raw)
+	for _, forbidden := range []string{`"identity_private"`, `"psk"`, psk} {
+		if strings.Contains(text, forbidden) {
+			t.Errorf("friend response leaks %q: %s", forbidden, text)
+		}
+	}
+	created := decodeMap(t, raw)
+	if created["has_psk"] != true {
+		t.Errorf("has_psk = %#v, want true", created["has_psk"])
+	}
+	if created["enabled"] != true {
+		t.Errorf("default enabled = %#v, want true", created["enabled"])
+	}
+
+	rec, err := env.app.FindFirstRecordByData(friendsCollection, "alias", "alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	privateHex := rec.GetString("identity_private")
+	publicHex := rec.GetString("identity_public")
+	privBytes, err := hex.DecodeString(privateHex)
+	if err != nil {
+		t.Fatal(err)
+	}
+	privKey, err := ecdh.X25519().NewPrivateKey(privBytes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := hex.EncodeToString(privKey.PublicKey().Bytes()); got != publicHex {
+		t.Errorf("identity_public %q does not match private key (%q)", publicHex, got)
+	}
+	if rec.GetString("psk") != psk {
+		t.Errorf("stored psk = %q, want %q", rec.GetString("psk"), psk)
+	}
+	if !rec.GetBool("has_psk") {
+		t.Error("stored has_psk = false, want true")
+	}
+
+	status, raw = env.do(t, http.MethodPost, "/api/collections/friends/records", map[string]any{
+		"alias":       "alice",
+		"peer_public": peerPublic,
+		"psk":         psk,
+	})
+	assertValidationField(t, status, raw, "alias")
+
+	invalidCreates := []struct {
+		name  string
+		body  map[string]any
+		field string
+	}{
+		{"bad alias", map[string]any{"alias": "Alice!", "peer_public": peerPublic, "psk": psk}, "alias"},
+		{"bad peer key", map[string]any{"alias": "bad-pe", "peer_public": "xyz", "psk": psk}, "peer_public"},
+		{"missing secrets", map[string]any{"alias": "no-secret", "peer_public": peerPublic}, "psk"},
+		{"bad psk", map[string]any{"alias": "bad-psk", "peer_public": peerPublic, "psk": "1234"}, "psk"},
+		{"bad whip urls", map[string]any{"alias": "bad-whip", "peer_public": peerPublic, "psk": psk, "whip_urls": "bad"}, "whip_urls"},
+	}
+	for _, tc := range invalidCreates {
+		status, raw := env.do(t, http.MethodPost, "/api/collections/friends/records", tc.body)
+		t.Run(tc.name, func(t *testing.T) {
+			assertValidationField(t, status, raw, tc.field)
+		})
+	}
+
+	status, raw = env.do(t, http.MethodPost, "/api/collections/friends/records", map[string]any{
+		"alias":        "bob",
+		"peer_public":  strings.Repeat("ef", 32),
+		"pairing_code": "abc123",
+		"enabled":      false,
+	})
+	if status != http.StatusOK {
+		t.Fatalf("create bob status = %d, body = %s", status, raw)
+	}
+	bobCreated := decodeMap(t, raw)
+	if bobCreated["enabled"] != false || bobCreated["has_psk"] != false {
+		t.Errorf("pairing-only bob = %#v", bobCreated)
+	}
+	bobID, _ := bobCreated["id"].(string)
+	if bobID == "" {
+		t.Fatalf("bob id missing: %s", raw)
+	}
+
+	status, raw = env.do(t, http.MethodPatch, "/api/collections/friends/records/"+bobID, map[string]any{
+		"pairing_code": "",
+	})
+	assertValidationField(t, status, raw, "psk")
+
+	status, raw = env.do(t, http.MethodPatch, "/api/collections/friends/records/"+bobID, map[string]any{
+		"display_name": "Bob",
+		"psk":          psk,
+		"pairing_code": "",
+		"enabled":      true,
+	})
+	if status != http.StatusOK {
+		t.Fatalf("patch bob status = %d, body = %s", status, raw)
+	}
+	bobUpdated := decodeMap(t, raw)
+	if bobUpdated["has_psk"] != true || bobUpdated["enabled"] != true || bobUpdated["display_name"] != "Bob" {
+		t.Errorf("updated bob = %#v", bobUpdated)
+	}
+	if strings.Contains(string(raw), `"psk"`) || strings.Contains(string(raw), `"identity_private"`) {
+		t.Errorf("patch response leaks hidden fields: %s", raw)
+	}
+	bobRec, err := env.app.FindRecordById(friendsCollection, bobID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bobRec.GetBool("has_psk") || bobRec.GetString("psk") != psk {
+		t.Errorf("stored bob psk/has_psk = %q/%v", bobRec.GetString("psk"), bobRec.GetBool("has_psk"))
+	}
+
+	status, raw = env.do(t, http.MethodPatch, "/api/collections/friends/records/"+bobID, map[string]any{
+		"do_action": "reconnect",
+	})
+	if status != http.StatusOK {
+		t.Fatalf("patch do_action status = %d, body = %s", status, raw)
+	}
+	if action, _ := decodeMap(t, raw)["do_action"].(string); action != "" {
+		t.Errorf("response do_action = %q, want empty", action)
+	}
+	bobRec, err = env.app.FindRecordById(friendsCollection, bobID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bobRec.GetString("do_action") != "" {
+		t.Errorf("stored do_action = %q, want empty", bobRec.GetString("do_action"))
+	}
+
+	status, raw = env.do(t, http.MethodPatch, "/api/collections/friends/records/"+bobID, map[string]any{
+		"do_action": "bogus",
+	})
+	assertValidationField(t, status, raw, "do_action")
+
+	status, raw = env.do(t, http.MethodGet, "/api/collections/friends/records", nil)
+	if status != http.StatusOK {
+		t.Fatalf("list friends status = %d, body = %s", status, raw)
+	}
+	listText := string(raw)
+	for _, forbidden := range []string{`"identity_private"`, `"psk"`, psk, privateHex} {
+		if strings.Contains(listText, forbidden) {
+			t.Errorf("friends list leaks %q: %s", forbidden, listText)
+		}
+	}
+
+	status, raw = env.do(t, http.MethodDelete, "/api/collections/friends/records/"+bobID, nil)
+	if status != http.StatusNoContent {
+		t.Fatalf("delete bob status = %d, body = %s", status, raw)
+	}
+	status, _ = env.do(t, http.MethodGet, "/api/collections/friends/records/"+bobID, nil)
+	if status != http.StatusNotFound {
+		t.Fatalf("get deleted bob status = %d, want 404", status)
+	}
+}
+
+func TestServicesAPIAndHooks(t *testing.T) {
+	env := newTestEnv(t)
+
+	create := func(body map[string]any) map[string]any {
+		t.Helper()
+		status, raw := env.do(t, http.MethodPost, "/api/collections/services/records", body)
+		if status != http.StatusOK {
+			t.Fatalf("create service %v status = %d, body = %s", body, status, raw)
+		}
+		return decodeMap(t, raw)
+	}
+
+	blog := create(map[string]any{
+		"name":        "blog",
+		"title":       "博客",
+		"description": "my blog",
+		"upstream":    "127.0.0.1:8080",
+	})
+	if blog["enabled"] != true {
+		t.Errorf("blog default enabled = %#v, want true", blog["enabled"])
+	}
+	api := create(map[string]any{
+		"name":     "api",
+		"upstream": "http://localhost:3000/",
+		"enabled":  false,
+	})
+	if api["enabled"] != false {
+		t.Errorf("api explicit enabled = %#v, want false", api["enabled"])
+	}
+	create(map[string]any{
+		"name":     "unix-svc",
+		"upstream": "unix//run/svc.sock",
+	})
+
+	status, raw := env.do(t, http.MethodPost, "/api/collections/services/records", map[string]any{
+		"name":     "blog",
+		"upstream": "127.0.0.1:8081",
+	})
+	assertValidationField(t, status, raw, "name")
+
+	invalid := []struct {
+		name  string
+		body  map[string]any
+		field string
+	}{
+		{"bad name", map[string]any{"name": "Blog!", "upstream": "127.0.0.1:8080"}, "name"},
+		{"empty upstream", map[string]any{"name": "bad-1", "upstream": ""}, "upstream"},
+		{"missing port", map[string]any{"name": "bad-2", "upstream": "127.0.0.1"}, "upstream"},
+		{"bad port", map[string]any{"name": "bad-3", "upstream": "127.0.0.1:70000"}, "upstream"},
+		{"unsupported scheme", map[string]any{"name": "bad-4", "upstream": "ftp://127.0.0.1:21"}, "upstream"},
+		{"http with path", map[string]any{"name": "bad-5", "upstream": "http://127.0.0.1:8080/foo"}, "upstream"},
+		{"unix without path", map[string]any{"name": "bad-6", "upstream": "unix//"}, "upstream"},
+	}
+	for _, tc := range invalid {
+		status, raw := env.do(t, http.MethodPost, "/api/collections/services/records", tc.body)
+		t.Run(tc.name, func(t *testing.T) {
+			assertValidationField(t, status, raw, tc.field)
+		})
+	}
+
+	enabled, err := env.st.ListEnabledServices()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(enabled) != 2 || enabled[0].Name != "blog" || enabled[1].Name != "unix-svc" {
+		t.Fatalf("ListEnabledServices = %+v", enabled)
+	}
+
+	apiID, _ := api["id"].(string)
+	status, raw = env.do(t, http.MethodPatch, "/api/collections/services/records/"+apiID, map[string]any{
+		"title":    "API",
+		"upstream": "https://127.0.0.1:8443",
+		"enabled":  true,
+	})
+	if status != http.StatusOK {
+		t.Fatalf("patch api status = %d, body = %s", status, raw)
+	}
+	updated := decodeMap(t, raw)
+	if updated["title"] != "API" || updated["upstream"] != "https://127.0.0.1:8443" || updated["enabled"] != true {
+		t.Errorf("updated api = %#v", updated)
+	}
+
+	status, raw = env.do(t, http.MethodPatch, "/api/collections/services/records/"+apiID, map[string]any{
+		"upstream": "bad",
+	})
+	assertValidationField(t, status, raw, "upstream")
+
+	status, raw = env.do(t, http.MethodPatch, "/api/collections/services/records/"+apiID, map[string]any{
+		"do_action": "reload",
+	})
+	if status != http.StatusOK {
+		t.Fatalf("patch service do_action status = %d, body = %s", status, raw)
+	}
+	if action, _ := decodeMap(t, raw)["do_action"].(string); action != "" {
+		t.Errorf("response do_action = %q, want empty", action)
+	}
+	apiRec, err := env.app.FindRecordById(servicesCollection, apiID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if apiRec.GetString("do_action") != "" {
+		t.Errorf("stored service do_action = %q, want empty", apiRec.GetString("do_action"))
+	}
+
+	status, raw = env.do(t, http.MethodPatch, "/api/collections/services/records/"+apiID, map[string]any{
+		"do_action": "reconnect",
+	})
+	assertValidationField(t, status, raw, "do_action")
+
+	blogID, _ := blog["id"].(string)
+	status, raw = env.do(t, http.MethodDelete, "/api/collections/services/records/"+blogID, nil)
+	if status != http.StatusNoContent {
+		t.Fatalf("delete blog status = %d, body = %s", status, raw)
+	}
+}
+
+func TestSettingsAPIAndValidation(t *testing.T) {
+	env := newTestEnv(t)
+	before, err := env.st.GetSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	status, raw := env.do(t, http.MethodGet, "/api/collections/settings/records", nil)
+	if status != http.StatusOK {
+		t.Fatalf("list settings status = %d, body = %s", status, raw)
+	}
+	if total, _ := decodeMap(t, raw)["totalItems"].(float64); total != 1 {
+		t.Errorf("settings totalItems = %v, want 1", total)
+	}
+
+	status, raw = env.do(t, http.MethodPatch, "/api/collections/settings/records/"+SettingsRecordID, map[string]any{
+		"name":          "alice",
+		"profile":       map[string]string{"title": "Alice", "bio": "hi", "avatar": "https://example.com/a.png"},
+		"link_urls":     []string{"https://link.example.com/a"},
+		"stun_urls":     []string{"stun:stun.example.com:3478"},
+		"home_upstream": "http://127.0.0.1:9000/",
+	})
+	if status != http.StatusOK {
+		t.Fatalf("patch settings status = %d, body = %s", status, raw)
+	}
+	updated := decodeMap(t, raw)
+	if updated["node_id"] != before.NodeID {
+		t.Errorf("node_id changed: %v -> %v", before.NodeID, updated["node_id"])
+	}
+	got, err := env.st.GetSettings()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.NodeID != before.NodeID || got.Name != "alice" || got.HomeUpstream != "http://127.0.0.1:9000/" {
+		t.Errorf("unexpected settings: %+v", got)
+	}
+	if got.Profile.Title != "Alice" || got.Profile.Bio != "hi" || got.Profile.Avatar != "https://example.com/a.png" {
+		t.Errorf("unexpected profile: %+v", got.Profile)
+	}
+	if len(got.LinkURLs) != 1 || got.LinkURLs[0] != "https://link.example.com/a" {
+		t.Errorf("link_urls = %#v", got.LinkURLs)
+	}
+	if len(got.StunURLs) != 1 || got.StunURLs[0] != "stun:stun.example.com:3478" {
+		t.Errorf("stun_urls = %#v", got.StunURLs)
+	}
+
+	invalid := []struct {
+		name  string
+		body  map[string]any
+		field string
+	}{
+		{"long name", map[string]any{"name": strings.Repeat("a", 101)}, "name"},
+		{"bad home upstream", map[string]any{"home_upstream": "ftp://127.0.0.1:21"}, "home_upstream"},
+		{"bad link urls", map[string]any{"link_urls": "not-array"}, "link_urls"},
+		{"bad profile", map[string]any{"profile": map[string]any{"title": 123}}, "profile"},
+	}
+	for _, tc := range invalid {
+		status, raw := env.do(t, http.MethodPatch, "/api/collections/settings/records/"+SettingsRecordID, tc.body)
+		t.Run(tc.name, func(t *testing.T) {
+			assertValidationField(t, status, raw, tc.field)
+		})
+	}
+
+	status, raw = env.do(t, http.MethodPatch, "/api/collections/settings/records/"+SettingsRecordID, map[string]any{
+		"do_action": "reload",
+	})
+	if status != http.StatusOK {
+		t.Fatalf("patch settings do_action status = %d, body = %s", status, raw)
+	}
+	if action, _ := decodeMap(t, raw)["do_action"].(string); action != "" {
+		t.Errorf("response do_action = %q, want empty", action)
+	}
+	rec, err := env.app.FindRecordById(settingsCollection, SettingsRecordID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec.GetString("do_action") != "" {
+		t.Errorf("stored settings do_action = %q, want empty", rec.GetString("do_action"))
+	}
+
+	status, raw = env.do(t, http.MethodPatch, "/api/collections/settings/records/"+SettingsRecordID, map[string]any{
+		"do_action": "bogus",
+	})
+	assertValidationField(t, status, raw, "do_action")
+}

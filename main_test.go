@@ -1,10 +1,19 @@
 package main
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
+
+	"github.com/pocketbase/pocketbase"
+	"github.com/pocketbase/pocketbase/apis"
+	"github.com/pocketbase/pocketbase/core"
+
+	"remoon.net/well-net/internal/store"
 )
 
 type recordingDoer struct {
@@ -66,5 +75,200 @@ func TestTunnelHandlerReportsUnavailable(t *testing.T) {
 
 	if rec.Code != http.StatusBadGateway {
 		t.Fatalf("status = %d, want 502", rec.Code)
+	}
+}
+
+func newTestPB(t *testing.T) *pocketbase.PocketBase {
+	t.Helper()
+	app := pocketbase.NewWithConfig(pocketbase.Config{
+		DefaultDataDir:  t.TempDir(),
+		HideStartBanner: true,
+	})
+	if err := app.Bootstrap(); err != nil {
+		t.Fatalf("Bootstrap: %v", err)
+	}
+	if err := app.RunAllMigrations(); err != nil {
+		t.Fatalf("RunAllMigrations: %v", err)
+	}
+	app.Settings().Logs.MaxDays = 0
+	t.Cleanup(func() {
+		if err := app.ResetBootstrapState(); err != nil {
+			t.Errorf("ResetBootstrapState: %v", err)
+		}
+	})
+	return app
+}
+
+func TestInstallInitialSuperuser(t *testing.T) {
+	app := newTestPB(t)
+	col, err := app.FindCachedCollectionByNameOrId(core.CollectionNameSuperusers)
+	if err != nil {
+		t.Fatalf("find superusers collection: %v", err)
+	}
+
+	placeholder := core.NewRecord(col)
+	placeholder.SetEmail(core.DefaultInstallerEmail)
+	placeholder.SetRandomPassword()
+	if err := app.Save(placeholder); err != nil {
+		t.Fatalf("create installer placeholder: %v", err)
+	}
+
+	if err := installInitialSuperuser(app, placeholder, ""); err != nil {
+		t.Fatalf("installInitialSuperuser: %v", err)
+	}
+	admin, err := app.FindAuthRecordByEmail(core.CollectionNameSuperusers, initialSuperuserEmail)
+	if err != nil {
+		t.Fatalf("admin not created: %v", err)
+	}
+	if !admin.ValidatePassword(initialSuperuserPassword) {
+		t.Fatal("admin password does not match")
+	}
+	total, err := app.CountRecords(core.CollectionNameSuperusers)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if total != 1 {
+		t.Fatalf("superusers count = %d, want 1 (placeholder should be removed)", total)
+	}
+
+	if err := installInitialSuperuser(app, nil, ""); err != nil {
+		t.Fatalf("second installInitialSuperuser: %v", err)
+	}
+	total, err = app.CountRecords(core.CollectionNameSuperusers)
+	if err != nil || total != 1 {
+		t.Fatalf("superusers count after repeat = %d, err = %v, want 1", total, err)
+	}
+}
+
+func newLoopbackMux(t *testing.T, app core.App) http.Handler {
+	t.Helper()
+	r, err := apis.NewRouter(app)
+	if err != nil {
+		t.Fatalf("NewRouter: %v", err)
+	}
+	bindLoopbackSuperuser(r, app)
+	mux, err := r.BuildMux()
+	if err != nil {
+		t.Fatalf("BuildMux: %v", err)
+	}
+	return mux
+}
+
+func doPBRequest(t *testing.T, mux http.Handler, method, path, remoteAddr string, body any) (int, []byte) {
+	t.Helper()
+	var reader *bytes.Reader
+	if body != nil {
+		data, err := json.Marshal(body)
+		if err != nil {
+			t.Fatalf("marshal body: %v", err)
+		}
+		reader = bytes.NewReader(data)
+	} else {
+		reader = bytes.NewReader(nil)
+	}
+	req := httptest.NewRequest(method, path, reader)
+	req.RemoteAddr = remoteAddr
+	if body != nil {
+		req.Header.Set("Content-Type", "application/json")
+	}
+	rec := httptest.NewRecorder()
+	mux.ServeHTTP(rec, req)
+	return rec.Code, rec.Body.Bytes()
+}
+
+func TestLoopbackSuperuserMiddleware(t *testing.T) {
+	app := newTestPB(t)
+	if err := store.New(app).EnsureDefaults(); err != nil {
+		t.Fatalf("EnsureDefaults: %v", err)
+	}
+	if err := installInitialSuperuser(app, nil, ""); err != nil {
+		t.Fatalf("installInitialSuperuser: %v", err)
+	}
+	mux := newLoopbackMux(t, app)
+
+	const loopback = "127.0.0.1:40000"
+
+	status, raw := doPBRequest(t, mux, http.MethodGet, "/api/collections/settings/records", loopback, nil)
+	if status != http.StatusOK {
+		t.Fatalf("loopback settings list status = %d, body = %s", status, raw)
+	}
+	var settingsList struct {
+		TotalItems int `json:"totalItems"`
+	}
+	if err := json.Unmarshal(raw, &settingsList); err != nil || settingsList.TotalItems != 1 {
+		t.Fatalf("settings list = %s, err = %v", raw, err)
+	}
+
+	status, raw = doPBRequest(t, mux, http.MethodGet, "/api/collections/settings/records", "203.0.113.9:40000", nil)
+	if status != http.StatusForbidden {
+		t.Fatalf("non-loopback settings list status = %d, want 403; body = %s", status, raw)
+	}
+
+	status, raw = doPBRequest(t, mux, http.MethodPost, "/api/collections/services/records", loopback, map[string]any{
+		"name":     "blog",
+		"upstream": "127.0.0.1:8080",
+	})
+	if status != http.StatusOK {
+		t.Fatalf("create service status = %d, body = %s", status, raw)
+	}
+	var svc map[string]any
+	if err := json.Unmarshal(raw, &svc); err != nil {
+		t.Fatal(err)
+	}
+	if svc["enabled"] != true {
+		t.Errorf("service default enabled = %#v, want true", svc["enabled"])
+	}
+
+	status, raw = doPBRequest(t, mux, http.MethodPost, "/api/collections/services/records", loopback, map[string]any{
+		"name":     "blog",
+		"upstream": "127.0.0.1:8081",
+	})
+	if status != http.StatusBadRequest {
+		t.Fatalf("duplicate service status = %d, want 400; body = %s", status, raw)
+	}
+	var pbErr struct {
+		Status  int            `json:"status"`
+		Message string         `json:"message"`
+		Data    map[string]any `json:"data"`
+	}
+	if err := json.Unmarshal(raw, &pbErr); err != nil {
+		t.Fatalf("decode duplicate error: %v; body = %s", err, raw)
+	}
+	if pbErr.Status != http.StatusBadRequest || pbErr.Message == "" {
+		t.Errorf("unexpected PB error shape: %s", raw)
+	}
+	if _, ok := pbErr.Data["name"]; !ok {
+		t.Errorf("duplicate error missing data.name: %s", raw)
+	}
+
+	status, raw = doPBRequest(t, mux, http.MethodGet, "/api/collections/services/records/missingid", loopback, nil)
+	if status != http.StatusNotFound || !strings.Contains(string(raw), `"status":404`) {
+		t.Fatalf("missing service status = %d, body = %s", status, raw)
+	}
+
+	psk := strings.Repeat("cd", 32)
+	status, raw = doPBRequest(t, mux, http.MethodPost, "/api/collections/friends/records", loopback, map[string]any{
+		"alias":       "alice",
+		"peer_public": strings.Repeat("ab", 32),
+		"psk":         psk,
+	})
+	if status != http.StatusOK {
+		t.Fatalf("create friend status = %d, body = %s", status, raw)
+	}
+	text := string(raw)
+	if strings.Contains(text, `"identity_private"`) || strings.Contains(text, `"psk"`) || strings.Contains(text, psk) {
+		t.Errorf("friend response leaks secrets: %s", text)
+	}
+	if !strings.Contains(text, `"has_psk":true`) {
+		t.Errorf("friend response missing has_psk: %s", text)
+	}
+
+	status, raw = doPBRequest(t, mux, http.MethodGet, "/api/collections/friends/records", loopback, nil)
+	if status != http.StatusOK {
+		t.Fatalf("list friends status = %d, body = %s", status, raw)
+	}
+	listText := string(raw)
+	if strings.Contains(listText, `"identity_private"`) || strings.Contains(listText, `"psk"`) || strings.Contains(listText, psk) {
+		t.Errorf("friends list leaks secrets: %s", listText)
 	}
 }

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"database/sql"
 	_ "embed"
 	"errors"
 	"fmt"
@@ -9,6 +10,7 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"strings"
 	"sync"
@@ -17,16 +19,22 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/pocketbase/pocketbase"
 	"github.com/pocketbase/pocketbase/core"
+	"github.com/pocketbase/pocketbase/tools/hook"
+	"github.com/pocketbase/pocketbase/tools/router"
 
 	"remoon.net/well-f2f/relay"
 	"remoon.net/well-f2f/sdk"
 	"remoon.net/well-net/internal/caddymod"
+	"remoon.net/well-net/internal/store"
 	"remoon.net/well-net/web"
 )
 
 const (
 	adminHostPort = "well-net.localhost:7799"
 	adminURL      = "http://" + adminHostPort
+
+	initialSuperuserEmail    = "admin@well-net.localhost"
+	initialSuperuserPassword = "admin@well-net.localhost"
 )
 
 //go:embed Caddyfile
@@ -45,9 +53,14 @@ func main() {
 }
 
 func run() error {
-	_, pbHandler, err := startPocketBase()
+	pb := pocketbase.NewWithConfig(pocketbase.Config{HideStartBanner: true})
+	st := store.New(pb)
+	pbHandler, err := startPocketBase(pb)
 	if err != nil {
 		return err
+	}
+	if err := st.EnsureDefaults(); err != nil {
+		return fmt.Errorf("初始化数据存储失败: %w", err)
 	}
 
 	webHandler, err := newWebHandler()
@@ -88,14 +101,17 @@ func run() error {
 	return nil
 }
 
-func startPocketBase() (*pocketbase.PocketBase, http.Handler, error) {
-	pb := pocketbase.NewWithConfig(pocketbase.Config{HideStartBanner: true})
-
+func startPocketBase(pb *pocketbase.PocketBase) (http.Handler, error) {
 	handlerCh := make(chan http.Handler, 1)
 	pb.OnServe().BindFunc(func(e *core.ServeEvent) error {
 		e.Server.Addr = adminHostPort
 		e.Listener = newMemListener()
+		e.InstallerFunc = installInitialSuperuser
+		bindLoopbackSuperuser(e.Router, e.App)
 		if err := e.Next(); err != nil {
+			return err
+		}
+		if err := waitInitialSuperuser(e.App, 10*time.Second); err != nil {
 			return err
 		}
 		handlerCh <- e.Server.Handler
@@ -113,15 +129,106 @@ func startPocketBase() (*pocketbase.PocketBase, http.Handler, error) {
 
 	select {
 	case handler := <-handlerCh:
-		return pb, handler, nil
+		return handler, nil
 	case err := <-done:
 		if err == nil {
 			err = errors.New("服务提前退出")
 		}
-		return nil, nil, fmt.Errorf("PocketBase 启动失败: %w", err)
+		return nil, fmt.Errorf("PocketBase 启动失败: %w", err)
 	case <-time.After(60 * time.Second):
-		return nil, nil, errors.New("等待 PocketBase 启动超时")
+		return nil, errors.New("等待 PocketBase 启动超时")
 	}
+}
+
+// installInitialSuperuser is PocketBase's InstallerFunc. It runs only when no
+// real superuser exists yet and creates the well-net admin account.
+func installInitialSuperuser(app core.App, _ *core.Record, _ string) error {
+	col, err := app.FindCachedCollectionByNameOrId(core.CollectionNameSuperusers)
+	if err != nil {
+		return err
+	}
+	if _, err := app.FindAuthRecordByEmail(col, initialSuperuserEmail); err == nil {
+		return nil
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+
+	rec := core.NewRecord(col)
+	rec.SetEmail(initialSuperuserEmail)
+	rec.SetPassword(initialSuperuserPassword)
+	if err := app.Save(rec); err != nil {
+		if _, findErr := app.FindAuthRecordByEmail(col, initialSuperuserEmail); findErr == nil {
+			return nil
+		}
+		return err
+	}
+	return nil
+}
+
+func waitInitialSuperuser(app core.App, timeout time.Duration) error {
+	deadline := time.Now().Add(timeout)
+	for {
+		rec, err := findInitialSuperuser(app)
+		if err == nil && rec != nil {
+			return nil
+		}
+		if err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("查询初始 superuser 失败: %w", err)
+		}
+		if time.Now().After(deadline) {
+			return errors.New("等待初始 superuser 创建超时")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+func findInitialSuperuser(app core.App) (*core.Record, error) {
+	rec, err := app.FindAuthRecordByEmail(core.CollectionNameSuperusers, initialSuperuserEmail)
+	if err == nil {
+		return rec, nil
+	}
+	if !errors.Is(err, sql.ErrNoRows) {
+		return nil, err
+	}
+
+	records, err := app.FindAllRecords(core.CollectionNameSuperusers)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range records {
+		if r.Email() != core.DefaultInstallerEmail {
+			return r, nil
+		}
+	}
+	return nil, sql.ErrNoRows
+}
+
+// bindLoopbackSuperuser makes local requests act as the initial superuser so
+// the built-in collection API rules can be used without a token.
+func bindLoopbackSuperuser(r *router.Router[*core.RequestEvent], app core.App) {
+	r.Bind(&hook.Handler[*core.RequestEvent]{
+		Id: "wellnetLoopbackSuperuser",
+		Func: func(e *core.RequestEvent) error {
+			if e.Auth == nil && isLoopbackRemote(e.Request) {
+				su, err := findInitialSuperuser(app)
+				if err != nil && !errors.Is(err, sql.ErrNoRows) {
+					app.Logger().Warn("查询初始 superuser 失败", "error", err)
+				} else if su != nil {
+					e.Auth = su
+				}
+			}
+			return e.Next()
+		},
+	})
+}
+
+func isLoopbackRemote(r *http.Request) bool {
+	host := r.RemoteAddr
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	ip, err := netip.ParseAddr(host)
+	return err == nil && ip.IsLoopback()
 }
 
 func newWebHandler() (http.Handler, error) {

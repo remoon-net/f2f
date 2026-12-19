@@ -42,3 +42,5 @@
 - MyGo 为 beta 版（v1.0.0-beta.14），API 以官方文档（mygo.run）为准。
 - Caddy host 通配符只匹配一层 label：`*.well.localhost` 不匹配 `blog.alice.well.localhost`，需在 Caddyfile 另写 `*.*.well.localhost`。
 - Caddy 2.11.9 会拉高 modernc.org/sqlite 版本（1.58），PocketBase 0.36.1 启动时打印版本差异警告，非致命。
+- PocketBase superuser 的 API 响应会自动 unhide `hidden` 字段；敏感字段需在 `OnRecordEnrich` 里 `Record.Hide(...)` 脱敏。
+- PocketBase `ServeEvent.InstallerFunc` 仅在无真实 superuser 时触发；创建真实 superuser 后 PB 会自动删除 installer 占位 superuser（`__pbinstaller@example.com`）。

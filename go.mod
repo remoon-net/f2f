@@ -5,6 +5,7 @@ go 1.27.5
 require (
 	github.com/caddyserver/caddy/v2 v2.11.9
 	github.com/egoist/mygo v1.0.0-beta.14
+	github.com/go-ozzo/ozzo-validation/v4 v4.3.0
 	github.com/pocketbase/pocketbase v0.36.1
 	remoon.net/well-f2f v0.0.0
 )
@@ -58,7 +59,6 @@ require (
 	github.com/go-jose/go-jose/v4 v4.1.6 // indirect
 	github.com/go-logr/logr v1.4.4 // indirect
 	github.com/go-logr/stdr v1.2.2 // indirect
-	github.com/go-ozzo/ozzo-validation/v4 v4.3.0 // indirect
 	github.com/go-sql-driver/mysql v1.10.1 // indirect
 	github.com/golang-jwt/jwt/v5 v5.3.1 // indirect
 	github.com/golang/protobuf v1.5.4 // indirect

@@ -14,16 +14,18 @@
       - 验证：全量检查通过；启动后仅 127.0.0.1:7799 监听，四类 host 路由均命中（管理页 200、`/api/health` 200、well.localhost 主页与 well-net.json 200、服务子域 404、好友域经隧道 502）。
 
 ## 阶段 1：数据与配置基础
-- [ ] T1 PocketBase 数据模型与迁移（`internal/store/`）
+- [x] T1 PocketBase 数据模型与迁移（`internal/store/`）
       - 对应：AC-1
       - 范围：只改 `internal/store/`（含测试）与 `main.go` 启动初始化；建 `settings` 单例 / `friends` / `services` 集合与迁移；settings 缺省字段（node_id、name、profile、link_urls、stun_urls、home_upstream）；friends/services 字段校验与唯一约束；friends 的 `identity_private`/`psk` 设 hidden、`has_psk` 由 hook 维护；`OnRecordBeforeCreateRequest` 自动生成 per-peer X25519 密钥对；三集合各加 `do_action` select 字段（settings/services `reload`、friends `reconnect`/`disconnect`）与 `OnRecordUpdateRequest` 读 do_action 清空框架（动作阶段 2 实现）
       - 验收：`go test ./internal/store/...` 通过（首次迁移建表、settings 单例、字段校验、唯一冲突）
       - 依赖：T0
-- [ ] T2 配置读写走 PB 内置 CRUD（本地 loopback 自动 superuser）
+      - 验证：`go test ./internal/store/...` 通过（迁移建表与默认 settings/稳定 node_id、字段与跨字段校验、唯一冲突、X25519 生成、has_psk 维护、hidden 字段响应脱敏、do_action 清空）；全量检查通过；隔离目录启动后库中三表与默认 settings 记录已创建。
+- [x] T2 配置读写走 PB 内置 CRUD（本地 loopback 自动 superuser）
       - 对应：AC-1
-      - 范围：不新增 `internal/api/`；在 `main.go` 注册 Go 中间件（PB `OnServe` 挂到 Router）：本地 loopback 请求自动注入首个 superuser 上下文以通过 collection API rules；`InstallFunc` 创建初始 superuser（`admin@well-net.localhost` / `admin@well-net.localhost`）；CRUD 全部走 PB 内置 REST API（`/api/collections/{collection}/records`），错误结构沿用 PB 默认 `{"code","message","data"}`（校验 400 / 未找到 404 / 唯一冲突 400）
+      - 范围：不新增 `internal/api/`；在 `main.go` 注册 Go 中间件（PB `OnServe` 挂到 Router）：本地 loopback 请求自动注入首个 superuser 上下文以通过 collection API rules；`InstallFunc` 创建初始 superuser（`admin@well-net.localhost` / `admin@well-net.localhost`）；CRUD 全部走 PB 内置 REST API（`/api/collections/{collection}/records`），错误结构沿用 PB 默认 `{"status","message","data"}`（校验 400 / 未找到 404 / 唯一冲突 400）
       - 验收：启动后 curl 验证三个集合的 CRUD、唯一冲突、hidden 字段（`identity_private`/`psk`）不返回
       - 依赖：T1
+      - 验证：`go test ./...` 通过（新增 InstallFunc 幂等创建 admin、loopback 自动 superuser、非 loopback 403、hidden 脱敏、PB 错误结构）；全量检查通过；启动后 curl 验证三集合 CRUD、唯一冲突 400、未找到 404、好友响应不含 `identity_private`/`psk` 且 `has_psk` 正确、admin 账号可登录。
 - [ ] T3 well-known 与主页数据动态化
       - 对应：AC-1
       - 范围：只改 `internal/caddymod/`、`main.go` 及测试；`wellnet_home` 实时读取 store 的 settings 与启用 services；well-known 输出 node/name/profile/services（无绝对 URL）；主页显示 title/bio
