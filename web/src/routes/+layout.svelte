@@ -1,7 +1,7 @@
 <script lang="ts">
 	import '../app.css';
 	import { page } from '$app/state';
-	import favicon from '#lib/assets/favicon.svg';
+	import appIcon from '#lib/assets/icon.png';
 	import Toaster from '#lib/components/Toaster.svelte';
 	import type { LayoutProps } from './$types';
 
@@ -19,7 +19,7 @@
 </script>
 
 <svelte:head>
-	<link rel="icon" href={favicon} />
+	<link rel="icon" href={appIcon} />
 </svelte:head>
 
 <div class="min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
@@ -31,11 +31,7 @@
 				href="/"
 				class="inline-flex items-center gap-2.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
 			>
-				<span
-					class="flex h-8 w-8 items-center justify-center rounded-lg bg-brand-500 text-sm font-bold text-white"
-				>
-					W
-				</span>
+				<img src={appIcon} alt="" class="h-8 w-8 rounded-lg" />
 				<span class="leading-tight">
 					<span class="block text-sm font-semibold tracking-wide text-slate-900 dark:text-slate-100">well-net</span>
 					<span class="block text-xs text-slate-500">管理面板</span>
