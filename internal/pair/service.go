@@ -19,7 +19,7 @@ import (
 	"remoon.net/well-f2f/sdk"
 	"remoon.net/well-f2f/tunnel"
 
-	"remoon.net/well-net/internal/store"
+	"remoon.net/f2f/internal/store"
 )
 
 const (

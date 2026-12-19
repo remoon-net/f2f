@@ -15,7 +15,7 @@ import (
 	"ganigeorgiev.com/pocketbase/pocketbase/apis"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
 
-	"remoon.net/well-net/internal/store"
+	"remoon.net/f2f/internal/store"
 )
 
 func newStoreTestEnv(t *testing.T) (*pocketbase.PocketBase, *store.Store, http.Handler, string) {

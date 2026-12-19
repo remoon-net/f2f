@@ -22,14 +22,14 @@ import (
 	"ganigeorgiev.com/pocketbase/pocketbase/tools/router"
 	"github.com/egoist/mygo"
 
+	"remoon.net/f2f/internal/caddymod"
+	"remoon.net/f2f/internal/node"
+	"remoon.net/f2f/internal/pair"
+	"remoon.net/f2f/internal/store"
+	"remoon.net/f2f/internal/userprefs"
+	"remoon.net/f2f/web"
 	"remoon.net/well-f2f/relay"
 	"remoon.net/well-f2f/sdk"
-	"remoon.net/well-net/internal/caddymod"
-	"remoon.net/well-net/internal/node"
-	"remoon.net/well-net/internal/pair"
-	"remoon.net/well-net/internal/store"
-	"remoon.net/well-net/internal/userprefs"
-	"remoon.net/well-net/web"
 )
 
 const (

@@ -5,8 +5,8 @@ import (
 	"regexp"
 	"strings"
 
-	"remoon.net/well-net/internal/store"
-	"remoon.net/well-net/internal/userprefs"
+	"remoon.net/f2f/internal/store"
+	"remoon.net/f2f/internal/userprefs"
 )
 
 // EntryKind tells which section an entry belongs to.

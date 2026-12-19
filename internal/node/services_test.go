@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"remoon.net/well-net/internal/store"
+	"remoon.net/f2f/internal/store"
 )
 
 func serviceKeys(handlers map[string]http.Handler) []string {

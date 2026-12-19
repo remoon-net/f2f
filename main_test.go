@@ -13,9 +13,9 @@ import (
 	"ganigeorgiev.com/pocketbase/pocketbase/apis"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
 
-	"remoon.net/well-net/internal/caddymod"
-	"remoon.net/well-net/internal/pair"
-	"remoon.net/well-net/internal/store"
+	"remoon.net/f2f/internal/caddymod"
+	"remoon.net/f2f/internal/pair"
+	"remoon.net/f2f/internal/store"
 )
 
 type recordingDoer struct {

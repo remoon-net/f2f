@@ -7,8 +7,8 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"remoon.net/well-net/internal/store"
-	"remoon.net/well-net/internal/userprefs"
+	"remoon.net/f2f/internal/store"
+	"remoon.net/f2f/internal/userprefs"
 )
 
 // waitText frames the tester until text shows, or fails the test.

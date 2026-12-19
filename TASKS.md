@@ -136,7 +136,7 @@
       - 范围：新增 `modules/androidbg/`（`mygo native new -lang kotlin`：Go 接口 + Kotlin 实现 + AndroidManifest，`specialUse` 前台服务 + 常驻通知）；App 启动时启动并持有；非 Android 平台为空操作
       - 验收：模拟器上启动 App 后 `dumpsys activity services` 可见前台服务；切后台/打开系统浏览器后经 `adb forward` 访问 127.0.0.1:7799 仍正常
       - 依赖：T18
-      - 验证：`go tool mygo native check modules/androidbg` 通过；Waydroid 启动后 `dumpsys activity services net.remoon.wellnet` 显示 `WellNetService`（`isForeground=true`、常驻通知）；切到系统浏览器 45s 后进程仍活，`adb forward tcp:17799 tcp:7799` + `curl -H 'Host: well-net.localhost:7799' http://127.0.0.1:17799/` 返回 200、well-known 正常
+      - 验证：`go tool mygo native check modules/androidbg` 通过；Waydroid 启动后 `dumpsys activity services net.remoon.f2f` 显示 `WellNetService`（`isForeground=true`、常驻通知）；切到系统浏览器 45s 后进程仍活，`adb forward tcp:17799 tcp:7799` + `curl -H 'Host: well-net.localhost:7799' http://127.0.0.1:17799/` 返回 200、well-known 正常
 - [x] T20 阶段 5 验收
       - 对应：AC-5
       - 范围：测试与必要修复；`go test ./...`、`go tool mygo build -platform android`、模拟器安装与 adb 验证；不改验收标准

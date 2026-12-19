@@ -13,7 +13,7 @@ import (
 
 	"remoon.net/well-f2f/sdk"
 
-	"remoon.net/well-net/internal/store"
+	"remoon.net/f2f/internal/store"
 )
 
 func TestDualInstanceTunnelInterop(t *testing.T) {

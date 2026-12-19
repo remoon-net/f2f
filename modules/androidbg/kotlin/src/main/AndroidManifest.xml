@@ -4,7 +4,7 @@
     <application>
         <!-- Keeps the local server and tunnel running while the app is in the background. -->
         <service
-            android:name="net.remoon.well_net.modules.androidbg.WellNetService"
+            android:name="net.remoon.f2f.modules.androidbg.WellNetService"
             android:exported="false"
             android:foregroundServiceType="specialUse">
             <property

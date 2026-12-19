@@ -6,7 +6,7 @@ import (
 
 	"github.com/egoist/mygo"
 
-	"remoon.net/well-net/internal/userprefs"
+	"remoon.net/f2f/internal/userprefs"
 )
 
 func TestAppSettingsSetPortAppliesAndPersists(t *testing.T) {

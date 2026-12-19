@@ -1,8 +1,8 @@
 package main
 
 import (
-	"remoon.net/well-net/internal/mobileui"
-	"remoon.net/well-net/internal/store"
+	"remoon.net/f2f/internal/mobileui"
+	"remoon.net/f2f/internal/store"
 )
 
 func loadMobileEntries(st *store.Store, port int) ([]mobileui.Entry, error) {

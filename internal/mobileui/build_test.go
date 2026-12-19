@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"remoon.net/well-net/internal/store"
+	"remoon.net/f2f/internal/store"
 )
 
 func TestBuildEntries(t *testing.T) {

@@ -8,7 +8,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
-	"remoon.net/well-net/internal/userprefs"
+	"remoon.net/f2f/internal/userprefs"
 )
 
 // Loader reads the current entry list from the local store.
