@@ -30,8 +30,15 @@ well-f2f 的桌面 GUI 前端：Go 单程序。内嵌 Caddy 作唯一路由前�
 - 入站隧道分发：sdk ServeSession 按 service 分发 → 重写 Host 为本机 Caddy 对应 host → Caddy 反代
 - `friends` / `settings` / `linkers` / `services` 变更即时生效，隧道互访打通
 
+### 下一阶段（阶段 3：管理面板）
+- `web/` 改为 SvelteKit SPA 模式（`prerender = true` + `ssr = false`，保持 `trailingSlash = 'always'`），客户端通过同源 `/api/collections/...` 走 PocketBase 内置 REST API；不新增后端接口
+- 自研基础组件（按钮、输入、卡片、开关、确认对话框、字段错误、空态、加载、通知），响应式、键盘可操作；导航：主页设置 `/`、好友 `/friends/`、服务 `/services/`
+- 好友管理：列表展示 alias、display_name、has_psk、enabled、whip_urls、identity_public（不展示 `identity_private`/`psk`）；添加好友表单（alias、display_name、peer_public、psk/pairing_code 至少一个、whip_urls、enabled）；启停、`do_action=reconnect/disconnect`、删除（确认）；PB 字段校验错误按字段展示
+- 主页设置：settings 的 `name` 与 `profile`（title/bio/avatar）表单，PATCH KV 行
+- 服务管理：列表/新增/编辑/删除/启停；特殊 `@` 主页服务标注说明；显示访问地址 `http://<name>.well-net.localhost:7799`；支持 `do_action=reload`
+- 所有变更成功后刷新数据并反馈结果
+
 ### 后续（待细化）
-- 管理面板功能：好友列表 / 配置暴露服务与主页 / 配对入口
 - 好友配对：邀请链接 / 二维码 / 6 位码
 - 移动端：MyGo 编译 iOS/Android，App 主页为简单入口列表，点击用系统浏览器打开链接（与桌面一致）
 
@@ -59,7 +66,13 @@ well-f2f 的桌面 GUI 前端：Go 单程序。内嵌 Caddy 作唯一路由前�
   - 启用的 services 生成 `<service>.well-net.localhost` 反代到对应 upstream；启用 `@` 时 `well.localhost` 主页反代其 upstream，否则内置 `wellnet_home`；`/.well-known/well-net.json` 始终由 `wellnet_home` 提供；配置变化或 `do_action=reload` 后立即热重载，`do_action` 清空
   - 入站隧道按 service 分发并重写 Host 到本机 Caddy 对应 host：好友可访问我的主页（`home`）与启用服务，未启用或不存在的服务不可访问
   - 双实例（或本地 relay 集成测试）互访主页与服务通过；`go test ./...` 与仓库全量检查通过
-- AC-3 及以后：进入对应阶段再定
+- AC-3（阶段 3）：
+  - `pnpm -C web build` 产物可在 `well-net.localhost:7799` 根路径（非 `/api`）访问，`trailingSlash='always'`，页面为 SPA 模式
+  - `/friends/` 展示好友列表（alias、display_name、has_psk、enabled、whip_urls、identity_public），响应不含 `identity_private`/`psk`；可添加好友、启停、删除、触发 `reconnect`/`disconnect`；唯一冲突、格式错误、`psk`/`pairing_code` 至少一个等 PB 校验错误按字段展示
+  - `/` 可读取并 PATCH settings 的 `name`/`profile`，保存后 well-known 与主页立即反映变化
+  - `/services/` 可列表、新增、编辑、启停、删除服务，`@` 特殊主页服务有标注，显示访问地址，`do_action=reload` 后字段清空且路由生效
+  - 覆盖常态/空/加载/错误/禁用状态，响应式且键盘可操作；`pnpm -C web check`、`pnpm -C web build` 与仓库全量检查通过；启动后手动验证页面与 API 交互正常
+- AC-4 及以后：进入对应阶段再定
 
 ## 5. 约束
 - 技术栈：Golang 1.27 + PocketBase v0.43.x（`ganigeorgiev.com/pocketbase/pocketbase`）+ 内嵌 Caddy v2 + well-f2f sdk + MyGo（beta）+ pnpm + TypeScript + SvelteKit（adapter-static）
@@ -162,6 +175,13 @@ DELETE /api/collections/linkers/records/{id}
 - 需要「执行操作」的 collection 加 `do_action` select 字段（`Required=false`），枚举为该集合支持的动作
 - 前端 / Admin UI 通过 PATCH 记录设置 `do_action` 触发动作；PB `OnRecordUpdateRequest` hook 读到非空值后：先 `Set("do_action", "")` 清空（保存后不残留），再按值执行对应动作
 - 阶段 1 只落字段与 hook 空框架；具体动作（services `reload`、friends/linkers `reconnect`/`disconnect`）在阶段 2 实现；settings 不保留 `do_action`，阶段 2 再定
+
+### 管理面板（阶段 3）
+- 前端路由（静态构建，`trailingSlash='always'`）：`/` 主页设置、`/friends/` 好友管理、`/services/` 服务管理
+- `+layout.ts` 使用 `prerender = true` 与 `ssr = false`，数据在客户端通过同源 `/api/collections/...` 获取；不新增鉴权与后端接口，沿用 loopback 自动 superuser
+- API 错误按 PB 默认结构 `{"status","message","data"}` 解析：`data` 中的字段错误映射到对应表单字段，`message` 作为整体错误提示
+- 好友列表只展示 API 可见字段（`identity_private`/`psk` 已 hidden），`has_psk` 用于展示是否已配置 PSK；创建好友的 `identity_private`/`identity_public` 由服务端 hook 生成
+- 服务访问地址按 `http://<name>.well-net.localhost:7799` 展示，`@` 表示主页服务并提示其反代 `well.localhost`
 
 ## 7. 未决问题
 - [x] PocketBase 版本确认：v0.43.3（模块路径 `ganigeorgiev.com/pocketbase/pocketbase`）
