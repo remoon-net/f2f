@@ -46,11 +46,12 @@
       - 验收：单测生成的 Caddyfile 含/不含预期路由；启动后新增/修改/禁用 service 与 `@` 后 curl 路由即时生效；`do_action=reload` 后字段清空并重载
       - 依赖：T3
       - 验证：`go test ./...` 与全量检查通过（新增 Caddyfile 生成/适配/热重载与非法输入单测）；启动后 curl 验证新增/修改/禁用 service 与 `@` 即时生效、well-known 保留、do_action=reload 清空并重载
-- [ ] T6 入站隧道分发（好友 → 我）
+- [x] T6 入站隧道分发（好友 → 我）
       - 对应：AC-2
       - 范围：只改 `internal/node/`（或 `internal/caddymod/`）、`main.go` 及测试；sdk `SetServices` 注册 `home` 与各启用 service 处理器：收到隧道请求重写 Host 为本机 Caddy 对应 host（`well.localhost:7799` / `<name>.well-net.localhost:7799`）并转发本机 Caddy；未启用/不存在服务不可访问
       - 验收：集成测试中好友经隧道访问我的主页与启用 service 成功，禁用/不存在服务失败；全量检查通过
       - 依赖：T4、T5
+      - 验证：`go test ./...` 与全量检查通过（新增 forwarder 重写 Host/转发/502 单测、services 同步单测与真实 sdk 节点 + mock linker 的入站隧道集成测试）；好友经隧道访问主页与启用服务成功，禁用/不存在服务返回 404
 - [ ] T7 阶段 2 端到端验收
       - 对应：AC-2
       - 范围：测试与必要修复；双实例（或本地 relay 集成测试）验证好友/服务互访、配置动态生效与 do_action；不改验收标准

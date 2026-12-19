@@ -3,6 +3,7 @@ package node
 import (
 	"encoding/hex"
 	"fmt"
+	"net/http"
 	"reflect"
 	"slices"
 	"sort"
@@ -19,6 +20,10 @@ const (
 	LinkerStatusConnecting = "connecting"
 	LinkerStatusStopped    = "stopped"
 	LinkerStatusDisabled   = "disabled"
+
+	homeServiceName    = "@"
+	homeInboundService = "home"
+	localCaddyAddr     = "127.0.0.1:7799"
 )
 
 // SDKNode is the subset of *sdk.Node used by the coordinator.
@@ -28,6 +33,7 @@ type SDKNode interface {
 	RemovePeer(string) error
 	SetDeviceOptions(sdk.DeviceOptions) error
 	SetLinkURLs([]string) error
+	SetServices(map[string]http.Handler) error
 }
 
 // ConfigStore is the subset of *store.Store used by the coordinator.
@@ -35,6 +41,7 @@ type ConfigStore interface {
 	GetSettings() (store.Settings, error)
 	ListFriends() ([]store.Friend, error)
 	ListLinkers() ([]store.Linker, error)
+	ListEnabledServices() ([]store.Service, error)
 	SetLinkerStatus(id, status string) error
 }
 
@@ -45,9 +52,10 @@ type linkerStatusUpdate struct {
 
 // Coordinator reconciles the sdk node with the store configuration.
 type Coordinator struct {
-	node  SDKNode
-	store ConfigStore
-	mu    sync.Mutex
+	node      SDKNode
+	store     ConfigStore
+	forwarder *ServiceForwarder
+	mu        sync.Mutex
 
 	stunApplied bool
 	lastSTUN    []string
@@ -57,6 +65,9 @@ type Coordinator struct {
 	linksApplied bool
 	appliedLinks map[string]struct{}
 
+	servicesApplied bool
+	appliedServices []string
+
 	disconnectedFriends   map[string]bool
 	forceReconnectFriends map[string]bool
 	disconnectedLinkers   map[string]bool
@@ -65,9 +76,14 @@ type Coordinator struct {
 }
 
 func New(n SDKNode, st ConfigStore) *Coordinator {
+	return newCoordinator(n, st, NewServiceForwarder(localCaddyAddr))
+}
+
+func newCoordinator(n SDKNode, st ConfigStore, forwarder *ServiceForwarder) *Coordinator {
 	return &Coordinator{
 		node:                  n,
 		store:                 st,
+		forwarder:             forwarder,
 		appliedPeers:          make(map[string]sdk.PeerConfig),
 		appliedLinks:          make(map[string]struct{}),
 		disconnectedFriends:   make(map[string]bool),
@@ -81,7 +97,7 @@ func New(n SDKNode, st ConfigStore) *Coordinator {
 // HandleEvent applies store mutations and do_action requests to the node.
 func (c *Coordinator) HandleEvent(ev store.Event) error {
 	switch ev.Collection {
-	case store.CollectionSettings, store.CollectionFriends, store.CollectionLinkers:
+	case store.CollectionSettings, store.CollectionFriends, store.CollectionLinkers, store.CollectionServices:
 	default:
 		return nil
 	}
@@ -152,7 +168,48 @@ func (c *Coordinator) syncLocked() ([]linkerStatusUpdate, error) {
 	if err := c.syncPeersLocked(direct); err != nil {
 		return nil, err
 	}
-	return c.syncLinkersLocked()
+	updates, err := c.syncLinkersLocked()
+	if err != nil {
+		return nil, err
+	}
+	if err := c.syncServicesLocked(); err != nil {
+		return nil, err
+	}
+	return updates, nil
+}
+
+func (c *Coordinator) syncServicesLocked() error {
+	services, err := c.store.ListEnabledServices()
+	if err != nil {
+		return err
+	}
+	extras := make([]string, 0, len(services))
+	for _, svc := range services {
+		// "home" is reserved for the homepage; "@" configures local Caddy routing only.
+		if svc.Name == homeServiceName || svc.Name == homeInboundService {
+			continue
+		}
+		extras = append(extras, svc.Name)
+	}
+	sort.Strings(extras)
+	keys := append([]string{homeInboundService}, extras...)
+	if c.servicesApplied && slices.Equal(c.appliedServices, keys) {
+		return nil
+	}
+	handlers := make(map[string]http.Handler, len(keys))
+	for _, key := range keys {
+		targetHost := "well.localhost"
+		if key != homeInboundService {
+			targetHost = key + ".well-net.localhost"
+		}
+		handlers[key] = c.forwarder.Handler(targetHost)
+	}
+	if err := c.node.SetServices(handlers); err != nil {
+		return err
+	}
+	c.appliedServices = keys
+	c.servicesApplied = true
+	return nil
 }
 
 func (c *Coordinator) syncPeersLocked(direct relay.DirectConfig) error {

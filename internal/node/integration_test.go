@@ -18,7 +18,7 @@ import (
 	"remoon.net/well-net/internal/store"
 )
 
-func newIntegrationEnv(t *testing.T) (*pocketbase.PocketBase, *fakeNode, *Coordinator, http.Handler, string) {
+func newStoreTestEnv(t *testing.T) (*pocketbase.PocketBase, *store.Store, http.Handler, string) {
 	t.Helper()
 	app := pocketbase.NewWithConfig(pocketbase.Config{
 		DefaultDataDir:  t.TempDir(),
@@ -56,13 +56,6 @@ func newIntegrationEnv(t *testing.T) (*pocketbase.PocketBase, *fakeNode, *Coordi
 		t.Fatalf("NewAuthToken: %v", err)
 	}
 
-	fn := &fakeNode{}
-	coord := New(fn, st)
-	st.OnEvent(coord.HandleEvent)
-	if err := coord.Sync(); err != nil {
-		t.Fatalf("initial Sync: %v", err)
-	}
-
 	router, err := apis.NewRouter(app)
 	if err != nil {
 		t.Fatalf("NewRouter: %v", err)
@@ -70,6 +63,18 @@ func newIntegrationEnv(t *testing.T) (*pocketbase.PocketBase, *fakeNode, *Coordi
 	mux, err := router.BuildMux()
 	if err != nil {
 		t.Fatalf("BuildMux: %v", err)
+	}
+	return app, st, mux, token
+}
+
+func newIntegrationEnv(t *testing.T) (*pocketbase.PocketBase, *fakeNode, *Coordinator, http.Handler, string) {
+	t.Helper()
+	app, st, mux, token := newStoreTestEnv(t)
+	fn := &fakeNode{}
+	coord := New(fn, st)
+	st.OnEvent(coord.HandleEvent)
+	if err := coord.Sync(); err != nil {
+		t.Fatalf("initial Sync: %v", err)
 	}
 	return app, fn, coord, mux, token
 }

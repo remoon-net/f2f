@@ -2,6 +2,7 @@ package node
 
 import (
 	"encoding/hex"
+	"net/http"
 	"reflect"
 	"strings"
 	"sync"
@@ -19,6 +20,7 @@ type fakeNode struct {
 	removedPeers  []string
 	deviceOptions []sdk.DeviceOptions
 	linkURLSets   [][]string
+	serviceSets   []map[string]http.Handler
 }
 
 func (n *fakeNode) AddPeer(p sdk.PeerConfig) error {
@@ -56,6 +58,25 @@ func (n *fakeNode) SetLinkURLs(urls []string) error {
 	return nil
 }
 
+func (n *fakeNode) SetServices(services map[string]http.Handler) error {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	copied := make(map[string]http.Handler, len(services))
+	for k, v := range services {
+		copied[k] = v
+	}
+	n.serviceSets = append(n.serviceSets, copied)
+	return nil
+}
+
+func (n *fakeNode) serviceSnapshot() []map[string]http.Handler {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	out := make([]map[string]http.Handler, len(n.serviceSets))
+	copy(out, n.serviceSets)
+	return out
+}
+
 func (n *fakeNode) reset() {
 	n.mu.Lock()
 	defer n.mu.Unlock()
@@ -64,6 +85,7 @@ func (n *fakeNode) reset() {
 	n.removedPeers = nil
 	n.deviceOptions = nil
 	n.linkURLSets = nil
+	n.serviceSets = nil
 }
 
 func (n *fakeNode) snapshot() (adds []sdk.PeerConfig, updates []sdk.PeerConfig, removed []string, devices []sdk.DeviceOptions, linkSets [][]string) {
@@ -80,6 +102,7 @@ type fakeStore struct {
 	settings      store.Settings
 	friends       []store.Friend
 	linkers       []store.Linker
+	services      []store.Service
 	statusUpdates map[string]string
 }
 
@@ -93,6 +116,16 @@ func (s *fakeStore) ListFriends() ([]store.Friend, error) {
 
 func (s *fakeStore) ListLinkers() ([]store.Linker, error) {
 	return append([]store.Linker(nil), s.linkers...), nil
+}
+
+func (s *fakeStore) ListEnabledServices() ([]store.Service, error) {
+	out := make([]store.Service, 0, len(s.services))
+	for _, svc := range s.services {
+		if svc.Enabled {
+			out = append(out, svc)
+		}
+	}
+	return out, nil
 }
 
 func (s *fakeStore) SetLinkerStatus(id, status string) error {
@@ -189,8 +222,8 @@ func TestCoordinatorSyncMappingAndDiff(t *testing.T) {
 		t.Fatalf("second Sync: %v", err)
 	}
 	adds, updates, removed, devices, linkSets = fn.snapshot()
-	if len(adds) != 0 || len(updates) != 0 || len(removed) != 0 || len(devices) != 0 || len(linkSets) != 0 {
-		t.Fatalf("second sync made changes: adds=%v updates=%v removed=%v devices=%v links=%v", adds, updates, removed, devices, linkSets)
+	if len(adds) != 0 || len(updates) != 0 || len(removed) != 0 || len(devices) != 0 || len(linkSets) != 0 || len(fn.serviceSnapshot()) != 0 {
+		t.Fatalf("second sync made changes: adds=%v updates=%v removed=%v devices=%v links=%v services=%v", adds, updates, removed, devices, linkSets, fn.serviceSnapshot())
 	}
 
 	// STUN change updates device options and existing peers.
