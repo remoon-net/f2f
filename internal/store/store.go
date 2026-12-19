@@ -159,6 +159,7 @@ func settingRecordStrings(rec *core.Record) []string {
 type Friend struct {
 	ID              string
 	Alias           string
+	DisplayName     string
 	IdentityPrivate string
 	IdentityPublic  string
 	PeerPublic      string
@@ -175,19 +176,7 @@ func (s *Store) ListFriends() ([]Friend, error) {
 	}
 	friends := make([]Friend, 0, len(records))
 	for _, rec := range records {
-		var whipURLs []string
-		_ = rec.UnmarshalJSONField("whip_urls", &whipURLs)
-		friends = append(friends, Friend{
-			ID:              rec.Id,
-			Alias:           rec.GetString("alias"),
-			IdentityPrivate: rec.GetString("identity_private"),
-			IdentityPublic:  rec.GetString("identity_public"),
-			PeerPublic:      rec.GetString("peer_public"),
-			PSK:             rec.GetString("psk"),
-			PairingCode:     rec.GetString("pairing_code"),
-			WhipURLs:        whipURLs,
-			Enabled:         rec.GetBool("enabled"),
-		})
+		friends = append(friends, friendFromRecord(rec))
 	}
 	sort.Slice(friends, func(i, j int) bool { return friends[i].Alias < friends[j].Alias })
 	return friends, nil

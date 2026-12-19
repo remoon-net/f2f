@@ -93,11 +93,12 @@
       - 依赖：T11
       - 备注：已确认可修改 well-f2f；实施前向用户汇报具体改动再动手
       - 验证：`go test ./sdk/...` 通过（新增配对模式 verify 与端到端握手回写/OnPaired 测试）；`go test ./...`（well-f2f）与 `go test ./...`（well-net）通过
-- [ ] T13 配对核心与 store 变更（internal/pair/ + internal/store/）
+- [x] T13 配对核心与 store 变更（internal/pair/ + internal/store/）
       - 对应：AC-4
       - 范围：新增 `internal/pair/` 及测试；邀请状态内存管理（invite_id、secret、6 位码、5 分钟过期、3 次尝试）；邀请链接编解码；`friends.peer_public` 改为可选（新增迁移）；store 配对创建/回写好友方法（显式身份 + 空 peer_public + pairing_code；配对成功写 peer_public/psk/alias/display_name/whip_urls 并清 pairing_code）
       - 验收：`go test ./internal/pair/...` 与 store 测试通过（链接编解码、过期、错误码/尝试次数、PSK 生成、配对创建与回写）
       - 依赖：T12
+      - 验证：`go test ./internal/pair/... ./internal/store/... ./...` 与全量检查通过（新增邀请生命周期/过期/失败次数、链接编解码、alias 派生、PSK 生成，store 迁移与配对创建/完成/删除测试）
 - [ ] T14 配对握手与 HTTP 接口
       - 对应：AC-4
       - 范围：只改 `internal/pair/`、`internal/node/`、`internal/store/`（必要时）、`main.go` 及测试；sdk 配对模式 `AddPeer` + 内部 `_pair` service + `OnPaired` 回写；B 生成长期身份 `AddPeer` 后经隧道调 `_pair`；新增 `POST /api/wellnet/pair/invite` 与 `POST /api/wellnet/pair/join`（PB Router，JSON 错误结构）；whip_urls 取启用 linkers 的 whip
