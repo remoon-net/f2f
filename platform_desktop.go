@@ -20,7 +20,7 @@ var tray *mygo.Tray
 
 func pocketBaseDataDir() (string, error) { return "", nil }
 
-func setupPlatformUI(st *store.Store, settings *appSettings) {
+func setupPlatformUI(st *store.Store, settings *appSettings, service *localService) {
 	model := mobileui.NewModel(func() ([]mobileui.Entry, error) {
 		return loadMobileEntries(st, settings.Port())
 	}, mobileui.Settings{
@@ -54,14 +54,38 @@ func setupPlatformUI(st *store.Store, settings *appSettings) {
 				}
 			}()
 		}
+		var adminItem, serviceItem *mygo.MenuItem
+		syncMenu := func() {
+			running := service.Running()
+			adminItem.SetEnabled(running)
+			if running {
+				serviceItem.SetLabel("关闭服务")
+			} else {
+				serviceItem.SetLabel("启动服务")
+			}
+		}
+		adminItem = &mygo.MenuItem{Label: "打开管理页", Click: func(*mygo.MenuItem, *mygo.Window) { openAdmin() }}
+		serviceItem = &mygo.MenuItem{Label: "启动服务", Click: func(*mygo.MenuItem, *mygo.Window) {
+			if service.Running() {
+				if err := service.Stop(); err != nil {
+					log.Printf("关闭服务失败: %v", err)
+				}
+			} else if err := service.Start(); err != nil {
+				log.Printf("启动服务失败: %v", err)
+			}
+			syncMenu()
+		}}
 		menu := mygo.NewMenu([]*mygo.MenuItem{
-			{Label: "打开管理页", Click: func(*mygo.MenuItem, *mygo.Window) { openAdmin() }},
+			adminItem,
+			mygo.Separator(),
 			{Label: "设置", Click: func(*mygo.MenuItem, *mygo.Window) {
 				model.OpenSettings()
 				settingsWin.Update(model.Refresh)
 				settingsWin.Show()
 				settingsWin.Focus()
 			}},
+			mygo.Separator(),
+			serviceItem,
 			mygo.Separator(),
 			{Role: mygo.RoleQuit},
 		})
@@ -75,5 +99,7 @@ func setupPlatformUI(st *store.Store, settings *appSettings) {
 			return
 		}
 		tray = t
+		service.SetOnChange(func() { mygo.RunOnMain(syncMenu) })
+		syncMenu()
 	})
 }

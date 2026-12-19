@@ -30,6 +30,12 @@ func TestAppSettingsSetPortAppliesAndPersists(t *testing.T) {
 	if len(applied) != 1 || applied[0] != 18080 {
 		t.Fatalf("applied = %v, want [18080]", applied)
 	}
+	if err := s.SetPort(18080); err != nil {
+		t.Fatalf("SetPort same port: %v", err)
+	}
+	if len(applied) != 2 || applied[1] != 18080 {
+		t.Fatalf("same port should re-apply; applied = %v", applied)
+	}
 
 	bindErr := errors.New("bind failed")
 	s.apply = func(int) error { return bindErr }

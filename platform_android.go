@@ -22,7 +22,7 @@ func pocketBaseDataDir() (string, error) {
 	return filepath.Join(dir, "pb_data"), nil
 }
 
-func setupPlatformUI(st *store.Store, settings *appSettings) {
+func setupPlatformUI(st *store.Store, settings *appSettings, _ *localService) {
 	model := mobileui.NewModel(func() ([]mobileui.Entry, error) {
 		return loadMobileEntries(st, settings.Port())
 	}, mobileui.Settings{

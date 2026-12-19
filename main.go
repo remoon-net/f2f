@@ -114,36 +114,19 @@ func run() error {
 		}
 		return routes.Reload()
 	})
-	if err := routes.Reload(); err != nil {
-		return err
-	}
+	service := &localService{routes: routes, coord: coord}
 	defer func() {
 		if err := caddymod.Stop(); err != nil {
 			log.Printf("停止 Caddy 失败: %v", err)
 		}
 	}()
+	if err := service.Start(); err != nil {
+		log.Printf("启动本机服务失败（端口 %d 可能被占用）: %v", port, err)
+	}
 
-	settings := &appSettings{port: port, apply: func(port int) error {
-		oldPort := routes.Port()
-		if err := routes.SetPort(port); err != nil {
-			return err
-		}
-		if err := routes.Reload(); err != nil {
-			_ = routes.SetPort(oldPort)
-			return err
-		}
-		if err := coord.SetLocalPort(port); err != nil {
-			_ = routes.SetPort(oldPort)
-			if relErr := routes.Reload(); relErr != nil {
-				log.Printf("恢复 Caddy 端口失败: %v", relErr)
-			}
-			_ = coord.SetLocalPort(oldPort)
-			return err
-		}
-		return nil
-	}}
+	settings := &appSettings{port: port, apply: service.SetPort}
 
-	setupPlatformUI(st, settings)
+	setupPlatformUI(st, settings, service)
 	if err := mygo.App.Run(); err != nil {
 		return fmt.Errorf("运行应用事件循环失败: %w", err)
 	}
@@ -203,6 +186,122 @@ func newHomeInfoProvider(st *store.Store) caddymod.HomeInfoProvider {
 	}
 }
 
+// localService controls the embedded Caddy front layer. Stopping it frees
+// the listening port while leaving the app and its native UI running.
+type localService struct {
+	mu       sync.Mutex
+	routes   *caddymod.ServiceRouter
+	coord    *node.Coordinator
+	running  bool
+	userOff  bool
+	onChange func()
+}
+
+func (s *localService) SetOnChange(fn func()) {
+	s.mu.Lock()
+	s.onChange = fn
+	s.mu.Unlock()
+}
+
+func (s *localService) Running() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.running
+}
+
+func (s *localService) Start() error {
+	s.mu.Lock()
+	if s.running {
+		s.mu.Unlock()
+		return nil
+	}
+	err := s.routes.Reload()
+	if err == nil {
+		s.running = true
+		s.userOff = false
+	}
+	fn := s.onChange
+	s.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	if fn != nil {
+		fn()
+	}
+	return nil
+}
+
+func (s *localService) Stop() error {
+	s.mu.Lock()
+	if !s.running {
+		s.userOff = true
+		s.mu.Unlock()
+		return nil
+	}
+	err := caddymod.Stop()
+	if err == nil {
+		s.running = false
+		s.userOff = true
+	}
+	fn := s.onChange
+	s.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	if fn != nil {
+		fn()
+	}
+	return nil
+}
+
+// SetPort switches the local service to port. When the service is running,
+// or failed to start at boot, it loads the new port immediately and rolls
+// back on failure. When the user stopped it from the tray, only the port
+// used by the next Start changes.
+func (s *localService) SetPort(port int) error {
+	s.mu.Lock()
+	oldPort := s.routes.Port()
+	wasRunning := s.running
+	err := s.setPortLocked(port, oldPort)
+	changed := s.running != wasRunning
+	fn := s.onChange
+	s.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	if changed && fn != nil {
+		fn()
+	}
+	return nil
+}
+
+func (s *localService) setPortLocked(port, oldPort int) error {
+	if err := s.routes.SetPort(port); err != nil {
+		return err
+	}
+	if s.running || !s.userOff {
+		if err := s.routes.Reload(); err != nil {
+			_ = s.routes.SetPort(oldPort)
+			return err
+		}
+		s.running = true
+		if err := s.coord.SetLocalPort(port); err != nil {
+			_ = s.routes.SetPort(oldPort)
+			if relErr := s.routes.Reload(); relErr != nil {
+				log.Printf("恢复 Caddy 端口失败: %v", relErr)
+			}
+			_ = s.coord.SetLocalPort(oldPort)
+			return err
+		}
+		return nil
+	}
+	if err := s.coord.SetLocalPort(port); err != nil {
+		_ = s.routes.SetPort(oldPort)
+		return err
+	}
+	return nil
+}
+
 // appSettings holds the active local port and applies changes to the
 // running Caddy and tunnel forwarder before persisting them to user
 // preferences.
@@ -224,9 +323,6 @@ func (s *appSettings) SetPort(port int) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if port == s.port {
-		return nil
-	}
 	if err := s.apply(port); err != nil {
 		return fmt.Errorf("应用端口失败: %w", err)
 	}
