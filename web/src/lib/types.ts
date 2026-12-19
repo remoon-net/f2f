@@ -1,0 +1,83 @@
+export interface Profile {
+	title: string;
+	bio: string;
+	avatar: string;
+}
+
+export interface ListResponse<T> {
+	page: number;
+	perPage: number;
+	totalItems: number;
+	totalPages: number;
+	items: T[];
+}
+
+export interface SettingRecord {
+	id: string;
+	key: string;
+	value: unknown;
+	created?: string;
+	updated?: string;
+}
+
+export interface SiteSettings {
+	name: string;
+	profile: Profile;
+	stunUrls: string[];
+	rows: Record<string, SettingRecord>;
+}
+
+export interface FriendRecord {
+	id: string;
+	alias: string;
+	display_name: string;
+	identity_public: string;
+	peer_public: string;
+	pairing_code: string;
+	has_psk: boolean;
+	whip_urls: string[] | null;
+	enabled: boolean;
+	do_action?: string;
+	created?: string;
+	updated?: string;
+}
+
+export interface FriendInput {
+	alias: string;
+	display_name?: string;
+	peer_public: string;
+	psk?: string;
+	pairing_code?: string;
+	whip_urls?: string[];
+	enabled?: boolean;
+}
+
+export type FriendPatch = Partial<Omit<FriendInput, 'alias'>> & {
+	do_action?: 'reconnect' | 'disconnect';
+};
+
+export interface ServiceRecord {
+	id: string;
+	name: string;
+	title: string;
+	description: string;
+	upstream: string;
+	enabled: boolean;
+	do_action?: string;
+	created?: string;
+	updated?: string;
+}
+
+export interface ServiceInput {
+	name: string;
+	title?: string;
+	description?: string;
+	upstream: string;
+	enabled?: boolean;
+}
+
+export type ServicePatch = Partial<Omit<ServiceInput, 'name'>> & {
+	do_action?: 'reload';
+};
+
+export const HOME_SERVICE_NAME = '@';

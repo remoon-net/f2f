@@ -1,0 +1,77 @@
+<script lang="ts">
+	import Button from './Button.svelte';
+
+	let {
+		open = $bindable(false),
+		title,
+		description = '',
+		confirmLabel = '确认',
+		cancelLabel = '取消',
+		variant = 'danger',
+		loading = false,
+		onconfirm,
+		onclose
+	}: {
+		open?: boolean;
+		title: string;
+		description?: string;
+		confirmLabel?: string;
+		cancelLabel?: string;
+		variant?: 'danger' | 'primary';
+		loading?: boolean;
+		onconfirm?: () => void;
+		onclose?: () => void;
+	} = $props();
+
+	let dialog = $state<HTMLDialogElement | null>(null);
+
+	$effect(() => {
+		const el = dialog;
+		if (!el) {
+			return;
+		}
+		if (open && !el.open) {
+			el.showModal();
+		} else if (!open && el.open) {
+			el.close();
+		}
+	});
+
+	function close() {
+		if (loading) {
+			return;
+		}
+		open = false;
+		onclose?.();
+	}
+
+	function confirm() {
+		onconfirm?.();
+	}
+</script>
+
+<dialog
+	bind:this={dialog}
+	onclose={() => {
+		open = false;
+		onclose?.();
+	}}
+	oncancel={(event) => {
+		event.preventDefault();
+		close();
+	}}
+	class="w-[min(28rem,calc(100vw-2rem))] rounded-xl border border-slate-700 bg-slate-900 p-0 text-slate-100 shadow-2xl backdrop:bg-slate-950/70"
+>
+	<div class="space-y-4 p-5">
+		<div class="space-y-1.5">
+			<h2 class="text-base font-semibold text-slate-100">{title}</h2>
+			{#if description}
+				<p class="text-sm text-slate-400">{description}</p>
+			{/if}
+		</div>
+		<div class="flex justify-end gap-2">
+			<Button variant="ghost" disabled={loading} onclick={close}>{cancelLabel}</Button>
+			<Button {variant} loading={loading} onclick={confirm}>{confirmLabel}</Button>
+		</div>
+	</div>
+</dialog>

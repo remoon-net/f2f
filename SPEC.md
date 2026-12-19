@@ -30,7 +30,7 @@ well-f2f 的桌面 GUI 前端：Go 单程序。内嵌 Caddy 作唯一路由前�
 - 入站隧道分发：sdk ServeSession 按 service 分发 → 重写 Host 为本机 Caddy 对应 host → Caddy 反代
 - `friends` / `settings` / `linkers` / `services` 变更即时生效，隧道互访打通
 
-### 下一阶段（阶段 3：管理面板）
+### 阶段 3：管理面板（已完成）
 - `web/` 改为 SvelteKit SPA 模式（`prerender = true` + `ssr = false`，保持 `trailingSlash = 'always'`），客户端通过同源 `/api/collections/...` 走 PocketBase 内置 REST API；不新增后端接口
 - 自研基础组件（按钮、输入、卡片、开关、确认对话框、字段错误、空态、加载、通知），响应式、键盘可操作；导航：主页设置 `/`、好友 `/friends/`、服务 `/services/`
 - 好友管理：列表展示 alias、display_name、has_psk、enabled、whip_urls、identity_public（不展示 `identity_private`/`psk`）；添加好友表单（alias、display_name、peer_public、psk/pairing_code 至少一个、whip_urls、enabled）；启停、`do_action=reconnect/disconnect`、删除（确认）；PB 字段校验错误按字段展示

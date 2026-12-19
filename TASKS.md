@@ -60,26 +60,30 @@
       - 验证：`go test ./...` 与全量检查通过；新增双实例（两个 PB store + sdk 节点 + mock linker）集成测试，双向主页/服务互访、动态新增服务、禁用服务 404、do_action disconnect/reconnect 均通过
 
 ## 阶段 3：管理面板
-- [ ] T8 管理面板基础（SPA + API 客户端 + 组件）
+- [x] T8 管理面板基础（SPA + API 客户端 + 组件）
       - 对应：AC-3
       - 范围：只改 `web/src/**`（必要时 `web/package.json`，默认不新增依赖）及测试；根布局改为 `prerender=true` + `ssr=false` 并保留 `trailingSlash='always'`；`web/src/lib/` 增加类型、PB 内置 CRUD 客户端（settings/friends/services、do_action、PB 错误解析）；自研按钮/输入/卡片/开关/确认对话框/字段错误/空态/加载/通知组件；导航 `/`、`/friends/`、`/services/`
       - 验收：`pnpm -C web check` 与 `pnpm -C web build` 通过；导航与基础状态可用
       - 依赖：T7
-- [ ] T9 好友管理页面
+      - 验证：`pnpm -C web check` 通过；`pnpm -C web dev` 下 `/`、`/friends/`、`/services/` 均返回 200（按用户要求开发期用 dev 检查，不再用 build）
+- [x] T9 好友管理页面
       - 对应：AC-3
       - 范围：只改 `web/src/routes/friends/**`、`web/src/lib/**` 及测试；列表展示 alias/display_name/has_psk/enabled/whip_urls/identity_public；添加好友表单（alias、display_name、peer_public、psk/pairing_code 至少一个、whip_urls、enabled）；启停、`do_action=reconnect/disconnect`、删除确认；PB 字段错误按字段展示；变更后刷新与反馈
       - 验收：`pnpm -C web check` 与 `build` 通过；手动验证列表、创建、校验错误、启停、reconnect/disconnect、删除，响应不含 secret
       - 依赖：T8
-- [ ] T10 主页与服务配置页面
+      - 验证：`pnpm -C web check` 通过；`pnpm -C web dev` + 浏览器验证列表展示、创建、字段错误、启停、disconnect、删除确认（按用户要求开发期用 dev 检查，不跑 build）
+- [x] T10 主页与服务配置页面
       - 对应：AC-3
       - 范围：只改 `web/src/routes/+page.svelte`、`web/src/routes/services/**`、`web/src/lib/**` 及测试；主页设置 name + profile(title/bio/avatar) PATCH KV 行；服务列表/新增/编辑/删除/启停，`@` 主页服务标注，显示访问地址，`do_action=reload`；变更后刷新与反馈
       - 验收：`pnpm -C web check` 与 `build` 通过；保存 settings 后 well-known/主页立即变化；服务 CRUD 与路由/`@` 生效
       - 依赖：T8
-- [ ] T11 阶段 3 验收
+      - 验证：`pnpm -C web check` 通过；`pnpm -C web dev` + 浏览器验证主页设置加载/保存、服务列表/新增/编辑/重载/删除，`@` 标注与访问地址展示正常
+- [x] T11 阶段 3 验收
       - 对应：AC-3
       - 范围：测试与必要修复；`pnpm -C web check`、`pnpm -C web build` 与仓库全量检查；启动后手动验证页面与 API 交互；不改验收标准
       - 验收：全量检查通过；AC-3 全部满足
       - 依赖：T9、T10
+      - 验证：`pnpm -C web check` 通过；`pnpm -C web dev` 下浏览器验证三个页面渲染与交互（列表、表单校验/保存、启停、do_action、删除、通知）；Go 测试 `go test ./...` 通过
 
 ## 后续阶段（待细化）
 - 阶段 4：好友配对（邀请链接 / 二维码 / 6 位码）

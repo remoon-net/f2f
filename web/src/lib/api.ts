@@ -1,0 +1,206 @@
+import type {
+	FriendInput,
+	FriendPatch,
+	FriendRecord,
+	ListResponse,
+	Profile,
+	ServiceInput,
+	ServicePatch,
+	ServiceRecord,
+	SettingRecord,
+	SiteSettings
+} from './types';
+
+const FRIENDS_URL = '/api/collections/friends/records';
+const SERVICES_URL = '/api/collections/services/records';
+const SETTINGS_URL = '/api/collections/settings/records';
+
+export class ApiError extends Error {
+	readonly status: number;
+	readonly data: Record<string, unknown>;
+
+	constructor(status: number, message: string, data: Record<string, unknown> = {}) {
+		super(message);
+		this.name = 'ApiError';
+		this.status = status;
+		this.data = data;
+	}
+
+	fieldErrors(): Record<string, string> {
+		const out: Record<string, string> = {};
+		for (const [field, value] of Object.entries(this.data)) {
+			const message = fieldErrorMessage(value);
+			if (message) {
+				out[field] = message;
+			}
+		}
+		return out;
+	}
+}
+
+function fieldErrorMessage(value: unknown): string {
+	if (typeof value === 'string') {
+		return value;
+	}
+	if (value && typeof value === 'object' && 'message' in value) {
+		const message = (value as { message?: unknown }).message;
+		if (typeof message === 'string') {
+			return message;
+		}
+	}
+	return '';
+}
+
+export function errorMessage(error: unknown): string {
+	if (error instanceof Error && error.message) {
+		return error.message;
+	}
+	return '请求失败，请稍后重试';
+}
+
+async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+	const headers: Record<string, string> = { Accept: 'application/json' };
+	if (body !== undefined) {
+		headers['Content-Type'] = 'application/json';
+	}
+	let response: Response;
+	try {
+		response = await fetch(path, {
+			method,
+			headers,
+			body: body !== undefined ? JSON.stringify(body) : undefined,
+			credentials: 'same-origin',
+			cache: 'no-store'
+		});
+	} catch {
+		throw new ApiError(0, '无法连接本机服务');
+	}
+
+	if (!response.ok) {
+		let message = `请求失败（${response.status}）`;
+		let data: Record<string, unknown> = {};
+		try {
+			const payload = (await response.json()) as {
+				message?: unknown;
+				data?: Record<string, unknown>;
+			};
+			if (typeof payload.message === 'string' && payload.message) {
+				message = payload.message;
+			}
+			if (payload.data && typeof payload.data === 'object') {
+				data = payload.data;
+			}
+		} catch {
+			// keep generic message when the error body is not JSON
+		}
+		throw new ApiError(response.status, message, data);
+	}
+
+	if (response.status === 204) {
+		return undefined as T;
+	}
+	try {
+		return (await response.json()) as T;
+	} catch {
+		throw new ApiError(response.status, '响应格式错误，请确认后端服务是否正常');
+	}
+}
+
+export async function listFriends(): Promise<FriendRecord[]> {
+	const data = await request<ListResponse<FriendRecord>>(
+		'GET',
+		`${FRIENDS_URL}?perPage=200&sort=alias`
+	);
+	return data.items;
+}
+
+export function createFriend(input: FriendInput): Promise<FriendRecord> {
+	return request<FriendRecord>('POST', FRIENDS_URL, input);
+}
+
+export function updateFriend(id: string, patch: FriendPatch): Promise<FriendRecord> {
+	return request<FriendRecord>('PATCH', `${FRIENDS_URL}/${encodeURIComponent(id)}`, patch);
+}
+
+export function deleteFriend(id: string): Promise<void> {
+	return request<void>('DELETE', `${FRIENDS_URL}/${encodeURIComponent(id)}`);
+}
+
+export function runFriendAction(
+	id: string,
+	action: 'reconnect' | 'disconnect'
+): Promise<FriendRecord> {
+	return updateFriend(id, { do_action: action });
+}
+
+export async function listServices(): Promise<ServiceRecord[]> {
+	const data = await request<ListResponse<ServiceRecord>>(
+		'GET',
+		`${SERVICES_URL}?perPage=200&sort=name`
+	);
+	return data.items;
+}
+
+export function createService(input: ServiceInput): Promise<ServiceRecord> {
+	return request<ServiceRecord>('POST', SERVICES_URL, input);
+}
+
+export function updateService(id: string, patch: ServicePatch): Promise<ServiceRecord> {
+	return request<ServiceRecord>('PATCH', `${SERVICES_URL}/${encodeURIComponent(id)}`, patch);
+}
+
+export function deleteService(id: string): Promise<void> {
+	return request<void>('DELETE', `${SERVICES_URL}/${encodeURIComponent(id)}`);
+}
+
+export function reloadService(id: string): Promise<ServiceRecord> {
+	return updateService(id, { do_action: 'reload' });
+}
+
+export async function listSettings(): Promise<SettingRecord[]> {
+	const data = await request<ListResponse<SettingRecord>>(
+		'GET',
+		`${SETTINGS_URL}?perPage=200&sort=key`
+	);
+	return data.items;
+}
+
+export function updateSettingValue(id: string, value: unknown): Promise<SettingRecord> {
+	return request<SettingRecord>('PATCH', `${SETTINGS_URL}/${encodeURIComponent(id)}`, { value });
+}
+
+function parseProfile(value: unknown): Profile {
+	if (!value || typeof value !== 'object') {
+		return { title: '', bio: '', avatar: '' };
+	}
+	const source = value as Record<string, unknown>;
+	return {
+		title: typeof source.title === 'string' ? source.title : '',
+		bio: typeof source.bio === 'string' ? source.bio : '',
+		avatar: typeof source.avatar === 'string' ? source.avatar : ''
+	};
+}
+
+function parseStringArray(value: unknown): string[] {
+	if (!Array.isArray(value)) {
+		return [];
+	}
+	return value.filter((item): item is string => typeof item === 'string');
+}
+
+export async function getSiteSettings(): Promise<SiteSettings> {
+	const records = await listSettings();
+	const rows: Record<string, SettingRecord> = {};
+	for (const record of records) {
+		rows[record.key] = record;
+	}
+	const nameRecord = rows.name;
+	const profileRecord = rows.profile;
+	const stunRecord = rows.stun_urls;
+	return {
+		rows,
+		name: typeof nameRecord?.value === 'string' ? nameRecord.value : '',
+		profile: parseProfile(profileRecord?.value),
+		stunUrls: parseStringArray(stunRecord?.value)
+	};
+}

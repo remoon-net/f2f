@@ -14,5 +14,15 @@ export default defineConfig({
 			},
 			adapter: adapter()
 		})
-	]
+	],
+	server: {
+		proxy: {
+			'/api': {
+				target: 'http://127.0.0.1:7799',
+				headers: {
+					Host: 'well-net.localhost:7799'
+				}
+			}
+		}
+	}
 });
