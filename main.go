@@ -120,8 +120,12 @@ func run() error {
 			log.Printf("停止 Caddy 失败: %v", err)
 		}
 	}()
-	if err := service.Start(); err != nil {
-		log.Printf("启动本机服务失败（端口 %d 可能被占用）: %v", port, err)
+	if userprefs.AutoStart() {
+		if err := service.Start(); err != nil {
+			log.Printf("启动本机服务失败（端口 %d 可能被占用）: %v", port, err)
+		}
+	} else {
+		log.Printf("随应用启动已关闭，本机服务未自动启动")
 	}
 
 	settings := &appSettings{port: port, apply: service.SetPort}

@@ -11,6 +11,7 @@ import (
 
 	"remoon.net/well-net/internal/mobileui"
 	"remoon.net/well-net/internal/store"
+	"remoon.net/well-net/internal/userprefs"
 )
 
 //go:embed assets/tray.png
@@ -29,6 +30,8 @@ func setupPlatformUI(st *store.Store, settings *appSettings, service *localServi
 		ServiceRunning: service.Running,
 		StartService:   service.Start,
 		StopService:    service.Stop,
+		GetAutoStart:   userprefs.AutoStart,
+		SetAutoStart:   userprefs.SetAutoStart,
 	})
 	mygo.App.WhenReady(func() {
 		settingsWin := mygo.NewWindow(mygo.WindowOptions{

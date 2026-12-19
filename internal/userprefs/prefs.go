@@ -11,7 +11,8 @@ import (
 const (
 	DefaultPort = 7799
 
-	keyPort = "port"
+	keyPort      = "port"
+	keyAutoStart = "autoStart"
 )
 
 func ValidatePort(port int) error {
@@ -36,4 +37,16 @@ func SetPort(port int) error {
 		return err
 	}
 	return preferences.Set(keyPort, port)
+}
+
+// AutoStart reports whether the local service starts with the app. It
+// defaults to true when unset.
+func AutoStart() bool {
+	auto := true
+	preferences.Get(keyAutoStart, &auto)
+	return auto
+}
+
+func SetAutoStart(auto bool) error {
+	return preferences.Set(keyAutoStart, auto)
 }

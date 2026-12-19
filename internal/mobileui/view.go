@@ -22,6 +22,8 @@ type Settings struct {
 	ServiceRunning func() bool
 	StartService   func() error
 	StopService    func() error
+	GetAutoStart   func() bool
+	SetAutoStart   func(auto bool) error
 }
 
 // Model is the state the mobile home view reads. Its tick signal is bumped
@@ -33,6 +35,7 @@ type Model struct {
 	page      *ui.Signal[int]
 	port      *ui.Signal[string]
 	serviceOn *ui.Signal[bool]
+	autoStart *ui.Signal[bool]
 	notice    *ui.Signal[string]
 	noticeErr *ui.Signal[bool]
 }
@@ -46,6 +49,7 @@ func NewModel(load Loader, settings Settings) *Model {
 		page:      ui.NewSignal(0),
 		port:      ui.NewSignal(""),
 		serviceOn: ui.NewSignal(false),
+		autoStart: ui.NewSignal(true),
 		notice:    ui.NewSignal(""),
 		noticeErr: ui.NewSignal(false),
 	}
@@ -77,10 +81,6 @@ var (
 	itemSub   = s.Of(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
 	emptyText = s.Of(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
 	pageTitle = s.Of(s.FontSize(22), s.FontWeight(s.Bold), s.TextColor(s.Palette.Text))
-	infoStyle = s.Of(
-		s.Width(s.Fill), s.Gap(2), s.Padding(12, 14), s.Radius(8),
-		s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
-	)
 	noticeOK  = s.Of(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
 	noticeBad = s.Of(s.FontSize(13), s.TextColor(s.Palette.Danger))
 )
@@ -178,6 +178,9 @@ func (m *Model) openSettings() {
 	if m.serviceAvailable() {
 		m.serviceOn.Set(m.settings.ServiceRunning())
 	}
+	if m.autoStartAvailable() {
+		m.autoStart.Set(m.settings.GetAutoStart())
+	}
 	m.notice.Set("")
 	m.noticeErr.Set(false)
 	m.page.Set(1)
@@ -185,6 +188,27 @@ func (m *Model) openSettings() {
 
 func (m *Model) serviceAvailable() bool {
 	return m.settings.ServiceRunning != nil && m.settings.StartService != nil && m.settings.StopService != nil
+}
+
+func (m *Model) autoStartAvailable() bool {
+	return m.settings.GetAutoStart != nil && m.settings.SetAutoStart != nil
+}
+
+func (m *Model) saveAutoStart() {
+	if !m.autoStartAvailable() {
+		return
+	}
+	enabled := m.autoStart.Get()
+	if err := m.settings.SetAutoStart(enabled); err != nil {
+		m.autoStart.Set(!enabled)
+		m.setNotice("保存随应用启动失败: "+err.Error(), true)
+		return
+	}
+	if enabled {
+		m.setNotice("已开启随应用启动", false)
+	} else {
+		m.setNotice("已关闭随应用启动", false)
+	}
 }
 
 func (m *Model) toggleService() {
@@ -260,18 +284,18 @@ func settingsView(m *Model) {
 						OnSubmit(m.savePort).Label("端口").Style(s.Width(s.Fill))
 					ui.Button("保存端口").OnClick(m.savePort)
 				})
+				if m.autoStartAvailable() {
+					ui.Column().Style(secStyle).Children(func() {
+						ui.Text("启动").Style(secTitle).Role(ui.RoleHeading)
+						ui.Checkbox(m.autoStart, "随应用启动").OnChange(m.saveAutoStart)
+						ui.Text("应用启动时自动启动本机服务").Style(emptyText)
+					})
+				}
 				ui.Show(func() bool { return m.notice.Get() != "" }, func() {
 					ui.Show(m.noticeErr.Get, func() {
 						ui.Text(m.notice).Style(noticeBad)
 					}, func() {
 						ui.Text(m.notice).Style(noticeOK)
-					})
-				})
-				ui.Column().Style(secStyle).Children(func() {
-					ui.Text("其他").Style(secTitle)
-					ui.Column().Style(infoStyle).Children(func() {
-						ui.Text("开机自启").Style(itemTitle)
-						ui.Text("TODO：待实现").Style(itemSub)
 					})
 				})
 			})

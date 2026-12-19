@@ -126,11 +126,6 @@ func TestViewSettingsSavesPort(t *testing.T) {
 		t.Fatalf("click 设置: %v", err)
 	}
 	waitText(t, tt, "服务端口")
-	for _, want := range []string{"开机自启", "TODO：待实现"} {
-		if !tt.HasText(want) {
-			t.Errorf("missing text %q; texts = %q", want, tt.Texts())
-		}
-	}
 
 	model.port.Set("70000")
 	if err := tt.Click("保存端口"); err != nil {
@@ -204,6 +199,43 @@ func TestViewSettingsTogglesService(t *testing.T) {
 	waitText(t, tt, "服务已关闭")
 	if running || !tt.HasText("已停止") || !tt.HasText("启动服务") {
 		t.Fatalf("stopped state running=%v texts=%q", running, tt.Texts())
+	}
+}
+
+func TestViewSettingsAutoStartCheckbox(t *testing.T) {
+	autoStart := true
+	model := NewModel(func() ([]Entry, error) {
+		return BuildEntries(nil, nil, 7799), nil
+	}, Settings{
+		GetPort:      func() int { return 7799 },
+		SetPort:      func(int) error { return nil },
+		GetAutoStart: func() bool { return autoStart },
+		SetAutoStart: func(v bool) error {
+			autoStart = v
+			return nil
+		},
+	})
+	tt := ui.NewTester(View(model), 360, 640)
+	defer tt.Close()
+
+	model.OpenSettings()
+	waitText(t, tt, "随应用启动")
+	if !tt.Checked("随应用启动") {
+		t.Fatal("随应用启动 should default to checked")
+	}
+	if err := tt.Click("随应用启动"); err != nil {
+		t.Fatalf("click 随应用启动: %v", err)
+	}
+	waitText(t, tt, "已关闭随应用启动")
+	if autoStart || tt.Checked("随应用启动") {
+		t.Fatalf("autoStart=%v checked=%v, want false", autoStart, tt.Checked("随应用启动"))
+	}
+	if err := tt.Click("随应用启动"); err != nil {
+		t.Fatalf("click 随应用启动 again: %v", err)
+	}
+	waitText(t, tt, "已开启随应用启动")
+	if !autoStart || !tt.Checked("随应用启动") {
+		t.Fatalf("autoStart=%v checked=%v, want true", autoStart, tt.Checked("随应用启动"))
 	}
 }
 
