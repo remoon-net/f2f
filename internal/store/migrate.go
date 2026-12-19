@@ -9,15 +9,14 @@ import (
 )
 
 const (
-	SettingsRecordID = "wellnetsettings"
-
 	settingsCollection = "settings"
 	friendsCollection  = "friends"
 	servicesCollection = "services"
 
-	labelPattern  = `^[a-z0-9-]{1,32}$`
-	hex32Pattern  = `^[0-9a-f]{64}$`
-	nodeIDPattern = `^[A-Z2-7]{26}$`
+	labelPattern       = `^[a-z0-9-]{1,32}$`
+	serviceNamePattern = `^(@|[a-z0-9-]{1,32})$`
+	hex32Pattern       = `^[0-9a-f]{64}$`
+	nodeIDPattern      = `^[A-Z2-7]{26}$`
 )
 
 func init() {
@@ -25,20 +24,8 @@ func init() {
 }
 
 func migrateUp(app core.App) error {
-	settings := core.NewBaseCollection(settingsCollection)
-	settings.Fields.Add(
-		&core.TextField{Name: "node_id", Required: true, Min: 26, Max: 26, Pattern: nodeIDPattern},
-		&core.TextField{Name: "name", Max: 100},
-		&core.JSONField{Name: "profile"},
-		&core.JSONField{Name: "link_urls"},
-		&core.JSONField{Name: "stun_urls"},
-		&core.TextField{Name: "home_upstream", Max: 500},
-		&core.SelectField{Name: "do_action", Values: []string{actionReload}},
-		&core.AutodateField{Name: "created", OnCreate: true},
-		&core.AutodateField{Name: "updated", OnCreate: true, OnUpdate: true},
-	)
-	if err := app.Save(settings); err != nil {
-		return fmt.Errorf("创建 settings 集合失败: %w", err)
+	if err := createSettingsKVCollection(app); err != nil {
+		return err
 	}
 
 	friends := core.NewBaseCollection(friendsCollection)
@@ -64,7 +51,7 @@ func migrateUp(app core.App) error {
 
 	services := core.NewBaseCollection(servicesCollection)
 	services.Fields.Add(
-		&core.TextField{Name: "name", Required: true, Min: 1, Max: 32, Pattern: labelPattern},
+		&core.TextField{Name: "name", Required: true, Min: 1, Max: 32, Pattern: serviceNamePattern},
 		&core.TextField{Name: "title", Max: 100},
 		&core.TextField{Name: "description", Max: 2000},
 		&core.TextField{Name: "upstream", Required: true, Max: 500},
@@ -78,8 +65,23 @@ func migrateUp(app core.App) error {
 		return fmt.Errorf("创建 services 集合失败: %w", err)
 	}
 
-	if _, err := ensureSettingsRecord(app); err != nil {
+	if _, err := ensureSettingsRecords(app); err != nil {
 		return fmt.Errorf("初始化 settings 失败: %w", err)
+	}
+	return nil
+}
+
+func createSettingsKVCollection(app core.App) error {
+	settings := core.NewBaseCollection(settingsCollection)
+	settings.Fields.Add(
+		&core.TextField{Name: "key", Required: true, Max: 64},
+		&core.JSONField{Name: "value"},
+		&core.AutodateField{Name: "created", OnCreate: true},
+		&core.AutodateField{Name: "updated", OnCreate: true, OnUpdate: true},
+	)
+	settings.AddIndex("idx_settings_key", true, "key", "")
+	if err := app.Save(settings); err != nil {
+		return fmt.Errorf("创建 settings 集合失败: %w", err)
 	}
 	return nil
 }

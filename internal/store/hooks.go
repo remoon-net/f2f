@@ -17,7 +17,6 @@ const (
 )
 
 var allowedActions = map[string][]string{
-	settingsCollection: {actionReload},
 	friendsCollection:  {actionReconnect, actionDisconnect},
 	servicesCollection: {actionReload},
 }
@@ -28,7 +27,7 @@ func (s *Store) registerHooks() {
 	app.OnRecordCreateRequest(friendsCollection).BindFunc(s.handleFriendCreateRequest)
 	app.OnRecordCreateRequest(servicesCollection).BindFunc(s.handleServiceCreateRequest)
 
-	for _, collection := range []string{settingsCollection, friendsCollection, servicesCollection} {
+	for _, collection := range []string{friendsCollection, servicesCollection} {
 		app.OnRecordUpdateRequest(collection).BindFunc(s.handleUpdateRequest)
 	}
 
@@ -118,19 +117,8 @@ func (s *Store) syncFriendBeforeSave(e *core.RecordEvent) error {
 }
 
 func (s *Store) validateSettingsRecord(e *core.RecordEvent) error {
-	if err := validateProfileField(e.Record); err != nil {
+	if err := validateSettingRecord(e.Record); err != nil {
 		return err
-	}
-	if err := validateStringArrayField(e.Record, "link_urls"); err != nil {
-		return err
-	}
-	if err := validateStringArrayField(e.Record, "stun_urls"); err != nil {
-		return err
-	}
-	if home := e.Record.GetString("home_upstream"); home != "" {
-		if err := validateUpstream(home); err != nil {
-			return validation.Errors{"home_upstream": err}
-		}
 	}
 	return e.Next()
 }

@@ -2,9 +2,7 @@ package store
 
 import (
 	"crypto/rand"
-	"database/sql"
 	"encoding/base32"
-	"errors"
 	"sort"
 	"strings"
 
@@ -18,12 +16,11 @@ type Profile struct {
 }
 
 type Settings struct {
-	NodeID       string   `json:"node_id"`
-	Name         string   `json:"name"`
-	Profile      Profile  `json:"profile"`
-	LinkURLs     []string `json:"link_urls"`
-	StunURLs     []string `json:"stun_urls"`
-	HomeUpstream string   `json:"home_upstream"`
+	NodeID   string   `json:"node_id"`
+	Name     string   `json:"name"`
+	Profile  Profile  `json:"profile"`
+	LinkURLs []string `json:"link_urls"`
+	StunURLs []string `json:"stun_urls"`
 }
 
 type Service struct {
@@ -51,43 +48,97 @@ func (s *Store) App() core.App {
 }
 
 func (s *Store) EnsureDefaults() error {
-	_, err := ensureSettingsRecord(s.app)
+	_, err := ensureSettingsRecords(s.app)
 	return err
 }
 
-func ensureSettingsRecord(app core.App) (*core.Record, error) {
-	rec, err := app.FindRecordById(settingsCollection, SettingsRecordID)
-	if err == nil {
-		return rec, nil
-	}
-	if !errors.Is(err, sql.ErrNoRows) {
-		return nil, err
-	}
+const (
+	settingKeyNodeID   = "node_id"
+	settingKeyName     = "name"
+	settingKeyProfile  = "profile"
+	settingKeyLinkURLs = "link_urls"
+	settingKeyStunURLs = "stun_urls"
 
+	// homeServiceName is the special services entry that configures the
+	// homepage reverse proxy target instead of the built-in wellnet_home.
+	homeServiceName = "@"
+)
+
+var defaultSettingKeys = []string{
+	settingKeyNodeID,
+	settingKeyName,
+	settingKeyProfile,
+	settingKeyLinkURLs,
+	settingKeyStunURLs,
+}
+
+func ensureSettingsRecords(app core.App) (map[string]*core.Record, error) {
+	return ensureSettingsRecordsWith(app, nil)
+}
+
+func ensureSettingsRecordsWith(app core.App, overrides map[string]any) (map[string]*core.Record, error) {
 	col, err := app.FindCollectionByNameOrId(settingsCollection)
 	if err != nil {
 		return nil, err
 	}
-	nodeID, err := generateNodeID()
+	existing, err := loadSettingsRecords(app)
 	if err != nil {
 		return nil, err
 	}
-
-	rec = core.NewRecord(col)
-	rec.Id = SettingsRecordID
-	rec.Set("node_id", nodeID)
-	rec.Set("name", "")
-	rec.Set("profile", Profile{})
-	rec.Set("link_urls", []string{})
-	rec.Set("stun_urls", []string{})
-	rec.Set("home_upstream", "")
-	if err := app.Save(rec); err != nil {
-		if isUniqueConstraintErr(err) {
-			return app.FindRecordById(settingsCollection, SettingsRecordID)
+	for _, key := range defaultSettingKeys {
+		if _, ok := existing[key]; ok {
+			continue
 		}
+		value, ok := overrides[key]
+		if !ok {
+			if key == settingKeyNodeID {
+				nodeID, err := generateNodeID()
+				if err != nil {
+					return nil, err
+				}
+				value = nodeID
+			} else {
+				value = defaultSettingValue(key)
+			}
+		}
+		rec := core.NewRecord(col)
+		rec.Set("key", key)
+		rec.Set("value", value)
+		if err := app.Save(rec); err != nil {
+			if !isUniqueConstraintErr(err) {
+				return nil, err
+			}
+			rec, err = app.FindFirstRecordByData(settingsCollection, "key", key)
+			if err != nil {
+				return nil, err
+			}
+		}
+		existing[key] = rec
+	}
+	return existing, nil
+}
+
+func loadSettingsRecords(app core.App) (map[string]*core.Record, error) {
+	records, err := app.FindAllRecords(settingsCollection)
+	if err != nil {
 		return nil, err
 	}
-	return rec, nil
+	out := make(map[string]*core.Record, len(records))
+	for _, rec := range records {
+		out[rec.GetString("key")] = rec
+	}
+	return out, nil
+}
+
+func defaultSettingValue(key string) any {
+	switch key {
+	case settingKeyName:
+		return ""
+	case settingKeyProfile:
+		return Profile{}
+	default:
+		return []string{}
+	}
 }
 
 func generateNodeID() (string, error) {
@@ -99,11 +150,40 @@ func generateNodeID() (string, error) {
 }
 
 func (s *Store) GetSettings() (Settings, error) {
-	rec, err := ensureSettingsRecord(s.app)
+	records, err := ensureSettingsRecords(s.app)
 	if err != nil {
 		return Settings{}, err
 	}
-	return settingsFromRecord(rec), nil
+	settings := Settings{
+		NodeID:   settingRecordString(records[settingKeyNodeID]),
+		Name:     settingRecordString(records[settingKeyName]),
+		LinkURLs: settingRecordStrings(records[settingKeyLinkURLs]),
+		StunURLs: settingRecordStrings(records[settingKeyStunURLs]),
+	}
+	if rec := records[settingKeyProfile]; rec != nil {
+		_ = rec.UnmarshalJSONField("value", &settings.Profile)
+	}
+	return settings, nil
+}
+
+func settingRecordString(rec *core.Record) string {
+	if rec == nil {
+		return ""
+	}
+	var s string
+	_ = rec.UnmarshalJSONField("value", &s)
+	return s
+}
+
+func settingRecordStrings(rec *core.Record) []string {
+	if rec == nil {
+		return []string{}
+	}
+	var out []string
+	if err := rec.UnmarshalJSONField("value", &out); err != nil || out == nil {
+		return []string{}
+	}
+	return out
 }
 
 func (s *Store) ListEnabledServices() ([]Service, error) {
@@ -126,27 +206,6 @@ func (s *Store) ListEnabledServices() ([]Service, error) {
 	}
 	sort.Slice(services, func(i, j int) bool { return services[i].Name < services[j].Name })
 	return services, nil
-}
-
-func settingsFromRecord(rec *core.Record) Settings {
-	var profile Profile
-	_ = rec.UnmarshalJSONField("profile", &profile)
-	return Settings{
-		NodeID:       rec.GetString("node_id"),
-		Name:         rec.GetString("name"),
-		Profile:      profile,
-		LinkURLs:     getStringList(rec, "link_urls"),
-		StunURLs:     getStringList(rec, "stun_urls"),
-		HomeUpstream: rec.GetString("home_upstream"),
-	}
-}
-
-func getStringList(rec *core.Record, field string) []string {
-	var out []string
-	if err := rec.UnmarshalJSONField(field, &out); err != nil || out == nil {
-		return []string{}
-	}
-	return out
 }
 
 func isUniqueConstraintErr(err error) bool {

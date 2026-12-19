@@ -22,6 +22,8 @@
 | 类型检查 / 构建 | `go build ./... && pnpm -C web build` |
 | 全量检查（提交前跑这个） | `go test ./... && go build ./... && go vet ./... && pnpm -C web check && pnpm -C web build` |
 
+- 验证按改动范围选最小命令：改哪个包只跑该包 `go test ./<pkg>/...`；只改文档/`.gitignore` 不跑构建测试；改前端才跑 `pnpm -C web check` / `pnpm -C web build`；改跨包接口、嵌入前端资源或任务完成/提交前才跑全量检查，不要每次小改都全量。
+
 ## 目录
 - 后端按包划分（进入实现阶段后按 SPEC 设计细化）
 - 前端：`web/`（SvelteKit 静态包，go:embed）
@@ -32,7 +34,7 @@
 - `web/src/routes/+layout.ts` 必须 `export const trailingSlash = 'always';`
 - 隧道引擎直接 import well-f2f 的 `sdk` 包（`remoon.net/well-f2f/sdk`），不重写协议；本地开发用 go.mod `replace` 指向 `../well-f2f`。
 - 内嵌 Caddy 作唯一前层：Caddyfile 是唯一路由配置中心，增删路由走 Caddy 热重载（`caddy.Load`），不改 Go 代码。
-- 前端类型与后端接口同步，避免字段漂移；错误响应沿用 PocketBase 默认结构 `{"code","message","data"}`。
+- 前端类型与后端接口同步，避免字段漂移；错误响应沿用 PocketBase 默认结构 `{"status","message","data"}`。
 - 尽量通过 PocketBase 后台（内置 REST API / Admin UI）完成大部分操作，SvelteKit 面板只做简化与封装；执行类操作用 collection 的 `do_action` select 字段触发（PATCH 设置，PB `OnRecordUpdateRequest` hook 读取后清空并执行，参考 go-onebots）。
 
 ## 坑与备注

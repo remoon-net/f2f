@@ -140,15 +140,26 @@ func TestMigrationCreatesCollectionsAndDefaultSettings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if total != 1 {
-		t.Fatalf("settings count = %d, want 1", total)
+	if total != int64(len(defaultSettingKeys)) {
+		t.Fatalf("settings count = %d, want %d", total, len(defaultSettingKeys))
 	}
 
-	rec, err := app.FindRecordById(settingsCollection, SettingsRecordID)
+	settingsCol, err := app.FindCollectionByNameOrId(settingsCollection)
 	if err != nil {
 		t.Fatal(err)
 	}
-	nodeID := rec.GetString("node_id")
+	if settingsCol.Fields.GetByName("key") == nil || settingsCol.Fields.GetByName("value") == nil {
+		t.Fatalf("settings collection must have key/value fields")
+	}
+	if settingsCol.Fields.GetByName("do_action") != nil {
+		t.Errorf("settings collection must not have do_action")
+	}
+
+	rec, err := app.FindFirstRecordByData(settingsCollection, "key", settingKeyNodeID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nodeID := settingRecordString(rec)
 	if len(nodeID) != 26 {
 		t.Fatalf("node_id length = %d, want 26", len(nodeID))
 	}
@@ -178,16 +189,13 @@ func TestMigrationCreatesCollectionsAndDefaultSettings(t *testing.T) {
 	if f, ok := servicesCol.Fields.GetByName("do_action").(*core.SelectField); !ok || len(f.Values) != 1 || f.Values[0] != actionReload {
 		t.Errorf("services.do_action = %#v", f)
 	}
-	if f, ok := rec.Collection().Fields.GetByName("do_action").(*core.SelectField); !ok || len(f.Values) != 1 || f.Values[0] != actionReload {
-		t.Errorf("settings.do_action = %#v", f)
-	}
 
 	st := New(app)
 	settings, err := st.GetSettings()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if settings.NodeID != nodeID || settings.Name != "" || settings.HomeUpstream != "" {
+	if settings.NodeID != nodeID || settings.Name != "" {
 		t.Errorf("unexpected default settings: %+v", settings)
 	}
 	if settings.Profile != (Profile{}) {
@@ -214,8 +222,8 @@ func TestMigrationCreatesCollectionsAndDefaultSettings(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if total != 1 {
-		t.Fatalf("settings count after EnsureDefaults = %d, want 1", total)
+	if total != int64(len(defaultSettingKeys)) {
+		t.Fatalf("settings count after EnsureDefaults = %d, want %d", total, len(defaultSettingKeys))
 	}
 }
 
@@ -432,6 +440,7 @@ func TestServicesAPIAndHooks(t *testing.T) {
 		field string
 	}{
 		{"bad name", map[string]any{"name": "Blog!", "upstream": "127.0.0.1:8080"}, "name"},
+		{"bad special name", map[string]any{"name": "@@", "upstream": "127.0.0.1:8080"}, "name"},
 		{"empty upstream", map[string]any{"name": "bad-1", "upstream": ""}, "upstream"},
 		{"missing port", map[string]any{"name": "bad-2", "upstream": "127.0.0.1"}, "upstream"},
 		{"bad port", map[string]any{"name": "bad-3", "upstream": "127.0.0.1:70000"}, "upstream"},
@@ -453,6 +462,20 @@ func TestServicesAPIAndHooks(t *testing.T) {
 	if len(enabled) != 2 || enabled[0].Name != "blog" || enabled[1].Name != "unix-svc" {
 		t.Fatalf("ListEnabledServices = %+v", enabled)
 	}
+
+	home := create(map[string]any{
+		"name":     homeServiceName,
+		"title":    "主页",
+		"upstream": "http://127.0.0.1:9000/",
+	})
+	if home["name"] != homeServiceName || home["enabled"] != true {
+		t.Errorf("home service = %#v", home)
+	}
+	status, raw = env.do(t, http.MethodPost, "/api/collections/services/records", map[string]any{
+		"name":     homeServiceName,
+		"upstream": "127.0.0.1:9001",
+	})
+	assertValidationField(t, status, raw, "name")
 
 	apiID, _ := api["id"].(string)
 	status, raw = env.do(t, http.MethodPatch, "/api/collections/services/records/"+apiID, map[string]any{
@@ -509,33 +532,46 @@ func TestSettingsAPIAndValidation(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	settingID := func(t *testing.T, key string) string {
+		t.Helper()
+		rec, err := env.app.FindFirstRecordByData(settingsCollection, "key", key)
+		if err != nil {
+			t.Fatalf("find setting %q: %v", key, err)
+		}
+		return rec.Id
+	}
+
 	status, raw := env.do(t, http.MethodGet, "/api/collections/settings/records", nil)
 	if status != http.StatusOK {
 		t.Fatalf("list settings status = %d, body = %s", status, raw)
 	}
-	if total, _ := decodeMap(t, raw)["totalItems"].(float64); total != 1 {
-		t.Errorf("settings totalItems = %v, want 1", total)
+	if total, _ := decodeMap(t, raw)["totalItems"].(float64); total != float64(len(defaultSettingKeys)) {
+		t.Errorf("settings totalItems = %v, want %d", total, len(defaultSettingKeys))
 	}
 
-	status, raw = env.do(t, http.MethodPatch, "/api/collections/settings/records/"+SettingsRecordID, map[string]any{
-		"name":          "alice",
-		"profile":       map[string]string{"title": "Alice", "bio": "hi", "avatar": "https://example.com/a.png"},
-		"link_urls":     []string{"https://link.example.com/a"},
-		"stun_urls":     []string{"stun:stun.example.com:3478"},
-		"home_upstream": "http://127.0.0.1:9000/",
-	})
-	if status != http.StatusOK {
-		t.Fatalf("patch settings status = %d, body = %s", status, raw)
+	updates := []struct {
+		key   string
+		value any
+	}{
+		{settingKeyName, "alice"},
+		{settingKeyProfile, map[string]string{"title": "Alice", "bio": "hi", "avatar": "https://example.com/a.png"}},
+		{settingKeyLinkURLs, []string{"https://link.example.com/a"}},
+		{settingKeyStunURLs, []string{"stun:stun.example.com:3478"}},
 	}
-	updated := decodeMap(t, raw)
-	if updated["node_id"] != before.NodeID {
-		t.Errorf("node_id changed: %v -> %v", before.NodeID, updated["node_id"])
+	for _, u := range updates {
+		status, raw := env.do(t, http.MethodPatch, "/api/collections/settings/records/"+settingID(t, u.key), map[string]any{
+			"value": u.value,
+		})
+		if status != http.StatusOK {
+			t.Fatalf("patch %s status = %d, body = %s", u.key, status, raw)
+		}
 	}
+
 	got, err := env.st.GetSettings()
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.NodeID != before.NodeID || got.Name != "alice" || got.HomeUpstream != "http://127.0.0.1:9000/" {
+	if got.NodeID != before.NodeID || got.Name != "alice" {
 		t.Errorf("unexpected settings: %+v", got)
 	}
 	if got.Profile.Title != "Alice" || got.Profile.Bio != "hi" || got.Profile.Avatar != "https://example.com/a.png" {
@@ -550,40 +586,49 @@ func TestSettingsAPIAndValidation(t *testing.T) {
 
 	invalid := []struct {
 		name  string
-		body  map[string]any
-		field string
+		key   string
+		value any
 	}{
-		{"long name", map[string]any{"name": strings.Repeat("a", 101)}, "name"},
-		{"bad home upstream", map[string]any{"home_upstream": "ftp://127.0.0.1:21"}, "home_upstream"},
-		{"bad link urls", map[string]any{"link_urls": "not-array"}, "link_urls"},
-		{"bad profile", map[string]any{"profile": map[string]any{"title": 123}}, "profile"},
+		{"long name", settingKeyName, strings.Repeat("a", 101)},
+		{"bad name type", settingKeyName, 123},
+		{"bad link urls", settingKeyLinkURLs, "not-array"},
+		{"bad profile", settingKeyProfile, map[string]any{"title": 123}},
+		{"immutable node_id", settingKeyNodeID, strings.Repeat("A", 26)},
 	}
 	for _, tc := range invalid {
-		status, raw := env.do(t, http.MethodPatch, "/api/collections/settings/records/"+SettingsRecordID, tc.body)
+		status, raw := env.do(t, http.MethodPatch, "/api/collections/settings/records/"+settingID(t, tc.key), map[string]any{
+			"value": tc.value,
+		})
 		t.Run(tc.name, func(t *testing.T) {
-			assertValidationField(t, status, raw, tc.field)
+			assertValidationField(t, status, raw, "value")
 		})
 	}
 
-	status, raw = env.do(t, http.MethodPatch, "/api/collections/settings/records/"+SettingsRecordID, map[string]any{
-		"do_action": "reload",
+	status, raw = env.do(t, http.MethodPatch, "/api/collections/settings/records/"+settingID(t, settingKeyName), map[string]any{
+		"key": "renamed",
+	})
+	assertValidationField(t, status, raw, "key")
+
+	status, raw = env.do(t, http.MethodPost, "/api/collections/settings/records", map[string]any{
+		"key":   settingKeyName,
+		"value": "dup",
+	})
+	assertValidationField(t, status, raw, "key")
+
+	status, raw = env.do(t, http.MethodPost, "/api/collections/settings/records", map[string]any{
+		"key":   "custom_setting",
+		"value": map[string]any{"any": []int{1, 2}},
 	})
 	if status != http.StatusOK {
-		t.Fatalf("patch settings do_action status = %d, body = %s", status, raw)
+		t.Fatalf("create unknown setting status = %d, body = %s", status, raw)
 	}
-	if action, _ := decodeMap(t, raw)["do_action"].(string); action != "" {
-		t.Errorf("response do_action = %q, want empty", action)
+	if created := decodeMap(t, raw); created["key"] != "custom_setting" {
+		t.Errorf("unknown setting = %#v", created)
 	}
-	rec, err := env.app.FindRecordById(settingsCollection, SettingsRecordID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if rec.GetString("do_action") != "" {
-		t.Errorf("stored settings do_action = %q, want empty", rec.GetString("do_action"))
-	}
-
-	status, raw = env.do(t, http.MethodPatch, "/api/collections/settings/records/"+SettingsRecordID, map[string]any{
-		"do_action": "bogus",
+	status, raw = env.do(t, http.MethodPatch, "/api/collections/settings/records/"+settingID(t, "custom_setting"), map[string]any{
+		"value": "anything",
 	})
-	assertValidationField(t, status, raw, "do_action")
+	if status != http.StatusOK {
+		t.Fatalf("patch unknown setting status = %d, body = %s", status, raw)
+	}
 }

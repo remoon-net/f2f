@@ -4,13 +4,113 @@ import (
 	"encoding/json"
 	"net"
 	"net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	validation "github.com/go-ozzo/ozzo-validation/v4"
 	"github.com/pocketbase/pocketbase/core"
 )
+
+var nodeIDRegex = regexp.MustCompile(nodeIDPattern)
+
+func validateSettingRecord(rec *core.Record) error {
+	if !rec.IsNew() && rec.GetString("key") != rec.Original().GetString("key") {
+		return validation.Errors{"key": validation.NewError("validation_key_readonly", "key 不可修改")}
+	}
+
+	raw := rec.GetString("value")
+	var err error
+	switch rec.GetString("key") {
+	case settingKeyNodeID:
+		err = validateNodeIDSetting(rec, raw)
+	case settingKeyName:
+		err = validateStringSetting(raw, 100)
+	case settingKeyProfile:
+		err = validateProfileSetting(raw)
+	case settingKeyLinkURLs, settingKeyStunURLs:
+		err = validateStringArraySetting(raw)
+	}
+	if err != nil {
+		return validation.Errors{"value": err}
+	}
+	return nil
+}
+
+func validateNodeIDSetting(rec *core.Record, raw string) error {
+	s, err := decodeSettingString(raw)
+	if err != nil {
+		return err
+	}
+	if !nodeIDRegex.MatchString(s) {
+		return validation.NewError("validation_invalid_node_id", "node_id 必须为 26 位 base32")
+	}
+	if !rec.IsNew() && settingRecordString(rec.Original()) != s {
+		return validation.NewError("validation_node_id_readonly", "node_id 不可修改")
+	}
+	return nil
+}
+
+func validateStringSetting(raw string, max int) error {
+	s, err := decodeSettingString(raw)
+	if err != nil {
+		return err
+	}
+	if utf8.RuneCountInString(s) > max {
+		return validation.NewError("validation_max_text_constraint", "长度不能超过 "+strconv.Itoa(max))
+	}
+	return nil
+}
+
+func validateProfileSetting(raw string) error {
+	trimmed := strings.TrimSpace(raw)
+	if len(trimmed) == 0 || trimmed[0] != '{' {
+		return validation.NewError("validation_invalid_format", "profile 必须为字符串字段对象")
+	}
+	var profile map[string]string
+	if err := json.Unmarshal([]byte(trimmed), &profile); err != nil {
+		return validation.NewError("validation_invalid_format", "profile 必须为字符串字段对象")
+	}
+	for _, limit := range []struct {
+		field string
+		max   int
+	}{
+		{"title", 200},
+		{"bio", 2000},
+		{"avatar", 2000},
+	} {
+		if v, ok := profile[limit.field]; ok && utf8.RuneCountInString(v) > limit.max {
+			return validation.NewError("validation_max_text_constraint", "profile."+limit.field+" 长度不能超过 "+strconv.Itoa(limit.max))
+		}
+	}
+	return nil
+}
+
+func validateStringArraySetting(raw string) error {
+	trimmed := strings.TrimSpace(raw)
+	if len(trimmed) == 0 || trimmed[0] != '[' {
+		return validation.NewError("validation_invalid_format", "value 必须为字符串数组")
+	}
+	var items []string
+	if err := json.Unmarshal([]byte(trimmed), &items); err != nil {
+		return validation.NewError("validation_invalid_format", "value 必须为字符串数组")
+	}
+	return nil
+}
+
+func decodeSettingString(raw string) (string, error) {
+	trimmed := strings.TrimSpace(raw)
+	if len(trimmed) < 2 || trimmed[0] != '"' {
+		return "", validation.NewError("validation_invalid_string", "value 必须为字符串")
+	}
+	var s string
+	if err := json.Unmarshal([]byte(trimmed), &s); err != nil {
+		return "", validation.NewError("validation_invalid_string", "value 必须为字符串")
+	}
+	return s, nil
+}
 
 func validateUpstream(raw string) error {
 	if strings.ContainsFunc(raw, func(r rune) bool { return unicode.IsSpace(r) || unicode.IsControl(r) }) {
@@ -62,20 +162,6 @@ func validateStringArrayField(rec *core.Record, field string) error {
 	if err := json.Unmarshal([]byte(raw), &items); err != nil {
 		return validation.Errors{
 			field: validation.NewError("validation_invalid_format", "必须为字符串数组"),
-		}
-	}
-	return nil
-}
-
-func validateProfileField(rec *core.Record) error {
-	raw := strings.TrimSpace(rec.GetString("profile"))
-	if raw == "" || raw == "null" {
-		return nil
-	}
-	var profile map[string]string
-	if err := json.Unmarshal([]byte(raw), &profile); err != nil {
-		return validation.Errors{
-			"profile": validation.NewError("validation_invalid_format", "profile 必须为字符串字段对象"),
 		}
 	}
 	return nil
