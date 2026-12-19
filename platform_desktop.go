@@ -21,9 +21,8 @@ func pocketBaseDataDir() (string, error) { return "", nil }
 func setupPlatformUI(_ *store.Store) {
 	mygo.App.WhenReady(func() {
 		t, err := mygo.NewTray(mygo.TrayOptions{
-			Icon:           trayIcon,
-			IconIsTemplate: true,
-			ToolTip:        "well-net",
+			Icon:    trayIcon,
+			ToolTip: "well-net",
 		})
 		if err != nil {
 			log.Printf("托盘初始化失败: %v", err)
