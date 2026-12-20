@@ -95,6 +95,29 @@ export type ServicePatch = Partial<Omit<ServiceInput, 'name'>> & {
 
 export const HOME_SERVICE_NAME = '@';
 
+export interface LinkerRecord {
+	id: string;
+	name: string;
+	disabled: boolean;
+	status: string;
+	linker: string;
+	whip: string;
+	do_action?: string;
+	created?: string;
+	updated?: string;
+}
+
+export interface LinkerInput {
+	name?: string;
+	linker: string;
+	whip?: string;
+	disabled?: boolean;
+}
+
+export type LinkerPatch = Partial<LinkerInput> & {
+	do_action?: 'reconnect' | 'disconnect';
+};
+
 export interface PairInviteResponse {
 	invite_id: string;
 	link: string;

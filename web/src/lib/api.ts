@@ -3,6 +3,9 @@ import type {
 	FriendPatch,
 	FriendRecord,
 	FriendServicesResponse,
+	LinkerInput,
+	LinkerPatch,
+	LinkerRecord,
 	ListResponse,
 	PairInviteResponse,
 	PairJoinInput,
@@ -17,6 +20,7 @@ import type {
 
 const FRIENDS_URL = '/api/collections/friends/records';
 const SERVICES_URL = '/api/collections/services/records';
+const LINKERS_URL = '/api/collections/linkers/records';
 const SETTINGS_URL = '/api/collections/settings/records';
 const PAIR_INVITE_URL = '/api/welocal/pair/invite';
 const PAIR_JOIN_URL = '/api/welocal/pair/join';
@@ -176,6 +180,33 @@ export function deleteService(id: string): Promise<void> {
 
 export function reloadService(id: string): Promise<ServiceRecord> {
 	return updateService(id, { do_action: 'reload' });
+}
+
+export async function listLinkers(): Promise<LinkerRecord[]> {
+	const data = await request<ListResponse<LinkerRecord>>(
+		'GET',
+		`${LINKERS_URL}?perPage=200&sort=linker`
+	);
+	return data.items;
+}
+
+export function createLinker(input: LinkerInput): Promise<LinkerRecord> {
+	return request<LinkerRecord>('POST', LINKERS_URL, input);
+}
+
+export function updateLinker(id: string, patch: LinkerPatch): Promise<LinkerRecord> {
+	return request<LinkerRecord>('PATCH', `${LINKERS_URL}/${encodeURIComponent(id)}`, patch);
+}
+
+export function deleteLinker(id: string): Promise<void> {
+	return request<void>('DELETE', `${LINKERS_URL}/${encodeURIComponent(id)}`);
+}
+
+export function runLinkerAction(
+	id: string,
+	action: 'reconnect' | 'disconnect'
+): Promise<LinkerRecord> {
+	return updateLinker(id, { do_action: action });
 }
 
 export async function listSettings(): Promise<SettingRecord[]> {
