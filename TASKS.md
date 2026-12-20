@@ -11,7 +11,7 @@
       - 范围：`go.mod`（well-f2f replace + PocketBase + 内嵌 Caddy + MyGo）、`main.go`（PB memListener 零端口 + Caddy 前层 + sdk 节点 + MyGo 托盘）、4 个 Caddy 自定义模块骨架、`web/`（SvelteKit + adapter-static + Tailwind + trailingSlash）
       - 验收：`go build ./...` 与 `pnpm -C web build` 通过；程序启动后 Caddy 监听 7799、PB 零端口（cron 正常）、托盘可点击打开管理页
       - 依赖：无
-      - 验证：全量检查通过；启动后仅 127.0.0.1:7799 监听，四类 host 路由均命中（管理页 200、`/api/health` 200、well.localhost 主页与 well-net.json 200、服务子域 404、好友域经隧道 502）。
+      - 验证：全量检查通过；启动后仅 127.0.0.1:7799 监听，四类 host 路由均命中（管理页 200、`/api/health` 200、we.localhost 主页与 well-net.json 200、服务子域 404、好友域经隧道 502）。
 
 ## 阶段 1：数据与配置基础
 - [x] T1 PocketBase 数据模型与迁移（`internal/store/`）
@@ -22,7 +22,7 @@
       - 验证：`go test ./internal/store/...` 通过（迁移建表与默认 settings key、KV 已知 key 校验与未知 key 保留、services 特殊名 `@`、linkers CRUD/字段/校验、唯一冲突、X25519 生成、has_psk 维护、hidden 字段响应脱敏、do_action 清空）；全量检查通过；隔离目录启动后库中四表与默认 settings 行已创建。
 - [x] T2 配置读写走 PB 内置 CRUD（本地 loopback 自动 superuser）
       - 对应：AC-1
-      - 范围：不新增 `internal/api/`；在 `main.go` 注册 Go 中间件（PB `OnServe` 挂到 Router）：本地 loopback 请求自动注入首个 superuser 上下文以通过 collection API rules；`InstallFunc` 创建初始 superuser（`admin@well-net.localhost` / `admin@well-net.localhost`）；CRUD 全部走 PB 内置 REST API（`/api/collections/{collection}/records`），错误结构沿用 PB 默认 `{"status","message","data"}`（校验 400 / 未找到 404 / 唯一冲突 400）
+      - 范围：不新增 `internal/api/`；在 `main.go` 注册 Go 中间件（PB `OnServe` 挂到 Router）：本地 loopback 请求自动注入首个 superuser 上下文以通过 collection API rules；`InstallFunc` 创建初始 superuser（`admin@we-net.localhost` / `admin@we-net.localhost`）；CRUD 全部走 PB 内置 REST API（`/api/collections/{collection}/records`），错误结构沿用 PB 默认 `{"status","message","data"}`（校验 400 / 未找到 404 / 唯一冲突 400）
       - 验收：启动后 curl 验证三个集合的 CRUD、唯一冲突、hidden 字段（`identity_private`/`psk`）不返回
       - 依赖：T1
       - 验证：`go test ./...` 通过（新增 InstallFunc 幂等创建 admin、loopback 自动 superuser、非 loopback 403、hidden 脱敏、PB 错误结构）；全量检查通过；启动后 curl 验证三集合 CRUD、唯一冲突 400、未找到 404、好友响应不含 `identity_private`/`psk` 且 `has_psk` 正确、admin 账号可登录。
@@ -42,13 +42,13 @@
       - 验证：`go test ./...` 与全量检查通过（新增 coordinator 映射/增量同步/do_action 单测与 PB API 集成测试）；启动后 curl 创建好友与 linker、PATCH do_action，确认 do_action 清空且 linker status 在 connecting/stopped 间同步
 - [x] T5 services → Caddyfile 路由与热重载
       - 对应：AC-2
-      - 范围：只改 `internal/caddymod/`、`internal/store/`（事件/触发所需）、`main.go` 及测试；按启用的 services 生成 Caddyfile 路由（`<name>.well-net.localhost` 反代 upstream；启用 `@` 时 `well.localhost` 主页反代其 upstream 且 `/.well-known/well-net.json` 仍由 `wellnet_home` 优先处理，否则主页用 `wellnet_home`）；配置变化与 `do_action=reload` 时重建并 `caddy.Load` 热重载，加载失败保留旧配置
+      - 范围：只改 `internal/caddymod/`、`internal/store/`（事件/触发所需）、`main.go` 及测试；按启用的 services 生成 Caddyfile 路由（`<name>.we-net.localhost` 反代 upstream；启用 `@` 时 `we.localhost` 主页反代其 upstream 且 `/.well-known/well-net.json` 仍由 `wellnet_home` 优先处理，否则主页用 `wellnet_home`）；配置变化与 `do_action=reload` 时重建并 `caddy.Load` 热重载，加载失败保留旧配置
       - 验收：单测生成的 Caddyfile 含/不含预期路由；启动后新增/修改/禁用 service 与 `@` 后 curl 路由即时生效；`do_action=reload` 后字段清空并重载
       - 依赖：T3
       - 验证：`go test ./...` 与全量检查通过（新增 Caddyfile 生成/适配/热重载与非法输入单测）；启动后 curl 验证新增/修改/禁用 service 与 `@` 即时生效、well-known 保留、do_action=reload 清空并重载
 - [x] T6 入站隧道分发（好友 → 我）
       - 对应：AC-2
-      - 范围：只改 `internal/node/`（或 `internal/caddymod/`）、`main.go` 及测试；sdk `SetServices` 注册 `home` 与各启用 service 处理器：收到隧道请求重写 Host 为本机 Caddy 对应 host（`well.localhost:7799` / `<name>.well-net.localhost:7799`）并转发本机 Caddy；未启用/不存在服务不可访问
+      - 范围：只改 `internal/node/`（或 `internal/caddymod/`）、`main.go` 及测试；sdk `SetServices` 注册 `home` 与各启用 service 处理器：收到隧道请求重写 Host 为本机 Caddy 对应 host（`we.localhost:7799` / `<name>.we-net.localhost:7799`）并转发本机 Caddy；未启用/不存在服务不可访问
       - 验收：集成测试中好友经隧道访问我的主页与启用 service 成功，禁用/不存在服务失败；全量检查通过
       - 依赖：T4、T5
       - 验证：`go test ./...` 与全量检查通过（新增 forwarder 重写 Host/转发/502 单测、services 同步单测与真实 sdk 节点 + mock linker 的入站隧道集成测试）；好友经隧道访问主页与启用服务成功，禁用/不存在服务返回 404
@@ -130,13 +130,13 @@
       - 范围：新增 `internal/mobileui/`（入口列表构建与单测：管理页、我的主页、启用好友主页、启用服务；store 变化/回到前台时刷新）；`platform_android.go` 用 MyGo 原生 UI 渲染列表，点击 `mygo.Shell.OpenExternal` 用系统浏览器打开；含空/加载/错误态
       - 验收：`internal/mobileui` 单测与原生 UI 测试通过；模拟器上点击条目能在系统浏览器打开对应地址
       - 依赖：T17
-      - 验证：`go test ./internal/mobileui/...` 通过（列表构建、配对占位隐藏、空态/错误重试/刷新、`ui.Tester` 点击打开 URL）；Waydroid 实测：原生窗口显示「本机/我的主页/好友/我的服务」，点击管理页在系统浏览器打开 `http://well-net.localhost:7799/`，通过 API 新增服务后列表自动刷新出现「博客」，点击打开 `http://blog.well-net.localhost:7799/`
+      - 验证：`go test ./internal/mobileui/...` 通过（列表构建、配对占位隐藏、空态/错误重试/刷新、`ui.Tester` 点击打开 URL）；Waydroid 实测：原生窗口显示「本机/我的主页/好友/我的服务」，点击管理页在系统浏览器打开 `http://we-net.localhost:7799/`，通过 API 新增服务后列表自动刷新出现「博客」，点击打开 `http://blog.we-net.localhost:7799/`
 - [x] T19 Android 前台服务常驻
       - 对应：AC-5
       - 范围：新增 `modules/androidbg/`（`mygo native new -lang kotlin`：Go 接口 + Kotlin 实现 + AndroidManifest，`specialUse` 前台服务 + 常驻通知）；App 启动时启动并持有；非 Android 平台为空操作
       - 验收：模拟器上启动 App 后 `dumpsys activity services` 可见前台服务；切后台/打开系统浏览器后经 `adb forward` 访问 127.0.0.1:7799 仍正常
       - 依赖：T18
-      - 验证：`go tool mygo native check modules/androidbg` 通过；Waydroid 启动后 `dumpsys activity services net.remoon.f2f` 显示 `WellNetService`（`isForeground=true`、常驻通知）；切到系统浏览器 45s 后进程仍活，`adb forward tcp:17799 tcp:7799` + `curl -H 'Host: well-net.localhost:7799' http://127.0.0.1:17799/` 返回 200、well-known 正常
+      - 验证：`go tool mygo native check modules/androidbg` 通过；Waydroid 启动后 `dumpsys activity services net.remoon.we` 显示 `WellNetService`（`isForeground=true`、常驻通知）；切到系统浏览器 45s 后进程仍活，`adb forward tcp:17799 tcp:7799` + `curl -H 'Host: we-net.localhost:7799' http://127.0.0.1:17799/` 返回 200、well-known 正常
 - [x] T20 阶段 5 验收
       - 对应：AC-5
       - 范围：测试与必要修复；`go test ./...`、`go tool mygo build -platform android`、模拟器安装与 adb 验证；不改验收标准

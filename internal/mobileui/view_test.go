@@ -7,8 +7,8 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"remoon.net/f2f/internal/store"
-	"remoon.net/f2f/internal/userprefs"
+	"remoon.net/we/internal/store"
+	"remoon.net/we/internal/userprefs"
 )
 
 // waitText frames the tester until text shows, or fails the test.
@@ -43,7 +43,7 @@ func TestViewShowsEntriesAndOpensURL(t *testing.T) {
 	defer tt.Close()
 
 	waitText(t, tt, "管理页")
-	for _, want := range []string{"我的主页", "Alice", "alice.well.localhost", "博客", "blog.well-net.localhost"} {
+	for _, want := range []string{"我的主页", "Alice", "alice.we.localhost", "博客", "blog.we-net.localhost"} {
 		if !tt.HasText(want) {
 			t.Errorf("missing text %q; texts = %q", want, tt.Texts())
 		}
@@ -58,7 +58,7 @@ func TestViewShowsEntriesAndOpensURL(t *testing.T) {
 	if err := tt.Click("博客"); err != nil {
 		t.Fatalf("click 博客: %v", err)
 	}
-	wantOpened := []string{"http://alice.well.localhost:7799", "http://blog.well-net.localhost:7799"}
+	wantOpened := []string{"http://alice.we.localhost:7799", "http://blog.we-net.localhost:7799"}
 	if got := tt.OpenedURLs(); !slices.Equal(got, wantOpened) {
 		t.Errorf("opened = %q, want %q", got, wantOpened)
 	}
@@ -152,7 +152,7 @@ func TestViewSettingsSavesPort(t *testing.T) {
 	if err := tt.Click("管理页"); err != nil {
 		t.Fatalf("click 管理页: %v", err)
 	}
-	wantOpened := []string{"http://well-net.localhost:18080"}
+	wantOpened := []string{"http://we-net.localhost:18080"}
 	if got := tt.OpenedURLs(); !slices.Equal(got, wantOpened) {
 		t.Errorf("opened = %q, want %q", got, wantOpened)
 	}

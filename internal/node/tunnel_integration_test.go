@@ -25,6 +25,7 @@ import (
 
 type testSDKConfig struct{}
 
+func (testSDKConfig) Domain() string                    { return "we.localhost" }
 func (testSDKConfig) Direct() relay.DirectConfig        { return relay.DirectConfig{} }
 func (testSDKConfig) Peers() []sdk.PeerConfig           { return nil }
 func (testSDKConfig) Device() (*sdk.DeviceConfig, bool) { return nil, false }
@@ -278,13 +279,13 @@ func TestInboundTunnelServiceDispatch(t *testing.T) {
 		return ""
 	}
 
-	if body := get("home.host.well.localhost", "/hello?x=1", http.StatusOK); body != "well.localhost|/hello?x=1" {
+	if body := get("home.host.we.localhost", "/hello?x=1", http.StatusOK); body != "we.localhost|/hello?x=1" {
 		t.Errorf("home body = %q", body)
 	}
-	if body := get("blog.host.well.localhost", "/posts?p=2", http.StatusOK); body != "blog.well-net.localhost|/posts?p=2" {
+	if body := get("blog.host.we.localhost", "/posts?p=2", http.StatusOK); body != "blog.we-net.localhost|/posts?p=2" {
 		t.Errorf("blog body = %q", body)
 	}
-	if body := get("docs.host.well.localhost", "/docs", http.StatusOK); body != "docs.well-net.localhost|/docs" {
+	if body := get("docs.host.we.localhost", "/docs", http.StatusOK); body != "docs.we-net.localhost|/docs" {
 		t.Errorf("docs body = %q", body)
 	}
 
@@ -299,7 +300,7 @@ func TestInboundTunnelServiceDispatch(t *testing.T) {
 	var disabledBody string
 	for {
 		ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, "http://docs.host.well.localhost/docs-off", nil)
+		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, "http://docs.host.we.localhost/docs-off", nil)
 		resp, err := visitor.Do(req)
 		if err != nil {
 			cancel()
@@ -325,7 +326,7 @@ func TestInboundTunnelServiceDispatch(t *testing.T) {
 		t.Errorf("disabled docs body = %q", disabledBody)
 	}
 
-	missingBody := get("nope.host.well.localhost", "/", http.StatusNotFound)
+	missingBody := get("nope.host.we.localhost", "/", http.StatusNotFound)
 	if !strings.Contains(missingBody, "unknown service") {
 		t.Errorf("missing service body = %q", missingBody)
 	}

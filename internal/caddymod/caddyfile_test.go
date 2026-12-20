@@ -24,7 +24,7 @@ func TestCaddyfileAdapts(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := string(cfg)
-	for _, want := range []string{"wellnet_pb", "wellnet_web", "wellnet_home", "wellnet_tunnel", "*.*.well.localhost"} {
+	for _, want := range []string{"wellnet_pb", "wellnet_web", "wellnet_home", "wellnet_tunnel", "*.*.we.localhost"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("adapted config missing %q", want)
 		}
@@ -33,7 +33,7 @@ func TestCaddyfileAdapts(t *testing.T) {
 
 func TestPBWithoutRuntime(t *testing.T) {
 	SetRuntime(nil)
-	req, _ := http.NewRequest(http.MethodGet, "http://well-net.localhost/api/health", nil)
+	req, _ := http.NewRequest(http.MethodGet, "http://we-net.localhost/api/health", nil)
 	rec := httptest.NewRecorder()
 	if err := new(PB).ServeHTTP(rec, req, nil); err != nil {
 		t.Fatal(err)

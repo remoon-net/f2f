@@ -1,0 +1,102 @@
+# we
+
+well-f2f 的桌面/移动 GUI 前端：单个 Go 程序内嵌 Caddy（唯一路由前层）、PocketBase（零端口存储与管理 API）、well-f2f sdk 隧道引擎，以及 SvelteKit 管理面板；桌面端由 MyGo 提供系统托盘，Android 端提供原生入口列表与常驻前台服务。
+
+## 功能概览
+
+- **好友管理**：手动添加好友，或通过邀请链接 + 二维码 + 6 位确认码完成配对
+- **主页与服务**：配置自己的主页（替代内置主页或反代到本地端口），暴露本地服务给好友访问
+- **隧道互访**：通过 `*.we.localhost` / `*.we-net.localhost` 访问好友主页与服务
+- **管理面板**：SvelteKit 静态页面，通过 PocketBase REST API 管理配置
+- **桌面托盘 / Android 常驻**：原生设置页/桌面托盘可启停本地服务、修改端口、设置随应用启动；Android 上本地服务通过前台服务持续运行
+
+## 访问地址
+
+默认端口 `7799`（可在原生设置界面修改，仅监听 `127.0.0.1`）：
+
+| 用途 | 地址 |
+|---|---|
+| 管理面板 | `http://we-net.localhost:7799/` |
+| PocketBase API | `http://we-net.localhost:7799/api/` |
+| 我的主页 | `http://we.localhost:7799/` |
+| 我的主页元数据 | `http://we.localhost:7799/.well-known/well-net.json` |
+| 好友主页 | `http://<alias>.we.localhost:7799/` |
+| 我的服务 | `http://<name>.we-net.localhost:7799/` |
+
+首次启动会自动创建初始超级管理员：`admin@we-net.localhost` / `admin@we-net.localhost`。
+
+## 快速开始
+
+环境要求：
+
+- Go 1.27+
+- Node.js + pnpm
+- well-f2f 仓库位于本仓库同级目录 `../well-f2f`（`go.mod` 中有 `replace remoon.net/well-f2f => ../well-f2f`）
+
+```sh
+pnpm -C web install
+pnpm -C web build && go run .
+```
+
+启动后会显示托盘图标，点击即可打开管理面板。本地数据保存在 `./pb_data`（桌面端）或 MyGo 用户数据目录下的 `pb_data`（Android）。
+
+## Android 构建与调试
+
+```sh
+# 构建 APK
+GOFLAGS=-tags=no_default_driver MYGO_LDFLAGS=-checklinkname=0 go tool mygo build -platform android
+
+# 开发模式
+GOFLAGS=-tags=no_default_driver MYGO_LDFLAGS=-checklinkname=0 go tool mygo dev -platform android
+```
+
+启动模拟器后：
+
+```sh
+adb install dist/android/well-net-*.apk
+adb forward tcp:17799 tcp:7799
+curl -H 'Host: we-net.localhost:7799' http://127.0.0.1:17799/
+```
+
+## 目录结构
+
+```
+.
+├── main.go                 # 程序入口：整合 PocketBase / Caddy / sdk 节点 / 托盘 / 原生 UI
+├── Caddyfile               # 唯一路由配置中心（内嵌，支持热重载）
+├── internal/
+│   ├── caddymod/           # Caddy 自定义模块（wellnet_pb / wellnet_web / wellnet_home / wellnet_tunnel）
+│   ├── mobileui/           # Android 原生入口列表
+│   ├── node/               # store 配置 → well-f2f sdk 节点同步
+│   ├── pair/               # 好友配对服务
+│   ├── store/              # PocketBase 集合、迁移与钩子
+│   └── userprefs/          # MyGo 用户偏好（端口、自启动）
+├── modules/androidbg/      # Android specialUse 前台服务原生模块
+├── web/                    # SvelteKit 管理面板（adapter-static，go:embed）
+├── assets/                 # 托盘图标
+├── resources/              # 应用图标
+└── mygo.json               # MyGo 应用配置
+```
+
+## 常用命令
+
+| 用途 | 命令 |
+|---|---|
+| 安装前端依赖 | `pnpm -C web install` |
+| 本地运行 | `pnpm -C web build && go run .` |
+| 单包测试 | `go test ./<pkg>/...` |
+| 全部测试 | `go test ./...` |
+| 格式化检查 | `gofmt -l .` |
+| 前端类型检查 | `pnpm -C web check` |
+| 前端构建 | `pnpm -C web build` |
+| 全量检查 | `go test ./... && go build ./... && go vet ./... && pnpm -C web check && pnpm -C web build` |
+
+## 文档
+
+- 需求与验收标准：[SPEC.md](./SPEC.md)
+- 任务清单与进度：[TASKS.md](./TASKS.md)
+- 开发约定与注意事项：[AGENTS.md](./AGENTS.md)
+
+## 技术栈
+
+Golang 1.27 · PocketBase v0.43（SQLite）· 内嵌 Caddy v2 · well-f2f sdk · MyGo · pnpm · TypeScript · SvelteKit（adapter-static）· Tailwind CSS

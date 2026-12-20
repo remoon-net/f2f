@@ -566,7 +566,7 @@
 							maxlength={32}
 						/>
 						<p class="text-xs text-slate-500">
-							小写字母、数字或 -，长度 1-32，对应 &lt;alias&gt;.well.localhost
+							小写字母、数字或 -，长度 1-32，对应 &lt;alias&gt;.we.localhost
 						</p>
 						<FieldError message={fieldErrors.alias} />
 					</div>

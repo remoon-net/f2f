@@ -17,7 +17,7 @@ import (
 
 	"remoon.net/well-f2f/sdk"
 
-	"remoon.net/f2f/internal/store"
+	"remoon.net/we/internal/store"
 )
 
 type fakeStore struct {

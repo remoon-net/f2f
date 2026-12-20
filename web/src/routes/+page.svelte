@@ -234,12 +234,12 @@
 					<dl class="space-y-3 text-xs">
 						<div class="space-y-1">
 							<dt class="text-slate-500">主页</dt>
-							<dd class="break-all font-mono text-brand-700 dark:text-brand-300">{hostURL('well.localhost')}</dd>
+							<dd class="break-all font-mono text-brand-700 dark:text-brand-300">{hostURL('we.localhost')}</dd>
 						</div>
 						<div class="space-y-1">
 							<dt class="text-slate-500">well-known 服务发现</dt>
 							<dd class="break-all font-mono text-brand-700 dark:text-brand-300">
-								{hostURL('well.localhost', '/.well-known/well-net.json')}
+								{hostURL('we.localhost', '/.well-known/well-net.json')}
 							</dd>
 						</div>
 					</dl>

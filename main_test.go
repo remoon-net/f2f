@@ -13,9 +13,9 @@ import (
 	"ganigeorgiev.com/pocketbase/pocketbase/apis"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
 
-	"remoon.net/f2f/internal/caddymod"
-	"remoon.net/f2f/internal/pair"
-	"remoon.net/f2f/internal/store"
+	"remoon.net/we/internal/caddymod"
+	"remoon.net/we/internal/pair"
+	"remoon.net/we/internal/store"
 )
 
 type recordingDoer struct {
@@ -39,11 +39,11 @@ func TestTunnelHandlerMapsFriendHome(t *testing.T) {
 	doer := &recordingDoer{}
 	handler := newTunnelHandler(doer)
 
-	req := httptest.NewRequest(http.MethodGet, "http://alice.well.localhost:7799/", nil)
+	req := httptest.NewRequest(http.MethodGet, "http://alice.we.localhost:7799/", nil)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
-	if doer.host != "home.alice.well.localhost:7799" {
+	if doer.host != "home.alice.we.localhost:7799" {
 		t.Fatalf("forwarded host = %q", doer.host)
 	}
 	if rec.Code != http.StatusOK {
@@ -55,11 +55,11 @@ func TestTunnelHandlerKeepsServiceHost(t *testing.T) {
 	doer := &recordingDoer{}
 	handler := newTunnelHandler(doer)
 
-	req := httptest.NewRequest(http.MethodGet, "http://blog.alice.well.localhost:7799/", nil)
+	req := httptest.NewRequest(http.MethodGet, "http://blog.alice.we.localhost:7799/", nil)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
-	if doer.host != "blog.alice.well.localhost:7799" {
+	if doer.host != "blog.alice.we.localhost:7799" {
 		t.Fatalf("forwarded host = %q", doer.host)
 	}
 	if rec.Code != http.StatusOK {
@@ -71,7 +71,7 @@ func TestTunnelHandlerReportsUnavailable(t *testing.T) {
 	doer := &recordingDoer{err: errors.New("unknown friend")}
 	handler := newTunnelHandler(doer)
 
-	req := httptest.NewRequest(http.MethodGet, "http://blog.alice.well.localhost:7799/", nil)
+	req := httptest.NewRequest(http.MethodGet, "http://blog.alice.we.localhost:7799/", nil)
 	rec := httptest.NewRecorder()
 	handler.ServeHTTP(rec, req)
 
@@ -305,8 +305,8 @@ func TestHomeDiscoveryReflectsStoreChanges(t *testing.T) {
 	}
 	getDiscovery := func() (discovery, string) {
 		t.Helper()
-		req := httptest.NewRequest(http.MethodGet, "http://well.localhost/.well-known/well-net.json", nil)
-		req.Host = "well.localhost:7799"
+		req := httptest.NewRequest(http.MethodGet, "http://we.localhost/.well-known/well-net.json", nil)
+		req.Host = "we.localhost:7799"
 		rec := httptest.NewRecorder()
 		home := caddymod.Home{}
 		if err := home.ServeHTTP(rec, req, nil); err != nil {
@@ -382,8 +382,8 @@ func TestHomeDiscoveryReflectsStoreChanges(t *testing.T) {
 		t.Errorf("discovery leaks upstream: %s", text)
 	}
 
-	req := httptest.NewRequest(http.MethodGet, "http://well.localhost/", nil)
-	req.Host = "well.localhost:7799"
+	req := httptest.NewRequest(http.MethodGet, "http://we.localhost/", nil)
+	req.Host = "we.localhost:7799"
 	rec := httptest.NewRecorder()
 	home := caddymod.Home{}
 	if err := home.ServeHTTP(rec, req, nil); err != nil {

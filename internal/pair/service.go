@@ -19,7 +19,7 @@ import (
 	"remoon.net/well-f2f/sdk"
 	"remoon.net/well-f2f/tunnel"
 
-	"remoon.net/f2f/internal/store"
+	"remoon.net/we/internal/store"
 )
 
 const (
@@ -348,7 +348,7 @@ func (s *Service) Join(ctx context.Context, req JoinRequest) (JoinResponse, erro
 	}
 	reqCtx, cancel := context.WithTimeout(ctx, joinRequestTimeout)
 	defer cancel()
-	joinURL := "http://" + PairServiceName + "." + tempName + ".well.localhost/pair/join"
+	joinURL := "http://" + PairServiceName + "." + tempName + ".we.localhost/pair/join"
 	httpReq, err := http.NewRequestWithContext(reqCtx, http.MethodPost, joinURL, bytes.NewReader(wire))
 	if err != nil {
 		return JoinResponse{}, fmt.Errorf("%w: %v", ErrTunnel, err)

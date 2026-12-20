@@ -15,7 +15,7 @@ import (
 	"remoon.net/well-f2f/sdk"
 	"remoon.net/well-f2f/tunnel"
 
-	"remoon.net/f2f/internal/store"
+	"remoon.net/we/internal/store"
 )
 
 const (
@@ -255,9 +255,9 @@ func (c *Coordinator) syncServicesLocked() error {
 	}
 	handlers := make(map[string]http.Handler, len(keys))
 	for _, key := range keys {
-		targetHost := "well.localhost"
+		targetHost := "we.localhost"
 		if key != homeInboundService {
-			targetHost = key + ".well-net.localhost"
+			targetHost = key + ".we-net.localhost"
 		}
 		handlers[key] = c.forwarder.Handler(targetHost)
 	}

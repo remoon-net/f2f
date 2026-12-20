@@ -9,9 +9,9 @@ import (
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
 
-	"remoon.net/f2f/internal/mobileui"
-	"remoon.net/f2f/internal/store"
-	"remoon.net/f2f/internal/userprefs"
+	"remoon.net/we/internal/mobileui"
+	"remoon.net/we/internal/store"
+	"remoon.net/we/internal/userprefs"
 )
 
 //go:embed assets/tray.png

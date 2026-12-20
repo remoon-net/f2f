@@ -4,7 +4,7 @@
 	persist_config off
 }
 
-http://well-net.localhost:7799 {
+http://we-net.localhost:7799 {
 	bind 127.0.0.1
 
 	@pb path /api /api/* /_ /_/*
@@ -17,7 +17,7 @@ http://well-net.localhost:7799 {
 	}
 }
 
-http://well.localhost:7799 {
+http://we.localhost:7799 {
 	bind 127.0.0.1
 
 	route {
@@ -27,7 +27,7 @@ http://well.localhost:7799 {
 
 # 自己暴露的服务：后续由配置生成本机 upstream 的 reverse_proxy，
 # 骨架阶段由 wellnet_home 返回“服务未配置”。
-http://*.well-net.localhost:7799 {
+http://*.we-net.localhost:7799 {
 	bind 127.0.0.1
 
 	route {
@@ -35,7 +35,7 @@ http://*.well-net.localhost:7799 {
 	}
 }
 
-http://*.well.localhost:7799 {
+http://*.we.localhost:7799 {
 	bind 127.0.0.1
 
 	route {
@@ -43,7 +43,7 @@ http://*.well.localhost:7799 {
 	}
 }
 
-http://*.*.well.localhost:7799 {
+http://*.*.we.localhost:7799 {
 	bind 127.0.0.1
 
 	route {

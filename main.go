@@ -22,23 +22,23 @@ import (
 	"ganigeorgiev.com/pocketbase/pocketbase/tools/router"
 	"github.com/egoist/mygo"
 
-	"remoon.net/f2f/internal/caddymod"
-	"remoon.net/f2f/internal/node"
-	"remoon.net/f2f/internal/pair"
-	"remoon.net/f2f/internal/store"
-	"remoon.net/f2f/internal/userprefs"
-	"remoon.net/f2f/web"
+	"remoon.net/we/internal/caddymod"
+	"remoon.net/we/internal/node"
+	"remoon.net/we/internal/pair"
+	"remoon.net/we/internal/store"
+	"remoon.net/we/internal/userprefs"
+	"remoon.net/we/web"
 	"remoon.net/well-f2f/relay"
 	"remoon.net/well-f2f/sdk"
 )
 
 const (
-	initialSuperuserEmail    = "admin@well-net.localhost"
-	initialSuperuserPassword = "admin@well-net.localhost"
+	initialSuperuserEmail    = "admin@we-net.localhost"
+	initialSuperuserPassword = "admin@we-net.localhost"
 )
 
 func adminHostPort(port int) string {
-	return fmt.Sprintf("well-net.localhost:%d", port)
+	return fmt.Sprintf("we-net.localhost:%d", port)
 }
 
 func adminURL(port int) string {
@@ -495,6 +495,7 @@ func newWebHandler() (http.Handler, error) {
 
 type emptyNodeConfig struct{}
 
+func (emptyNodeConfig) Domain() string             { return "we.localhost" }
 func (emptyNodeConfig) Direct() relay.DirectConfig { return relay.DirectConfig{} }
 func (emptyNodeConfig) Peers() []sdk.PeerConfig    { return nil }
 func (emptyNodeConfig) Device() (*sdk.DeviceConfig, bool) {
@@ -517,7 +518,7 @@ func newTunnelHandler(node tunnelDoer) http.Handler {
 			writeJSONError(w, http.StatusNotFound, "invalid_host", "无效的 Host")
 			return
 		}
-		if strings.HasSuffix(host, ".well.localhost") && strings.Count(host, ".") == 2 {
+		if strings.HasSuffix(host, ".we.localhost") && strings.Count(host, ".") == 2 {
 			host = "home." + host
 		}
 		if port != "" {

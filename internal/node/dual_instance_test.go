@@ -13,7 +13,7 @@ import (
 
 	"remoon.net/well-f2f/sdk"
 
-	"remoon.net/f2f/internal/store"
+	"remoon.net/we/internal/store"
 )
 
 func TestDualInstanceTunnelInterop(t *testing.T) {
@@ -171,16 +171,16 @@ func TestDualInstanceTunnelInterop(t *testing.T) {
 		return ""
 	}
 
-	if body := doGet(nodeA, "home.b.well.localhost", "/hello", http.StatusOK); body != "B|well.localhost|/hello" {
+	if body := doGet(nodeA, "home.b.we.localhost", "/hello", http.StatusOK); body != "B|we.localhost|/hello" {
 		t.Errorf("A->B home body = %q", body)
 	}
-	if body := doGet(nodeA, "docs.b.well.localhost", "/docs?x=1", http.StatusOK); body != "B|docs.well-net.localhost|/docs?x=1" {
+	if body := doGet(nodeA, "docs.b.we.localhost", "/docs?x=1", http.StatusOK); body != "B|docs.we-net.localhost|/docs?x=1" {
 		t.Errorf("A->B docs body = %q", body)
 	}
-	if body := doGet(nodeB, "home.a.well.localhost", "/", http.StatusOK); body != "A|well.localhost|/" {
+	if body := doGet(nodeB, "home.a.we.localhost", "/", http.StatusOK); body != "A|we.localhost|/" {
 		t.Errorf("B->A home body = %q", body)
 	}
-	if body := doGet(nodeB, "blog.a.well.localhost", "/posts", http.StatusOK); body != "A|blog.well-net.localhost|/posts" {
+	if body := doGet(nodeB, "blog.a.we.localhost", "/posts", http.StatusOK); body != "A|blog.we-net.localhost|/posts" {
 		t.Errorf("B->A blog body = %q", body)
 	}
 
@@ -188,14 +188,14 @@ func TestDualInstanceTunnelInterop(t *testing.T) {
 		"name":     "wiki",
 		"upstream": "127.0.0.1:18082",
 	})
-	if body := doGet(nodeB, "wiki.a.well.localhost", "/w", http.StatusOK); body != "A|wiki.well-net.localhost|/w" {
+	if body := doGet(nodeB, "wiki.a.we.localhost", "/w", http.StatusOK); body != "A|wiki.we-net.localhost|/w" {
 		t.Errorf("B->A dynamic wiki body = %q", body)
 	}
 
 	patch(muxB, tokenB, "/api/collections/services/records/"+docsResp.ID, map[string]any{
 		"enabled": false,
 	})
-	if body := doGet(nodeA, "docs.b.well.localhost", "/docs-off", http.StatusNotFound); !strings.Contains(body, "unknown service") {
+	if body := doGet(nodeA, "docs.b.we.localhost", "/docs-off", http.StatusNotFound); !strings.Contains(body, "unknown service") {
 		t.Errorf("A->B disabled docs body = %q", body)
 	}
 
@@ -212,7 +212,7 @@ func TestDualInstanceTunnelInterop(t *testing.T) {
 	deadline := time.Now().Add(5 * time.Second)
 	for {
 		ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
-		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, "http://home.b.well.localhost/offline", nil)
+		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, "http://home.b.we.localhost/offline", nil)
 		_, err := nodeA.Do(req)
 		cancel()
 		if err != nil {
@@ -234,7 +234,7 @@ func TestDualInstanceTunnelInterop(t *testing.T) {
 	if action, _ := reconnected["do_action"].(string); action != "" {
 		t.Errorf("reconnect response do_action = %q, want empty", action)
 	}
-	if body := doGet(nodeA, "home.b.well.localhost", "/again", http.StatusOK); body != "B|well.localhost|/again" {
+	if body := doGet(nodeA, "home.b.we.localhost", "/again", http.StatusOK); body != "B|we.localhost|/again" {
 		t.Errorf("A->B home after reconnect body = %q", body)
 	}
 }

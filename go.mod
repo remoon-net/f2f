@@ -1,4 +1,4 @@
-module remoon.net/f2f
+module remoon.net/we
 
 go 1.27.5
 

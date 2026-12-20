@@ -6,7 +6,7 @@
 
 @file:Suppress("unused", "UNUSED_PARAMETER", "UNUSED_VARIABLE", "RedundantVisibilityModifier", "FunctionName", "ClassName", "LocalVariableName")
 
-package net.remoon.f2f.modules.androidbg
+package net.remoon.we.modules.androidbg
 
 import dev.mygo.GoFunc
 import dev.mygo.NativeBuffer

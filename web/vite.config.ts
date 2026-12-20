@@ -20,7 +20,7 @@ export default defineConfig({
 			'/api': {
 				target: 'http://127.0.0.1:7799',
 				headers: {
-					Host: 'well-net.localhost:7799'
+					Host: 'we-net.localhost:7799'
 				}
 			}
 		}

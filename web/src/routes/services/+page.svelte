@@ -212,7 +212,7 @@
 	}
 
 	function serviceURL(service: Pick<ServiceRecord, 'name'>): string {
-		const host = service.name === HOME_SERVICE_NAME ? 'well.localhost' : `${service.name}.well-net.localhost`;
+		const host = service.name === HOME_SERVICE_NAME ? 'we.localhost' : `${service.name}.we-net.localhost`;
 		const port = typeof window === 'undefined' ? '7799' : window.location.port;
 		return `http://${host}${port ? `:${port}` : ''}/`;
 	}
@@ -238,7 +238,7 @@
 		class="rounded-lg border border-brand-200 bg-brand-50 px-4 py-3 text-xs text-brand-800 dark:border-brand-500/25 dark:bg-brand-500/5 dark:text-brand-200/80"
 	>
 		特殊服务名 <code class="rounded bg-brand-500/10 px-1 font-mono">@</code> 表示主页服务，会将
-		<code class="rounded bg-brand-500/10 px-1 font-mono">well.localhost</code>
+		<code class="rounded bg-brand-500/10 px-1 font-mono">we.localhost</code>
 		反代到该 upstream；well-known 仍由内置处理。
 	</div>
 

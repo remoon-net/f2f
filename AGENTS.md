@@ -8,7 +8,7 @@
 - 找不到这些文件，或发现冲突 → 先停下来问；不要自行改验收标准。
 
 ## 项目
-- 一句话说明：well-f2f 的桌面 GUI 前端——Go 单程序，内嵌 Caddy 作唯一路由前层（Caddyfile 配置），PocketBase 存储（零端口），SvelteKit 管理面板，well-f2f sdk 隧道引擎，MyGo 提供系统托盘与 Android 移动端（原生 UI 入口列表 + specialUse 前台服务常驻）；通过 `*.well.localhost` / `*.well-net.localhost` 访问好友主页与服务、管理本机。
+- 一句话说明：well-f2f 的桌面 GUI 前端——Go 单程序，内嵌 Caddy 作唯一路由前层（Caddyfile 配置），PocketBase 存储（零端口），SvelteKit 管理面板，well-f2f sdk 隧道引擎，MyGo 提供系统托盘与 Android 移动端（原生 UI 入口列表 + specialUse 前台服务常驻）；通过 `*.we.localhost` / `*.we-net.localhost` 访问好友主页与服务、管理本机。
 - 技术栈：Golang 1.27（PocketBase + 内嵌 Caddy + well-f2f sdk + MyGo）+ pnpm + TypeScript + SvelteKit（adapter-static）
 
 ## 命令（必须使用这些，不要自创）
@@ -23,7 +23,7 @@
 | 全量检查（提交前跑这个） | `go test ./... && go build ./... && go vet ./... && pnpm -C web check && pnpm -C web build` |
 | 构建 Android | `GOFLAGS=-tags=no_default_driver MYGO_LDFLAGS=-checklinkname=0 go tool mygo build -platform android` |
 | Android 开发 | `GOFLAGS=-tags=no_default_driver MYGO_LDFLAGS=-checklinkname=0 go tool mygo dev -platform android` |
-| Android 验证 | 启动 AVD 后 `adb install` 装 APK，`adb forward tcp:17799 tcp:7799` 再 `curl -H 'Host: well-net.localhost:7799' http://127.0.0.1:17799/` |
+| Android 验证 | 启动 AVD 后 `adb install` 装 APK，`adb forward tcp:17799 tcp:7799` 再 `curl -H 'Host: we-net.localhost:7799' http://127.0.0.1:17799/` |
 
 - 验证按改动范围选最小命令：改哪个包只跑该包 `go test ./<pkg>/...`；只改文档/`.gitignore` 不跑构建测试；改前端才跑 `pnpm -C web check` / `pnpm -C web build`；改跨包接口、嵌入前端资源或任务完成/提交前才跑全量检查，不要每次小改都全量。
 
@@ -47,7 +47,7 @@
 - PocketBase cron 挂在 OnServe 钩子：必须走 `apis.Serve` 完整生命周期；用 memListener 注入 `ServeEvent.Listener` 实现零端口。
 - Caddy 模块 API 以官方文档为准，实现时先查再写。
 - MyGo 为 beta 版（v1.0.0-beta.14），API 以官方文档（mygo.run）为准。
-- Caddy host 通配符只匹配一层 label：`*.well.localhost` 不匹配 `blog.alice.well.localhost`，需在 Caddyfile 另写 `*.*.well.localhost`。
+- Caddy host 通配符只匹配一层 label：`*.we.localhost` 不匹配 `blog.alice.we.localhost`，需在 Caddyfile 另写 `*.*.we.localhost`。
 - PocketBase 模块路径已迁移到 `ganigeorgiev.com/pocketbase/pocketbase`（当前 v0.43.3），import 与 ozzo validation 均换用 `ganigeorgiev.com/pocketbase/...`；对应 modernc.org/sqlite v1.64.0 / libc v1.80.1，与 Caddy 2.11.9 无版本冲突。
 - PocketBase superuser 的 API 响应会自动 unhide `hidden` 字段；敏感字段需在 `OnRecordEnrich` 里 `Record.Hide(...)` 脱敏。
 - PocketBase `ServeEvent.InstallerFunc` 仅在无真实 superuser 时触发；创建真实 superuser 后 PB 会自动删除 installer 占位 superuser（`__pbinstaller@example.com`）。

@@ -16,8 +16,8 @@ import (
 
 	"remoon.net/well-f2f/sdk"
 
-	"remoon.net/f2f/internal/pair"
-	"remoon.net/f2f/internal/store"
+	"remoon.net/we/internal/pair"
+	"remoon.net/we/internal/store"
 )
 
 type pairTestInstance struct {
@@ -238,13 +238,13 @@ func TestPairingFlowAndTunnelInterop(t *testing.T) {
 		}
 	}
 
-	if body := pollNodeGet(t, b.node, "home.alice.well.localhost", "/", http.StatusOK, 10*time.Second); body != "A|well.localhost|/" {
+	if body := pollNodeGet(t, b.node, "home.alice.we.localhost", "/", http.StatusOK, 10*time.Second); body != "A|we.localhost|/" {
 		t.Errorf("B->A home body = %q", body)
 	}
-	if body := pollNodeGet(t, b.node, "blog.alice.well.localhost", "/posts?x=1", http.StatusOK, 10*time.Second); body != "A|blog.well-net.localhost|/posts?x=1" {
+	if body := pollNodeGet(t, b.node, "blog.alice.we.localhost", "/posts?x=1", http.StatusOK, 10*time.Second); body != "A|blog.we-net.localhost|/posts?x=1" {
 		t.Errorf("B->A blog body = %q", body)
 	}
-	if body := pollNodeGet(t, a.node, "home.bob.well.localhost", "/hello", http.StatusOK, 10*time.Second); body != "B|well.localhost|/hello" {
+	if body := pollNodeGet(t, a.node, "home.bob.we.localhost", "/hello", http.StatusOK, 10*time.Second); body != "B|we.localhost|/hello" {
 		t.Errorf("A->B home body = %q", body)
 	}
 }

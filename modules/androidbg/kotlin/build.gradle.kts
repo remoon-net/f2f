@@ -8,7 +8,7 @@ plugins {
 }
 
 android {
-    namespace = "net.remoon.f2f.modules.androidbg"
+    namespace = "net.remoon.we.modules.androidbg"
 }
 
 dependencies {

@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"remoon.net/f2f/internal/caddymod"
+	"remoon.net/we/internal/caddymod"
 )
 
 func TestLocalServiceStartStop(t *testing.T) {

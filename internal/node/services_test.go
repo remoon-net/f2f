@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"remoon.net/f2f/internal/store"
+	"remoon.net/we/internal/store"
 )
 
 func serviceKeys(handlers map[string]http.Handler) []string {
@@ -113,11 +113,11 @@ func TestServiceForwarderRewritesHost(t *testing.T) {
 		targetHost string
 		wantHost   string
 	}{
-		{"blog.well-net.localhost", "blog.well-net.localhost:" + port},
-		{"well.localhost", "well.localhost:" + port},
+		{"blog.we-net.localhost", "blog.we-net.localhost:" + port},
+		{"we.localhost", "we.localhost:" + port},
 	} {
-		req := httptest.NewRequest(http.MethodPost, "http://blog.alice.well.localhost/hello?x=1", strings.NewReader("payload"))
-		req.Host = "blog.alice.well.localhost"
+		req := httptest.NewRequest(http.MethodPost, "http://blog.alice.we.localhost/hello?x=1", strings.NewReader("payload"))
+		req.Host = "blog.alice.we.localhost"
 		req.Header.Set("X-Req", "value")
 		rec := httptest.NewRecorder()
 		fwd.Handler(tc.targetHost).ServeHTTP(rec, req)
@@ -164,13 +164,13 @@ func TestCoordinatorSetLocalPortRetargetsServices(t *testing.T) {
 	if len(sets) != 1 {
 		t.Fatalf("service sets = %d, want 1", len(sets))
 	}
-	req := httptest.NewRequest(http.MethodGet, "http://blog.alice.well.localhost/", nil)
+	req := httptest.NewRequest(http.MethodGet, "http://blog.alice.we.localhost/", nil)
 	rec := httptest.NewRecorder()
 	sets[0]["blog"].ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {
 		t.Fatalf("status = %d, want 200", rec.Code)
 	}
-	if want := "blog.well-net.localhost:" + portStr; gotHost != want {
+	if want := "blog.we-net.localhost:" + portStr; gotHost != want {
 		t.Errorf("host = %q, want %q", gotHost, want)
 	}
 }
@@ -183,10 +183,10 @@ func TestServiceForwarderUpstreamUnavailable(t *testing.T) {
 	addr := ln.Addr().String()
 	_ = ln.Close()
 
-	req := httptest.NewRequest(http.MethodGet, "http://blog.alice.well.localhost/", nil)
-	req.Host = "blog.alice.well.localhost"
+	req := httptest.NewRequest(http.MethodGet, "http://blog.alice.we.localhost/", nil)
+	req.Host = "blog.alice.we.localhost"
 	rec := httptest.NewRecorder()
-	NewServiceForwarder(addr).Handler("blog.well-net.localhost").ServeHTTP(rec, req)
+	NewServiceForwarder(addr).Handler("blog.we-net.localhost").ServeHTTP(rec, req)
 	if rec.Code != http.StatusBadGateway {
 		t.Fatalf("status = %d, want 502; body=%s", rec.Code, rec.Body.String())
 	}

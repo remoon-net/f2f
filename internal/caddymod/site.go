@@ -75,21 +75,21 @@ func BuildCaddyfile(base []byte, services []ServiceRoute, port int) ([]byte, err
 	for _, svc := range serviceRoutes {
 		name := strings.TrimSpace(svc.Name)
 		upstream := strings.TrimSpace(svc.Upstream)
-		fmt.Fprintf(&b, "\n\nhttp://%s.well-net.localhost:%d {\n\tbind 127.0.0.1\n\n\troute {\n\t\treverse_proxy %s\n\t}\n}", name, port, upstream)
+		fmt.Fprintf(&b, "\n\nhttp://%s.we-net.localhost:%d {\n\tbind 127.0.0.1\n\n\troute {\n\t\treverse_proxy %s\n\t}\n}", name, port, upstream)
 	}
 	b.WriteString("\n")
 	return []byte(b.String()), nil
 }
 
 func applyHomeUpstream(text, upstream string, port int) (string, error) {
-	addr := fmt.Sprintf("http://well.localhost:%d {", port)
+	addr := fmt.Sprintf("http://we.localhost:%d {", port)
 	start := strings.Index(text, addr)
 	if start < 0 {
-		return "", errors.New("Caddyfile 缺少 well.localhost 站点块")
+		return "", errors.New("Caddyfile 缺少 we.localhost 站点块")
 	}
 	openRel := strings.IndexByte(text[start:], '{')
 	if openRel < 0 {
-		return "", errors.New("well.localhost 站点块无效")
+		return "", errors.New("we.localhost 站点块无效")
 	}
 	open := start + openRel
 	depth := 0
@@ -109,13 +109,13 @@ func applyHomeUpstream(text, upstream string, port int) (string, error) {
 		}
 	}
 	if end < 0 {
-		return "", errors.New("well.localhost 站点块未闭合")
+		return "", errors.New("we.localhost 站点块未闭合")
 	}
 
 	block := text[start : end+1]
 	const oldRoute = "\troute {\n\t\twellnet_home\n\t}"
 	if !strings.Contains(block, oldRoute) {
-		return "", errors.New("well.localhost 站点块缺少默认主页路由")
+		return "", errors.New("we.localhost 站点块缺少默认主页路由")
 	}
 	newRoute := fmt.Sprintf("\t@wellknown path /.well-known/well-net.json\n\troute @wellknown {\n\t\twellnet_home\n\t}\n\troute {\n\t\treverse_proxy %s\n\t}", upstream)
 	updated := strings.Replace(block, oldRoute, newRoute, 1)

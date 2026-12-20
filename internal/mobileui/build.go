@@ -5,8 +5,8 @@ import (
 	"regexp"
 	"strings"
 
-	"remoon.net/f2f/internal/store"
-	"remoon.net/f2f/internal/userprefs"
+	"remoon.net/we/internal/store"
+	"remoon.net/we/internal/userprefs"
 )
 
 // EntryKind tells which section an entry belongs to.
@@ -73,8 +73,8 @@ func BuildEntries(friends []store.Friend, services []store.Service, port int) []
 		port = userprefs.DefaultPort
 	}
 	entries := []Entry{
-		{Key: "admin", Kind: KindAdmin, Title: "管理页", Subtitle: "well-net.localhost", URL: fmt.Sprintf("http://well-net.localhost:%d", port)},
-		{Key: "home", Kind: KindHome, Title: "我的主页", Subtitle: "well.localhost", URL: fmt.Sprintf("http://well.localhost:%d", port)},
+		{Key: "admin", Kind: KindAdmin, Title: "管理页", Subtitle: "we-net.localhost", URL: fmt.Sprintf("http://we-net.localhost:%d", port)},
+		{Key: "home", Kind: KindHome, Title: "我的主页", Subtitle: "we.localhost", URL: fmt.Sprintf("http://we.localhost:%d", port)},
 	}
 	for _, f := range VisibleFriends(friends) {
 		title := strings.TrimSpace(f.DisplayName)
@@ -85,8 +85,8 @@ func BuildEntries(friends []store.Friend, services []store.Service, port int) []
 			Key:      "friend:" + f.Alias,
 			Kind:     KindFriend,
 			Title:    title,
-			Subtitle: fmt.Sprintf("%s.well.localhost", f.Alias),
-			URL:      fmt.Sprintf("http://%s.well.localhost:%d", f.Alias, port),
+			Subtitle: fmt.Sprintf("%s.we.localhost", f.Alias),
+			URL:      fmt.Sprintf("http://%s.we.localhost:%d", f.Alias, port),
 		})
 	}
 	for _, svc := range VisibleServices(services) {
@@ -98,8 +98,8 @@ func BuildEntries(friends []store.Friend, services []store.Service, port int) []
 			Key:      "service:" + svc.Name,
 			Kind:     KindService,
 			Title:    title,
-			Subtitle: fmt.Sprintf("%s.well-net.localhost", svc.Name),
-			URL:      fmt.Sprintf("http://%s.well-net.localhost:%d", svc.Name, port),
+			Subtitle: fmt.Sprintf("%s.we-net.localhost", svc.Name),
+			URL:      fmt.Sprintf("http://%s.we-net.localhost:%d", svc.Name, port),
 		})
 	}
 	return entries

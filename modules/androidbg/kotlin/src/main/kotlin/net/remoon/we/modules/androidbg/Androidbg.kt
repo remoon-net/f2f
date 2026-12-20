@@ -1,4 +1,4 @@
-package net.remoon.f2f.modules.androidbg
+package net.remoon.we.modules.androidbg
 
 import android.content.Intent
 import android.os.Build

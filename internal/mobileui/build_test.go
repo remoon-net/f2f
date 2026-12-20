@@ -4,7 +4,7 @@ import (
 	"slices"
 	"testing"
 
-	"remoon.net/f2f/internal/store"
+	"remoon.net/we/internal/store"
 )
 
 func TestBuildEntries(t *testing.T) {
@@ -28,24 +28,24 @@ func TestBuildEntries(t *testing.T) {
 		got = append(got, string(e.Kind)+"|"+e.Key+"|"+e.Title+"|"+e.Subtitle+"|"+e.URL)
 	}
 	want := []string{
-		"admin|admin|管理页|well-net.localhost|http://well-net.localhost:7799",
-		"home|home|我的主页|well.localhost|http://well.localhost:7799",
-		"friend|friend:alice|Alice|alice.well.localhost|http://alice.well.localhost:7799",
-		"friend|friend:bob|bob|bob.well.localhost|http://bob.well.localhost:7799",
-		"friend|friend:pair-0123456789abcdef|Dave|pair-0123456789abcdef.well.localhost|http://pair-0123456789abcdef.well.localhost:7799",
-		"service|service:blog|博客|blog.well-net.localhost|http://blog.well-net.localhost:7799",
-		"service|service:note|note|note.well-net.localhost|http://note.well-net.localhost:7799",
+		"admin|admin|管理页|we-net.localhost|http://we-net.localhost:7799",
+		"home|home|我的主页|we.localhost|http://we.localhost:7799",
+		"friend|friend:alice|Alice|alice.we.localhost|http://alice.we.localhost:7799",
+		"friend|friend:bob|bob|bob.we.localhost|http://bob.we.localhost:7799",
+		"friend|friend:pair-0123456789abcdef|Dave|pair-0123456789abcdef.we.localhost|http://pair-0123456789abcdef.we.localhost:7799",
+		"service|service:blog|博客|blog.we-net.localhost|http://blog.we-net.localhost:7799",
+		"service|service:note|note|note.we-net.localhost|http://note.we-net.localhost:7799",
 	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("entries =\n%q\nwant\n%q", got, want)
 	}
 
 	custom := BuildEntries(friends[:1], nil, 18080)
-	if custom[0].URL != "http://well-net.localhost:18080" || custom[1].URL != "http://well.localhost:18080" || custom[2].URL != "http://alice.well.localhost:18080" {
+	if custom[0].URL != "http://we-net.localhost:18080" || custom[1].URL != "http://we.localhost:18080" || custom[2].URL != "http://alice.we.localhost:18080" {
 		t.Errorf("custom port URLs = %q, %q, %q", custom[0].URL, custom[1].URL, custom[2].URL)
 	}
 	fallback := BuildEntries(nil, nil, 0)
-	if fallback[0].URL != "http://well-net.localhost:7799" {
+	if fallback[0].URL != "http://we-net.localhost:7799" {
 		t.Errorf("invalid port should fall back to default, got %q", fallback[0].URL)
 	}
 }

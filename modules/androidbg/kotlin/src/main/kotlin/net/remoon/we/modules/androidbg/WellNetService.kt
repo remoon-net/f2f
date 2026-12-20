@@ -1,4 +1,4 @@
-package net.remoon.f2f.modules.androidbg
+package net.remoon.we.modules.androidbg
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -14,9 +14,9 @@ import android.os.IBinder
 // (and its local PocketBase, Caddy and tunnel) alive in the background.
 class WellNetService : Service() {
     companion object {
-        const val EXTRA_TITLE = "net.remoon.f2f.title"
-        const val EXTRA_TEXT = "net.remoon.f2f.text"
-        private const val CHANNEL = "net.remoon.f2f.background"
+        const val EXTRA_TITLE = "net.remoon.we.title"
+        const val EXTRA_TEXT = "net.remoon.we.text"
+        private const val CHANNEL = "net.remoon.we.background"
         private const val ID = 0x776e6574 // "wnet"
     }
 
