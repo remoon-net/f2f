@@ -42,7 +42,7 @@ func TestBuildCaddyfileWithServices(t *testing.T) {
 		t.Fatalf("BuildCaddyfile: %v", err)
 	}
 	text := string(content)
-	if !strings.Contains(text, "@wellknown path /.well-known/we-local.json") {
+	if !strings.Contains(text, "handle /.well-known/we-local.json") {
 		t.Errorf("generated Caddyfile missing well-known route:\n%s", text)
 	}
 	if strings.Index(text, "welocal_home") > strings.Index(text, "reverse_proxy http://127.0.0.1:9000") {
@@ -103,7 +103,7 @@ func TestBuildCaddyfileWithoutHomeService(t *testing.T) {
 		t.Fatalf("BuildCaddyfile: %v", err)
 	}
 	text := string(content)
-	if strings.Contains(text, "@wellknown") || strings.Contains(text, "127.0.0.1:9000") {
+	if strings.Contains(text, "handle /.well-known/we-local.json") || strings.Contains(text, "127.0.0.1:9000") {
 		t.Errorf("generated Caddyfile should keep default homepage:\n%s", text)
 	}
 	adapted := adaptCaddyfile(t, content)
@@ -208,7 +208,7 @@ handle {
 		"\thandle /api/* {",
 		"\t\treverse_proxy 127.0.0.1:8080",
 		"\t\tfile_server /srv/blog",
-		"@wellknown path /.well-known/we-local.json",
+		"handle /.well-known/we-local.json",
 		"\treverse_proxy 127.0.0.1:9000",
 	} {
 		if !strings.Contains(text, want) {
@@ -275,5 +275,27 @@ func TestValidateCaddyfile(t *testing.T) {
 	}
 	if err := ValidateCaddyfile(invalid); err == nil {
 		t.Fatal("ValidateCaddyfile should reject unknown directive")
+	}
+}
+
+func TestBuildCaddyfileHomeCustomKeepsWellKnownFirst(t *testing.T) {
+	base := loadBaseCaddyfile(t)
+	content, err := BuildCaddyfile(base, []ServiceRoute{
+		{
+			Name:      "@",
+			Caddyfile: "handle {\n\trespond \"home\"\n}",
+		},
+	}, 7799)
+	if err != nil {
+		t.Fatalf("BuildCaddyfile: %v", err)
+	}
+	adapted := adaptCaddyfile(t, content)
+	homeAt := strings.Index(adapted, `"handler":"welocal_home"`)
+	customAt := strings.Index(adapted, `"handler":"static_response"`)
+	if homeAt < 0 || customAt < 0 {
+		t.Fatalf("adapted config missing handlers: %s", adapted)
+	}
+	if homeAt > customAt {
+		t.Fatalf("well-known handler must precede custom homepage config:\n%s", adapted)
 	}
 }

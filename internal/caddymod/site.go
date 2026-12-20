@@ -155,7 +155,7 @@ func applyHomeRoute(text string, route ServiceRoute, port int) (string, error) {
 	if !strings.Contains(block, oldRoute) {
 		return "", errors.New("we.localhost 站点块缺少默认主页路由")
 	}
-	newRoute := "\t@wellknown path /.well-known/we-local.json\n\troute @wellknown {\n\t\twelocal_home\n\t}\n" + siteBlockBody(route)
+	newRoute := "\thandle /.well-known/we-local.json {\n\t\twelocal_home\n\t}\n" + siteBlockBody(route)
 	updated := strings.Replace(block, oldRoute, newRoute, 1)
 	return text[:start] + updated + text[end+1:], nil
 }
