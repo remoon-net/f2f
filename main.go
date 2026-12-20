@@ -23,6 +23,7 @@ import (
 	"github.com/egoist/mygo"
 
 	"remoon.net/we/internal/caddymod"
+	"remoon.net/we/internal/friendinfo"
 	"remoon.net/we/internal/node"
 	"remoon.net/we/internal/pair"
 	"remoon.net/we/internal/store"
@@ -78,8 +79,9 @@ func run() error {
 
 	coord := node.NewWithPort(sdkNode, st, port)
 	pairSvc := pair.NewService(st, sdkNode, coord)
+	friendInfoSvc := friendinfo.NewService(st, sdkNode, userprefs.Port)
 
-	pbHandler, err := startPocketBase(pb, pairSvc, port)
+	pbHandler, err := startPocketBase(pb, pairSvc, friendInfoSvc, port)
 	if err != nil {
 		return err
 	}
@@ -340,7 +342,7 @@ func (s *appSettings) SetPort(port int) error {
 	return nil
 }
 
-func startPocketBase(pb *pocketbase.PocketBase, pairSvc *pair.Service, port int) (http.Handler, error) {
+func startPocketBase(pb *pocketbase.PocketBase, pairSvc *pair.Service, friendSvc *friendinfo.Service, port int) (http.Handler, error) {
 	handlerCh := make(chan http.Handler, 1)
 	pb.OnServe().BindFunc(func(e *core.ServeEvent) error {
 		e.Server.Addr = adminHostPort(port)
@@ -348,6 +350,7 @@ func startPocketBase(pb *pocketbase.PocketBase, pairSvc *pair.Service, port int)
 		e.InstallerFunc = installInitialSuperuser
 		bindLoopbackSuperuser(e.Router, e.App)
 		registerPairRoutes(e.Router, pairSvc)
+		registerFriendRoutes(e.Router, friendSvc)
 		if err := e.Next(); err != nil {
 			return err
 		}
@@ -390,6 +393,16 @@ func registerPairRoutes(r *router.Router[*core.RequestEvent], svc *pair.Service)
 	})
 	r.POST("/api/welocal/pair/join", func(e *core.RequestEvent) error {
 		svc.ServeJoin(e.Response, e.Request)
+		return nil
+	})
+}
+
+func registerFriendRoutes(r *router.Router[*core.RequestEvent], svc *friendinfo.Service) {
+	if svc == nil {
+		return
+	}
+	r.GET("/api/welocal/friends/{id}/services", func(e *core.RequestEvent) error {
+		svc.ServeServices(e.Response, e.Request)
 		return nil
 	})
 }

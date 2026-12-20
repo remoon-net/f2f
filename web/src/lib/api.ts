@@ -2,6 +2,7 @@ import type {
 	FriendInput,
 	FriendPatch,
 	FriendRecord,
+	FriendServicesResponse,
 	ListResponse,
 	PairInviteResponse,
 	PairJoinInput,
@@ -136,6 +137,13 @@ export function runFriendAction(
 	action: 'reconnect' | 'disconnect'
 ): Promise<FriendRecord> {
 	return updateFriend(id, { do_action: action });
+}
+
+export function getFriendServices(id: string): Promise<FriendServicesResponse> {
+	return request<FriendServicesResponse>(
+		'GET',
+		`/api/welocal/friends/${encodeURIComponent(id)}/services`
+	);
 }
 
 export function createPairInvite(): Promise<PairInviteResponse> {

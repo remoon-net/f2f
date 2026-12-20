@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -14,6 +15,7 @@ import (
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
 
 	"remoon.net/we/internal/caddymod"
+	"remoon.net/we/internal/friendinfo"
 	"remoon.net/we/internal/pair"
 	"remoon.net/we/internal/store"
 )
@@ -441,5 +443,84 @@ func TestPairRoutesRegistered(t *testing.T) {
 	}
 	if !strings.Contains(string(raw), "邀请链接无效") || !strings.Contains(string(raw), `"status":400`) {
 		t.Fatalf("unexpected join error: %s", raw)
+	}
+}
+
+type friendInfoDoer struct {
+	req  *http.Request
+	body string
+}
+
+func (d *friendInfoDoer) Do(req *http.Request) (*http.Response, error) {
+	d.req = req
+	return &http.Response{
+		StatusCode: http.StatusOK,
+		Header:     http.Header{"Content-Type": []string{"application/json"}},
+		Body:       io.NopCloser(strings.NewReader(d.body)),
+	}, nil
+}
+
+func TestFriendServicesRouteRegistered(t *testing.T) {
+	app := newTestPB(t)
+	st := store.New(app)
+	if err := st.EnsureDefaults(); err != nil {
+		t.Fatalf("EnsureDefaults: %v", err)
+	}
+	if err := installInitialSuperuser(app, nil, ""); err != nil {
+		t.Fatalf("installInitialSuperuser: %v", err)
+	}
+	doer := &friendInfoDoer{body: `{"v":1,"name":"alice","profile":{},"services":[{"name":"blog","title":"博客","description":"demo"}]}`}
+	r, err := apis.NewRouter(app)
+	if err != nil {
+		t.Fatalf("NewRouter: %v", err)
+	}
+	bindLoopbackSuperuser(r, app)
+	registerFriendRoutes(r, friendinfo.NewService(st, doer, func() int { return 7799 }))
+	mux, err := r.BuildMux()
+	if err != nil {
+		t.Fatalf("BuildMux: %v", err)
+	}
+
+	const loopback = "127.0.0.1:40000"
+	status, raw := doPBRequest(t, mux, http.MethodPost, "/api/collections/friends/records", loopback, map[string]any{
+		"alias":       "alice",
+		"peer_public": strings.Repeat("ab", 32),
+		"psk":         strings.Repeat("cd", 32),
+	})
+	if status != http.StatusOK {
+		t.Fatalf("create friend status = %d, body = %s", status, raw)
+	}
+	var created struct {
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal(raw, &created); err != nil || created.ID == "" {
+		t.Fatalf("decode friend: %v; body = %s", err, raw)
+	}
+
+	status, raw = doPBRequest(t, mux, http.MethodGet, "/api/welocal/friends/"+created.ID+"/services", loopback, nil)
+	if status != http.StatusOK {
+		t.Fatalf("friend services status = %d, body = %s", status, raw)
+	}
+	var payload struct {
+		Port     int `json:"port"`
+		Services []struct {
+			Name        string `json:"name"`
+			Title       string `json:"title"`
+			Description string `json:"description"`
+		} `json:"services"`
+	}
+	if err := json.Unmarshal(raw, &payload); err != nil {
+		t.Fatalf("decode friend services: %v; body = %s", err, raw)
+	}
+	if payload.Port != 7799 || len(payload.Services) != 1 || payload.Services[0].Name != "blog" || payload.Services[0].Title != "博客" {
+		t.Fatalf("unexpected friend services payload: %s", raw)
+	}
+	if doer.req == nil || doer.req.URL.String() != "http://home.alice.we.localhost/.well-known/we-local.json" {
+		t.Fatalf("unexpected tunnel request: %#v", doer.req)
+	}
+
+	status, raw = doPBRequest(t, mux, http.MethodGet, "/api/welocal/friends/missing/services", loopback, nil)
+	if status != http.StatusNotFound || !strings.Contains(string(raw), `"status":404`) {
+		t.Fatalf("missing friend status = %d, body = %s", status, raw)
 	}
 }

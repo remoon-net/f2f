@@ -56,6 +56,19 @@ export type FriendPatch = Partial<Omit<FriendInput, 'alias'>> & {
 	do_action?: 'reconnect' | 'disconnect';
 };
 
+export interface FriendServiceInfo {
+	name: string;
+	title: string;
+	description: string;
+}
+
+export interface FriendServicesResponse {
+	port: number;
+	name: string;
+	profile: Profile;
+	services: FriendServiceInfo[];
+}
+
 export interface ServiceRecord {
 	id: string;
 	name: string;

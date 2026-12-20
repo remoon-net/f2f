@@ -8,8 +8,8 @@
 	let { children }: LayoutProps = $props();
 
 	const nav = [
-		{ href: '/', label: '主页设置' },
-		{ href: '/friends/', label: '好友' },
+		{ href: '/', label: '好友' },
+		{ href: '/home/', label: '主页设置' },
 		{ href: '/services/', label: '服务' }
 	];
 

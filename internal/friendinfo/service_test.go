@@ -1,0 +1,148 @@
+package friendinfo
+
+import (
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+
+	"remoon.net/we/internal/store"
+)
+
+type fakeStore struct {
+	friend *store.Friend
+	err    error
+}
+
+func (f *fakeStore) FindFriend(id string) (*store.Friend, error) {
+	if f.err != nil {
+		return nil, f.err
+	}
+	if f.friend == nil || f.friend.ID != id {
+		return nil, sql.ErrNoRows
+	}
+	return f.friend, nil
+}
+
+type fakeNode struct {
+	req    *http.Request
+	status int
+	body   string
+	err    error
+}
+
+func (f *fakeNode) Do(req *http.Request) (*http.Response, error) {
+	f.req = req
+	if f.err != nil {
+		return nil, f.err
+	}
+	status := f.status
+	if status == 0 {
+		status = http.StatusOK
+	}
+	return &http.Response{
+		StatusCode: status,
+		Header:     http.Header{"Content-Type": []string{"application/json"}},
+		Body:       io.NopCloser(strings.NewReader(f.body)),
+	}, nil
+}
+
+func serve(t *testing.T, svc *Service, id string) (int, map[string]any) {
+	t.Helper()
+	req := httptest.NewRequest(http.MethodGet, "/api/welocal/friends/"+id+"/services", nil)
+	req.SetPathValue("id", id)
+	rec := httptest.NewRecorder()
+	svc.ServeServices(rec, req)
+	var payload map[string]any
+	if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
+		t.Fatalf("decode response: %v; body = %s", err, rec.Body.String())
+	}
+	return rec.Code, payload
+}
+
+func TestServeServicesReturnsFriendServices(t *testing.T) {
+	node := &fakeNode{body: `{
+		"v": 1,
+		"name": "alice",
+		"profile": {"title": "Alice", "bio": "hi", "avatar": ""},
+		"services": [
+			{"name": "blog", "title": "博客", "description": "我的博客"},
+			{"name": "docs", "title": "", "description": ""}
+		]
+	}`}
+	svc := NewService(&fakeStore{friend: &store.Friend{ID: "f1", Alias: "alice", Enabled: true}}, node, func() int { return 7799 })
+
+	status, payload := serve(t, svc, "f1")
+	if status != http.StatusOK {
+		t.Fatalf("status = %d, payload = %#v", status, payload)
+	}
+	if node.req == nil {
+		t.Fatal("tunnel was not called")
+	}
+	if got := node.req.URL.String(); got != "http://home.alice.we.localhost/.well-known/we-local.json" {
+		t.Fatalf("tunnel URL = %q", got)
+	}
+	if payload["port"] != float64(7799) || payload["name"] != "alice" {
+		t.Fatalf("unexpected payload = %#v", payload)
+	}
+	services, ok := payload["services"].([]any)
+	if !ok || len(services) != 2 {
+		t.Fatalf("services = %#v", payload["services"])
+	}
+	first := services[0].(map[string]any)
+	if first["name"] != "blog" || first["title"] != "博客" || first["description"] != "我的博客" {
+		t.Fatalf("first service = %#v", first)
+	}
+}
+
+func TestServeServicesNormalizesEmptyServices(t *testing.T) {
+	node := &fakeNode{body: `{"v":1,"name":"bob","services":null}`}
+	svc := NewService(&fakeStore{friend: &store.Friend{ID: "f2", Alias: "bob", Enabled: true}}, node, nil)
+
+	status, payload := serve(t, svc, "f2")
+	if status != http.StatusOK {
+		t.Fatalf("status = %d, payload = %#v", status, payload)
+	}
+	services, ok := payload["services"].([]any)
+	if !ok || len(services) != 0 {
+		t.Fatalf("services = %#v, want empty array", payload["services"])
+	}
+	if payload["port"] != float64(0) {
+		t.Fatalf("port = %#v, want 0", payload["port"])
+	}
+}
+
+func TestServeServicesErrors(t *testing.T) {
+	enabled := &store.Friend{ID: "f1", Alias: "alice", Enabled: true}
+	cases := []struct {
+		name   string
+		store  *fakeStore
+		node   *fakeNode
+		id     string
+		status int
+	}{
+		{"not found", &fakeStore{}, &fakeNode{}, "missing", http.StatusNotFound},
+		{"store error", &fakeStore{err: errors.New("boom")}, &fakeNode{}, "f1", http.StatusInternalServerError},
+		{"disabled", &fakeStore{friend: &store.Friend{ID: "f1", Alias: "alice", Enabled: false}}, &fakeNode{}, "f1", http.StatusConflict},
+		{"tunnel error", &fakeStore{friend: enabled}, &fakeNode{err: errors.New("offline")}, "f1", http.StatusBadGateway},
+		{"upstream status", &fakeStore{friend: enabled}, &fakeNode{status: http.StatusNotFound, body: `{}`}, "f1", http.StatusBadGateway},
+		{"invalid json", &fakeStore{friend: enabled}, &fakeNode{body: `not json`}, "f1", http.StatusBadGateway},
+		{"empty id", &fakeStore{friend: enabled}, &fakeNode{}, "", http.StatusBadRequest},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			svc := NewService(tc.store, tc.node, func() int { return 7799 })
+			status, payload := serve(t, svc, tc.id)
+			if status != tc.status {
+				t.Fatalf("status = %d, want %d; payload = %#v", status, tc.status, payload)
+			}
+			if payload["status"] != float64(tc.status) || payload["message"] == "" {
+				t.Fatalf("unexpected error payload = %#v", payload)
+			}
+		})
+	}
+}
