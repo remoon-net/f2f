@@ -33,7 +33,8 @@ well-f2f 的桌面 GUI 前端：Go 单程序。内嵌 Caddy 作唯一路由前�
 ### 阶段 3：管理面板（已完成）
 - `web/` 改为 SvelteKit SPA 模式（`prerender = true` + `ssr = false`，保持 `trailingSlash = 'always'`），客户端通过同源 `/api/collections/...` 走 PocketBase 内置 REST API；好友服务发现走只读接口 `GET /api/welocal/friends/{id}/services`（服务端经隧道读取好友 well-known）
 - 自研基础组件（按钮、输入、卡片、开关、确认对话框、字段错误、空态、加载、通知），响应式、键盘可操作；导航：好友 `/`、主页设置 `/home/`、服务 `/services/`
-- 好友管理：列表展示 alias、display_name、has_psk、enabled、whip_urls、identity_public（不展示 `identity_private`/`psk`）；点击好友可展开查看其提供的服务（懒加载，含加载/空/错误态，展示服务名/标题/描述与访问地址 `http://<service>.<alias>.we.localhost:<端口>`）；添加好友表单（alias、display_name、peer_public、psk/pairing_code 至少一个、whip_urls、enabled）；启停、`do_action=reconnect/disconnect`、删除（确认）；PB 字段校验错误按字段展示
+- 好友管理：列表展示 alias、display_name、has_psk、enabled、whip_urls、identity_public（不展示 `identity_private`/`psk`）；点击好友进入 `/friends/<alias>/services/` 查看其提供的服务（含加载/空/错误态，展示服务名/标题/描述与访问地址 `http://<service>.<alias>.we.localhost:<端口>`）；添加好友表单（`/friends/new/`，alias、display_name、peer_public、psk/pairing_code 至少一个、whip_urls、enabled）；配对（`/friends/pair/invite/`、`/friends/pair/join/`）；启停、`do_action=reconnect/disconnect`、删除（确认）；PB 字段校验错误按字段展示
+- 页面内选项与子视图各有独立子路径（添加、配对邀请/加入、好友服务、服务新增/编辑），支持刷新与浏览器后退/前进
 - 主页设置：settings 的 `name` 与 `profile`（title/bio/avatar）表单，PATCH KV 行
 - 服务管理：列表/新增/编辑/删除/启停；特殊 `@` 主页服务标注说明；显示访问地址 `http://<name>.we-net.localhost:7799`；支持 `do_action=reload`
 - 所有变更成功后刷新数据并反馈结果
@@ -82,9 +83,10 @@ well-f2f 的桌面 GUI 前端：Go 单程序。内嵌 Caddy 作唯一路由前�
   - 双实例（或本地 relay 集成测试）互访主页与服务通过；`go test ./...` 与仓库全量检查通过
 - AC-3（阶段 3）：
   - `pnpm -C web build` 产物可在 `we-net.localhost:7799` 根路径（非 `/api`）访问，`trailingSlash='always'`，页面为 SPA 模式
-  - `/`（进入管理面板的首页）展示好友列表（alias、display_name、has_psk、enabled、whip_urls、identity_public），响应不含 `identity_private`/`psk`；可添加好友、启停、删除、触发 `reconnect`/`disconnect`；点击好友可展开查看好友提供的服务（服务名/标题/描述与访问地址，含加载/空/错误态）；唯一冲突、格式错误、`psk`/`pairing_code` 至少一个等 PB 校验错误按字段展示
-  - `/home/` 可读取并 PATCH settings 的 `name`/`profile`，保存后 well-known 与主页立即反映变化（`/friends/` 访问时跳转 `/`）
-  - `/services/` 可列表、新增、编辑、启停、删除服务，`@` 特殊主页服务有标注，显示访问地址，`do_action=reload` 后字段清空且路由生效
+  - `/`（进入管理面板的首页）展示好友列表（alias、display_name、has_psk、enabled、whip_urls、identity_public），响应不含 `identity_private`/`psk`；可启停、删除、触发 `reconnect`/`disconnect`；点击好友进入 `/friends/<alias>/services/` 查看其提供的服务（服务名/标题/描述与访问地址，含加载/空/错误态）；添加好友与配对有独立路径并支持刷新/后退；唯一冲突、格式错误、`psk`/`pairing_code` 至少一个等 PB 校验错误按字段展示
+  - `/friends/new/` 添加好友；`/friends/pair/invite/` 生成邀请、`/friends/pair/join/` 加入邀请（`/friends/` 跳转 `/`，`/friends/pair/` 跳转 `/friends/pair/invite/`）
+  - `/home/` 可读取并 PATCH settings 的 `name`/`profile`，保存后 well-known 与主页立即反映变化
+  - `/services/` 可列表、启停、删除、重载服务；`/services/new/` 新增与 `/services/<name>/edit/` 编辑（`@` 用 `%40` 编码）有独立路径；`@` 特殊主页服务有标注，显示访问地址，`do_action=reload` 后字段清空且路由生效
   - 覆盖常态/空/加载/错误/禁用状态，响应式且键盘可操作；`pnpm -C web check`、`pnpm -C web build` 与仓库全量检查通过；启动后手动验证页面与 API 交互正常
 - AC-4（阶段 4）：
   - well-f2f sdk 配对模式可用：配对模式 peer 可携带空 `PeerPublic` 完成首次握手，握手成功后 `PeerPublic` 回写为对端真实公钥；非配对模式行为不变（well-f2f 仓库测试通过）
@@ -207,8 +209,8 @@ DELETE /api/collections/linkers/records/{id}
 - 阶段 1 只落字段与 hook 空框架；具体动作（services `reload`、friends/linkers `reconnect`/`disconnect`）在阶段 2 实现；settings 不保留 `do_action`，阶段 2 再定
 
 ### 管理面板（阶段 3）
-- 前端路由（静态构建，`trailingSlash='always'`）：`/` 好友管理（首页）、`/home/` 主页设置、`/services/` 服务管理；访问 `/friends/` 自动跳转 `/`
-- `+layout.ts` 使用 `prerender = true` 与 `ssr = false`，数据在客户端通过同源 `/api/collections/...` 获取；好友提供的服务通过 `GET /api/welocal/friends/{id}/services` 懒加载，沿用 loopback 自动 superuser
+- 前端路由（静态构建，`trailingSlash='always'`）：`/` 好友管理（首页）、`/friends/new/` 添加好友、`/friends/pair/invite/` 生成邀请、`/friends/pair/join/` 加入邀请、`/friends/<alias>/services/` 好友服务、`/home/` 主页设置、`/services/` 服务管理、`/services/new/` 添加服务、`/services/<name>/edit/` 编辑服务；`/friends/` 与 `/friends/pair/` 分别跳转 `/` 与 `/friends/pair/invite/`
+- `+layout.ts` 使用 `prerender = true` 与 `ssr = false`，数据在客户端通过同源 `/api/collections/...` 获取；动态参数路由（`[alias]`、`[name]`）设置 `prerender = false`，`adapter-static` 配置 `fallback: '200.html'`，嵌入 Web Handler 对未命中的页面路径回退 `200.html`（静态资源缺失仍 404）；好友提供的服务通过 `GET /api/welocal/friends/{id}/services` 读取，沿用 loopback 自动 superuser
 - API 错误按 PB 默认结构 `{"status","message","data"}` 解析：`data` 中的字段错误映射到对应表单字段，`message` 作为整体错误提示
 - 好友列表只展示 API 可见字段（`identity_private`/`psk` 已 hidden），`has_psk` 用于展示是否已配置 PSK；创建好友的 `identity_private`/`identity_public` 由服务端 hook 生成
 - 好友服务访问地址按 `http://<service>.<alias>.we.localhost:<端口>` 拼接（端口取接口返回的当前本机服务端口），`@` 主页反代配置不出现在 well-known 服务列表中

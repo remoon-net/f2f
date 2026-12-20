@@ -14,7 +14,10 @@
 	];
 
 	function isActive(href: string, pathname: string): boolean {
-		return href === '/' ? pathname === '/' : pathname === href || pathname.startsWith(href);
+		if (href === '/') {
+			return pathname === '/' || pathname.startsWith('/friends/');
+		}
+		return pathname === href || pathname.startsWith(href);
 	}
 </script>
 

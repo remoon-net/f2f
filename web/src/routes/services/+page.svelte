@@ -1,8 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import {
-		ApiError,
-		createService,
 		deleteService,
 		errorMessage,
 		listServices,
@@ -12,32 +10,17 @@
 	import { notifications } from '#lib/notifications.svelte.js';
 	import { HOME_SERVICE_NAME, type ServiceRecord } from '#lib/types.js';
 	import Button from '#lib/components/Button.svelte';
+	import ButtonLink from '#lib/components/ButtonLink.svelte';
 	import Card from '#lib/components/Card.svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
-	import FieldError from '#lib/components/FieldError.svelte';
-	import Input from '#lib/components/Input.svelte';
 	import LoadingState from '#lib/components/LoadingState.svelte';
 	import Switch from '#lib/components/Switch.svelte';
-	import Textarea from '#lib/components/Textarea.svelte';
 
 	let services = $state<ServiceRecord[]>([]);
 	let loading = $state(true);
 	let loadError = $state<string | null>(null);
 	let pending = $state<Record<string, boolean>>({});
-
-	let showForm = $state(false);
-	let editing = $state<ServiceRecord | null>(null);
-	let submitting = $state(false);
-	let formError = $state<string | null>(null);
-	let fieldErrors = $state<Record<string, string>>({});
-	let form = $state({
-		name: '',
-		title: '',
-		description: '',
-		upstream: '',
-		enabled: true
-	});
 
 	let deleteTarget = $state<ServiceRecord | null>(null);
 	let deleteDialogOpen = $state(false);
@@ -68,90 +51,6 @@
 	onMount(() => {
 		void load();
 	});
-
-	function resetForm() {
-		form = {
-			name: '',
-			title: '',
-			description: '',
-			upstream: '',
-			enabled: true
-		};
-		fieldErrors = {};
-		formError = null;
-	}
-
-	function openCreateForm() {
-		editing = null;
-		resetForm();
-		showForm = true;
-	}
-
-	function openEditForm(service: ServiceRecord) {
-		editing = service;
-		form = {
-			name: service.name,
-			title: service.title,
-			description: service.description,
-			upstream: service.upstream,
-			enabled: service.enabled
-		};
-		fieldErrors = {};
-		formError = null;
-		showForm = true;
-	}
-
-	function closeForm() {
-		if (submitting) {
-			return;
-		}
-		showForm = false;
-		editing = null;
-		resetForm();
-	}
-
-	async function submit(event: SubmitEvent) {
-		event.preventDefault();
-		if (submitting) {
-			return;
-		}
-		submitting = true;
-		fieldErrors = {};
-		formError = null;
-		try {
-			if (editing) {
-				await updateService(editing.id, {
-					title: form.title.trim(),
-					description: form.description.trim(),
-					upstream: form.upstream.trim(),
-					enabled: form.enabled
-				});
-				notifications.success(`已更新服务 ${editing.name}`);
-			} else {
-				const created = await createService({
-					name: form.name.trim(),
-					title: form.title.trim(),
-					description: form.description.trim(),
-					upstream: form.upstream.trim(),
-					enabled: form.enabled
-				});
-				notifications.success(`已添加服务 ${created.name}`);
-			}
-			showForm = false;
-			editing = null;
-			resetForm();
-			await load(false);
-		} catch (error) {
-			if (error instanceof ApiError) {
-				fieldErrors = error.fieldErrors();
-				formError = error.message;
-			} else {
-				formError = errorMessage(error);
-			}
-		} finally {
-			submitting = false;
-		}
-	}
 
 	async function withPending(id: string, task: () => Promise<void>) {
 		pending[id] = true;
@@ -231,7 +130,7 @@
 				配置对外暴露的本机服务与主页反代，变更后自动热重载 Caddy 路由。
 			</p>
 		</div>
-		<Button variant="primary" onclick={openCreateForm}>添加服务</Button>
+		<ButtonLink variant="primary" href="/services/new/">添加服务</ButtonLink>
 	</header>
 
 	<div
@@ -241,113 +140,6 @@
 		<code class="rounded bg-brand-500/10 px-1 font-mono">we.localhost</code>
 		反代到该 upstream；well-known 仍由内置处理。
 	</div>
-
-	{#if showForm}
-		<Card
-			title={editing ? `编辑服务 ${editing.name}` : '添加服务'}
-			description={editing ? '修改服务信息或 upstream 后立即生效。' : '填写本机服务信息，保存后生成对应 host 路由。'}
-		>
-			<form class="space-y-5" onsubmit={submit}>
-				{#if formError && Object.keys(fieldErrors).length === 0}
-					<p
-						class="rounded-lg border border-rose-300 bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:border-rose-500/40 dark:bg-rose-500/10 dark:text-rose-200"
-						role="alert"
-					>
-						{formError}
-					</p>
-				{/if}
-
-				<div class="grid gap-5 sm:grid-cols-2">
-					<div class="space-y-1.5">
-						<label
-							for="service-name"
-							class="block text-sm font-medium text-slate-800 dark:text-slate-200"
-						>
-							服务名 <span class="text-rose-600 dark:text-rose-400">*</span>
-						</label>
-						<Input
-							id="service-name"
-							bind:value={form.name}
-							placeholder="blog 或 @"
-							disabled={submitting || Boolean(editing)}
-							invalid={Boolean(fieldErrors.name)}
-							maxlength={32}
-						/>
-						<p class="text-xs text-slate-500">
-							小写字母、数字或 -（1-32），或 @ 表示主页服务；创建后不可修改
-						</p>
-						<FieldError message={fieldErrors.name} />
-					</div>
-
-					<div class="space-y-1.5">
-						<label
-							for="service-title"
-							class="block text-sm font-medium text-slate-800 dark:text-slate-200"
-							>标题</label
-						>
-						<Input
-							id="service-title"
-							bind:value={form.title}
-							placeholder="博客"
-							disabled={submitting}
-							invalid={Boolean(fieldErrors.title)}
-							maxlength={100}
-						/>
-						<FieldError message={fieldErrors.title} />
-					</div>
-				</div>
-
-				<div class="space-y-1.5">
-					<label
-						for="service-upstream"
-						class="block text-sm font-medium text-slate-800 dark:text-slate-200"
-					>
-						Upstream <span class="text-rose-600 dark:text-rose-400">*</span>
-					</label>
-					<Input
-						id="service-upstream"
-						bind:value={form.upstream}
-						placeholder="127.0.0.1:8080 或 http://127.0.0.1:8080"
-						disabled={submitting}
-						invalid={Boolean(fieldErrors.upstream)}
-						class="font-mono"
-					/>
-					<p class="text-xs text-slate-500">
-						支持 host:port、http(s)://host:port 或 unix//path
-					</p>
-					<FieldError message={fieldErrors.upstream} />
-				</div>
-
-				<div class="space-y-1.5">
-					<label
-						for="service-description"
-						class="block text-sm font-medium text-slate-800 dark:text-slate-200"
-						>描述</label
-					>
-					<Textarea
-						id="service-description"
-						bind:value={form.description}
-						placeholder="展示在 well-known 服务发现中的说明"
-						disabled={submitting}
-						invalid={Boolean(fieldErrors.description)}
-						maxlength={2000}
-						rows={3}
-					/>
-					<FieldError message={fieldErrors.description} />
-				</div>
-
-				<div class="flex flex-wrap items-center justify-between gap-4">
-					<Switch bind:checked={form.enabled} label="启用该服务" disabled={submitting} />
-					<div class="flex items-center gap-2">
-						<Button variant="ghost" disabled={submitting} onclick={closeForm}>取消</Button>
-						<Button variant="primary" type="submit" loading={submitting}>
-							{editing ? '保存修改' : '添加服务'}
-						</Button>
-					</div>
-				</div>
-			</form>
-		</Card>
-	{/if}
 
 	{#if loading}
 		<Card>
@@ -365,7 +157,7 @@
 			{#if services.length === 0}
 				<EmptyState title="还没有暴露服务" description="添加本机服务后即可通过子域名访问，或使用 @ 配置主页反代。">
 					{#snippet action()}
-						<Button variant="primary" onclick={openCreateForm}>添加第一个服务</Button>
+						<ButtonLink variant="primary" href="/services/new/">添加第一个服务</ButtonLink>
 					{/snippet}
 				</EmptyState>
 			{:else}
@@ -409,13 +201,12 @@
 										disabled={Boolean(pending[service.id])}
 										onchange={(next) => void setEnabled(service, next)}
 									/>
-									<Button
+									<ButtonLink
 										size="sm"
-										disabled={Boolean(pending[service.id])}
-										onclick={() => openEditForm(service)}
+										href={`/services/${encodeURIComponent(service.name)}/edit/`}
 									>
 										编辑
-									</Button>
+									</ButtonLink>
 									<Button
 										size="sm"
 										disabled={Boolean(pending[service.id])}

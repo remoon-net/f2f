@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"net/netip"
 	"os"
+	"path"
 	"strings"
 	"sync"
 	"time"
@@ -503,7 +504,45 @@ func newWebHandler() (http.Handler, error) {
 	if err != nil {
 		return nil, fmt.Errorf("读取前端嵌入资源失败: %w", err)
 	}
-	return http.FileServer(http.FS(buildFS)), nil
+	return newStaticWebHandler(buildFS), nil
+}
+
+// newStaticWebHandler serves the SvelteKit static build and falls back to
+// 200.html for dynamic page paths (e.g. /friends/<alias>/services/).
+func newStaticWebHandler(buildFS fs.FS) http.Handler {
+	fileServer := http.FileServer(http.FS(buildFS))
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if (r.Method != http.MethodGet && r.Method != http.MethodHead) || staticFileExists(buildFS, r.URL.Path) {
+			fileServer.ServeHTTP(w, r)
+			return
+		}
+		if !strings.HasSuffix(r.URL.Path, "/") && path.Ext(r.URL.Path) != "" {
+			http.NotFound(w, r)
+			return
+		}
+		fallback, err := fs.ReadFile(buildFS, "200.html")
+		if err != nil {
+			http.NotFound(w, r)
+			return
+		}
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.WriteHeader(http.StatusOK)
+		if r.Method == http.MethodHead {
+			return
+		}
+		_, _ = w.Write(fallback)
+	})
+}
+
+func staticFileExists(buildFS fs.FS, urlPath string) bool {
+	cleaned := path.Clean("/" + urlPath)
+	if cleaned == "/" {
+		cleaned = "/index.html"
+	} else if strings.HasSuffix(urlPath, "/") {
+		cleaned = path.Join(cleaned, "index.html")
+	}
+	info, err := fs.Stat(buildFS, strings.TrimPrefix(cleaned, "/"))
+	return err == nil && !info.IsDir()
 }
 
 type emptyNodeConfig struct{}

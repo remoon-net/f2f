@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"ganigeorgiev.com/pocketbase/pocketbase"
 	"ganigeorgiev.com/pocketbase/pocketbase/apis"
@@ -79,6 +80,44 @@ func TestTunnelHandlerReportsUnavailable(t *testing.T) {
 
 	if rec.Code != http.StatusBadGateway {
 		t.Fatalf("status = %d, want 502", rec.Code)
+	}
+}
+
+func TestStaticWebHandlerFallback(t *testing.T) {
+	fsys := fstest.MapFS{
+		"index.html":          &fstest.MapFile{Data: []byte("root-index")},
+		"200.html":            &fstest.MapFile{Data: []byte("spa-fallback")},
+		"services/index.html": &fstest.MapFile{Data: []byte("services-index")},
+		"assets/app.js":       &fstest.MapFile{Data: []byte("console.log(1)")},
+	}
+	handler := newStaticWebHandler(fsys)
+	cases := []struct {
+		name   string
+		method string
+		path   string
+		status int
+		body   string
+	}{
+		{"root index", http.MethodGet, "/", http.StatusOK, "root-index"},
+		{"prerendered page", http.MethodGet, "/services/", http.StatusOK, "services-index"},
+		{"static asset", http.MethodGet, "/assets/app.js", http.StatusOK, "console.log(1)"},
+		{"dynamic page fallback", http.MethodGet, "/friends/alice/services/", http.StatusOK, "spa-fallback"},
+		{"dynamic edit fallback", http.MethodGet, "/services/blog/edit/", http.StatusOK, "spa-fallback"},
+		{"missing asset", http.MethodGet, "/assets/missing.js", http.StatusNotFound, ""},
+		{"head fallback", http.MethodHead, "/friends/alice/services/", http.StatusOK, ""},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			req := httptest.NewRequest(tc.method, "http://we-net.localhost"+tc.path, nil)
+			rec := httptest.NewRecorder()
+			handler.ServeHTTP(rec, req)
+			if rec.Code != tc.status {
+				t.Fatalf("status = %d, want %d; body = %s", rec.Code, tc.status, rec.Body.String())
+			}
+			if tc.body != "" && !strings.Contains(rec.Body.String(), tc.body) {
+				t.Fatalf("body = %q, want contains %q", rec.Body.String(), tc.body)
+			}
+		})
 	}
 }
 
