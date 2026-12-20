@@ -10,7 +10,7 @@ import (
 )
 
 const (
-	LinkScheme = "well-net"
+	LinkScheme = "we-local"
 	LinkHost   = "pair"
 )
 

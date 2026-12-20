@@ -28,7 +28,7 @@ type Service struct {
 	Enabled     bool   `json:"enabled"`
 }
 
-// Store wires the well-net PocketBase hooks and exposes read helpers for the
+// Store wires the we-local PocketBase hooks and exposes read helpers for the
 // app handlers. CRUD itself goes through PocketBase's built-in REST API.
 type Store struct {
 	app core.App
@@ -58,7 +58,7 @@ const (
 	settingKeyStunURLs = "stun_urls"
 
 	// homeServiceName is the special services entry that configures the
-	// homepage reverse proxy target instead of the built-in wellnet_home.
+	// homepage reverse proxy target instead of the built-in welocal_home.
 	homeServiceName = "@"
 )
 

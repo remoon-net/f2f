@@ -35,7 +35,7 @@ func setupPlatformUI(st *store.Store, settings *appSettings, service *localServi
 	})
 	mygo.App.WhenReady(func() {
 		settingsWin := mygo.NewWindow(mygo.WindowOptions{
-			Title:   "well-net 设置",
+			Title:   "we-local 设置",
 			Width:   400,
 			Height:  640,
 			Hidden:  true,
@@ -97,7 +97,7 @@ func setupPlatformUI(st *store.Store, settings *appSettings, service *localServi
 		})
 		t, err := mygo.NewTray(mygo.TrayOptions{
 			Icon:    trayIcon,
-			ToolTip: "well-net",
+			ToolTip: "we-local",
 			Menu:    menu,
 		})
 		if err != nil {

@@ -115,12 +115,12 @@
 </script>
 
 <svelte:head>
-	<title>主页设置 · well-net</title>
+	<title>主页设置 · we-local</title>
 </svelte:head>
 
 <div class="space-y-6">
 	<header class="space-y-2">
-		<p class="text-xs font-medium uppercase tracking-widest text-brand-600 dark:text-brand-400">well-net</p>
+		<p class="text-xs font-medium uppercase tracking-widest text-brand-600 dark:text-brand-400">we-local</p>
 		<h1 class="text-2xl font-semibold tracking-tight sm:text-3xl">主页设置</h1>
 		<p class="text-sm text-slate-600 dark:text-slate-400">配置显示名称与个人资料，好友通过 well-known 发现你的主页。</p>
 	</header>
@@ -239,7 +239,7 @@
 						<div class="space-y-1">
 							<dt class="text-slate-500">well-known 服务发现</dt>
 							<dd class="break-all font-mono text-brand-700 dark:text-brand-300">
-								{hostURL('we.localhost', '/.well-known/well-net.json')}
+								{hostURL('we.localhost', '/.well-known/we-local.json')}
 							</dd>
 						</div>
 					</dl>

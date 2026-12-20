@@ -19,7 +19,7 @@ well-f2f 的桌面/移动 GUI 前端：单个 Go 程序内嵌 Caddy（唯一路�
 | 管理面板 | `http://we-net.localhost:7799/` |
 | PocketBase API | `http://we-net.localhost:7799/api/` |
 | 我的主页 | `http://we.localhost:7799/` |
-| 我的主页元数据 | `http://we.localhost:7799/.well-known/well-net.json` |
+| 我的主页元数据 | `http://we.localhost:7799/.well-known/we-local.json` |
 | 好友主页 | `http://<alias>.we.localhost:7799/` |
 | 我的服务 | `http://<name>.we-net.localhost:7799/` |
 
@@ -53,7 +53,7 @@ GOFLAGS=-tags=no_default_driver MYGO_LDFLAGS=-checklinkname=0 go tool mygo dev -
 启动模拟器后：
 
 ```sh
-adb install dist/android/well-net-*.apk
+adb install dist/android/we-local-*.apk
 adb forward tcp:17799 tcp:7799
 curl -H 'Host: we-net.localhost:7799' http://127.0.0.1:17799/
 ```
@@ -65,7 +65,7 @@ curl -H 'Host: we-net.localhost:7799' http://127.0.0.1:17799/
 ├── main.go                 # 程序入口：整合 PocketBase / Caddy / sdk 节点 / 托盘 / 原生 UI
 ├── Caddyfile               # 唯一路由配置中心（内嵌，支持热重载）
 ├── internal/
-│   ├── caddymod/           # Caddy 自定义模块（wellnet_pb / wellnet_web / wellnet_home / wellnet_tunnel）
+│   ├── caddymod/           # Caddy 自定义模块（welocal_pb / welocal_web / welocal_home / welocal_tunnel）
 │   ├── mobileui/           # Android 原生入口列表
 │   ├── node/               # store 配置 → well-f2f sdk 节点同步
 │   ├── pair/               # 好友配对服务

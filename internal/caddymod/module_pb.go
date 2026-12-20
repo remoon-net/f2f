@@ -10,8 +10,8 @@ import (
 
 func init() {
 	caddy.RegisterModule(PB{})
-	httpcaddyfile.RegisterHandlerDirective("wellnet_pb", parsePB)
-	httpcaddyfile.RegisterDirectiveOrder("wellnet_pb", httpcaddyfile.Before, "reverse_proxy")
+	httpcaddyfile.RegisterHandlerDirective("welocal_pb", parsePB)
+	httpcaddyfile.RegisterDirectiveOrder("welocal_pb", httpcaddyfile.Before, "reverse_proxy")
 }
 
 // PB forwards requests to the in-process PocketBase HTTP handler.
@@ -19,7 +19,7 @@ type PB struct{}
 
 func (PB) CaddyModule() caddy.ModuleInfo {
 	return caddy.ModuleInfo{
-		ID:  "http.handlers.wellnet_pb",
+		ID:  "http.handlers.welocal_pb",
 		New: func() caddy.Module { return new(PB) },
 	}
 }

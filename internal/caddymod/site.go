@@ -113,11 +113,11 @@ func applyHomeUpstream(text, upstream string, port int) (string, error) {
 	}
 
 	block := text[start : end+1]
-	const oldRoute = "\troute {\n\t\twellnet_home\n\t}"
+	const oldRoute = "\troute {\n\t\twelocal_home\n\t}"
 	if !strings.Contains(block, oldRoute) {
 		return "", errors.New("we.localhost 站点块缺少默认主页路由")
 	}
-	newRoute := fmt.Sprintf("\t@wellknown path /.well-known/well-net.json\n\troute @wellknown {\n\t\twellnet_home\n\t}\n\troute {\n\t\treverse_proxy %s\n\t}", upstream)
+	newRoute := fmt.Sprintf("\t@wellknown path /.well-known/we-local.json\n\troute @wellknown {\n\t\twelocal_home\n\t}\n\troute {\n\t\treverse_proxy %s\n\t}", upstream)
 	updated := strings.Replace(block, oldRoute, newRoute, 1)
 	return text[:start] + updated + text[end+1:], nil
 }

@@ -334,13 +334,13 @@
 </script>
 
 <svelte:head>
-	<title>好友 · well-net</title>
+	<title>好友 · we-local</title>
 </svelte:head>
 
 <div class="space-y-6">
 	<header class="flex flex-wrap items-start justify-between gap-4">
 		<div class="space-y-2">
-			<p class="text-xs font-medium uppercase tracking-widest text-brand-600 dark:text-brand-400">well-net</p>
+			<p class="text-xs font-medium uppercase tracking-widest text-brand-600 dark:text-brand-400">we-local</p>
 			<h1 class="text-2xl font-semibold tracking-tight sm:text-3xl">好友</h1>
 			<p class="text-sm text-slate-600 dark:text-slate-400">管理好友关系、密钥与连接状态。</p>
 		</div>
@@ -488,7 +488,7 @@
 							<Textarea
 								id="pair-join-link"
 								bind:value={joinForm.link}
-								placeholder="well-net://pair?d=..."
+								placeholder="we-local://pair?d=..."
 								rows={2}
 								disabled={joining}
 								invalid={Boolean(joinFieldErrors.link)}

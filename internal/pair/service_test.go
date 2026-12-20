@@ -175,7 +175,7 @@ func TestCreateInviteAndServeInviteHTTP(t *testing.T) {
 		t.Fatal("internal _pair handler not registered")
 	}
 
-	req := httptest.NewRequest(http.MethodPost, "/api/wellnet/pair/invite", nil)
+	req := httptest.NewRequest(http.MethodPost, "/api/welocal/pair/invite", nil)
 	rec := httptest.NewRecorder()
 	svc.ServeInvite(rec, req)
 	if rec.Code != http.StatusOK {
@@ -185,7 +185,7 @@ func TestCreateInviteAndServeInviteHTTP(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
 		t.Fatalf("decode invite response: %v; body = %s", err, rec.Body.String())
 	}
-	if resp.InviteID == "" || resp.Code == "" || !strings.HasPrefix(resp.Link, "well-net://pair?d=") {
+	if resp.InviteID == "" || resp.Code == "" || !strings.HasPrefix(resp.Link, "we-local://pair?d=") {
 		t.Fatalf("invite response = %+v", resp)
 	}
 	if !resp.ExpiresAt.After(time.Now()) {
@@ -207,7 +207,7 @@ func TestCreateInviteAndServeInviteHTTP(t *testing.T) {
 	}
 
 	rec = httptest.NewRecorder()
-	svc.ServeInvite(rec, httptest.NewRequest(http.MethodGet, "/api/wellnet/pair/invite", nil))
+	svc.ServeInvite(rec, httptest.NewRequest(http.MethodGet, "/api/welocal/pair/invite", nil))
 	if rec.Code != http.StatusMethodNotAllowed {
 		t.Fatalf("GET invite status = %d, want 405", rec.Code)
 	}
@@ -417,7 +417,7 @@ func TestServeJoinErrorMapping(t *testing.T) {
 		}, nil
 	}
 	reqBody, _ := json.Marshal(JoinRequest{Link: inv.Link, Code: "123456"})
-	req := httptest.NewRequest(http.MethodPost, "/api/wellnet/pair/join", bytes.NewReader(reqBody))
+	req := httptest.NewRequest(http.MethodPost, "/api/welocal/pair/join", bytes.NewReader(reqBody))
 	rec := httptest.NewRecorder()
 	svc.ServeJoin(rec, req)
 	if rec.Code != http.StatusBadRequest {

@@ -305,7 +305,7 @@ func TestHomeDiscoveryReflectsStoreChanges(t *testing.T) {
 	}
 	getDiscovery := func() (discovery, string) {
 		t.Helper()
-		req := httptest.NewRequest(http.MethodGet, "http://we.localhost/.well-known/well-net.json", nil)
+		req := httptest.NewRequest(http.MethodGet, "http://we.localhost/.well-known/we-local.json", nil)
 		req.Host = "we.localhost:7799"
 		rec := httptest.NewRecorder()
 		home := caddymod.Home{}
@@ -416,7 +416,7 @@ func TestPairRoutesRegistered(t *testing.T) {
 	}
 
 	const loopback = "127.0.0.1:40000"
-	status, raw := doPBRequest(t, mux, http.MethodPost, "/api/wellnet/pair/invite", loopback, nil)
+	status, raw := doPBRequest(t, mux, http.MethodPost, "/api/welocal/pair/invite", loopback, nil)
 	if status != http.StatusBadRequest {
 		t.Fatalf("invite without linker status = %d, body = %s", status, raw)
 	}
@@ -432,7 +432,7 @@ func TestPairRoutesRegistered(t *testing.T) {
 		t.Fatalf("unexpected invite error: %s", raw)
 	}
 
-	status, raw = doPBRequest(t, mux, http.MethodPost, "/api/wellnet/pair/join", loopback, map[string]any{
+	status, raw = doPBRequest(t, mux, http.MethodPost, "/api/welocal/pair/join", loopback, map[string]any{
 		"link": "http://bad",
 		"code": "123456",
 	})

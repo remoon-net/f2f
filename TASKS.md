@@ -11,7 +11,7 @@
       - 范围：`go.mod`（well-f2f replace + PocketBase + 内嵌 Caddy + MyGo）、`main.go`（PB memListener 零端口 + Caddy 前层 + sdk 节点 + MyGo 托盘）、4 个 Caddy 自定义模块骨架、`web/`（SvelteKit + adapter-static + Tailwind + trailingSlash）
       - 验收：`go build ./...` 与 `pnpm -C web build` 通过；程序启动后 Caddy 监听 7799、PB 零端口（cron 正常）、托盘可点击打开管理页
       - 依赖：无
-      - 验证：全量检查通过；启动后仅 127.0.0.1:7799 监听，四类 host 路由均命中（管理页 200、`/api/health` 200、we.localhost 主页与 well-net.json 200、服务子域 404、好友域经隧道 502）。
+      - 验证：全量检查通过；启动后仅 127.0.0.1:7799 监听，四类 host 路由均命中（管理页 200、`/api/health` 200、we.localhost 主页与 we-local.json 200、服务子域 404、好友域经隧道 502）。
 
 ## 阶段 1：数据与配置基础
 - [x] T1 PocketBase 数据模型与迁移（`internal/store/`）
@@ -28,10 +28,10 @@
       - 验证：`go test ./...` 通过（新增 InstallFunc 幂等创建 admin、loopback 自动 superuser、非 loopback 403、hidden 脱敏、PB 错误结构）；全量检查通过；启动后 curl 验证三集合 CRUD、唯一冲突 400、未找到 404、好友响应不含 `identity_private`/`psk` 且 `has_psk` 正确、admin 账号可登录。
 - [x] T3 well-known 与主页数据动态化
       - 对应：AC-1
-      - 范围：只改 `internal/caddymod/`、`main.go` 及测试；`wellnet_home` 实时读取 store 的 settings 与启用 services；well-known 输出 name/profile/services（无绝对 URL）；主页显示 title/bio
+      - 范围：只改 `internal/caddymod/`、`main.go` 及测试；`welocal_home` 实时读取 store 的 settings 与启用 services；well-known 输出 name/profile/services（无绝对 URL）；主页显示 title/bio
       - 验收：`go test ./internal/caddymod/...` 通过；curl PATCH settings 或新增 service 后 well-known 立即变化
       - 依赖：T1、T2
-      - 验证：`go test ./internal/caddymod/...` 与全量检查通过；启动后用 curl PATCH settings 与新增 service，`/.well-known/well-net.json` 与主页立即反映变化
+      - 验证：`go test ./internal/caddymod/...` 与全量检查通过；启动后用 curl PATCH settings 与新增 service，`/.well-known/we-local.json` 与主页立即反映变化
 
 ## 阶段 2：配置生效
 - [x] T4 动态 sdk 节点配置（friends/settings/linkers → sdk）
@@ -42,7 +42,7 @@
       - 验证：`go test ./...` 与全量检查通过（新增 coordinator 映射/增量同步/do_action 单测与 PB API 集成测试）；启动后 curl 创建好友与 linker、PATCH do_action，确认 do_action 清空且 linker status 在 connecting/stopped 间同步
 - [x] T5 services → Caddyfile 路由与热重载
       - 对应：AC-2
-      - 范围：只改 `internal/caddymod/`、`internal/store/`（事件/触发所需）、`main.go` 及测试；按启用的 services 生成 Caddyfile 路由（`<name>.we-net.localhost` 反代 upstream；启用 `@` 时 `we.localhost` 主页反代其 upstream 且 `/.well-known/well-net.json` 仍由 `wellnet_home` 优先处理，否则主页用 `wellnet_home`）；配置变化与 `do_action=reload` 时重建并 `caddy.Load` 热重载，加载失败保留旧配置
+      - 范围：只改 `internal/caddymod/`、`internal/store/`（事件/触发所需）、`main.go` 及测试；按启用的 services 生成 Caddyfile 路由（`<name>.we-net.localhost` 反代 upstream；启用 `@` 时 `we.localhost` 主页反代其 upstream 且 `/.well-known/we-local.json` 仍由 `welocal_home` 优先处理，否则主页用 `welocal_home`）；配置变化与 `do_action=reload` 时重建并 `caddy.Load` 热重载，加载失败保留旧配置
       - 验收：单测生成的 Caddyfile 含/不含预期路由；启动后新增/修改/禁用 service 与 `@` 后 curl 路由即时生效；`do_action=reload` 后字段清空并重载
       - 依赖：T3
       - 验证：`go test ./...` 与全量检查通过（新增 Caddyfile 生成/适配/热重载与非法输入单测）；启动后 curl 验证新增/修改/禁用 service 与 `@` 即时生效、well-known 保留、do_action=reload 清空并重载
@@ -89,10 +89,10 @@
 - [x] T12 well-f2f sdk 配对模式（修改 well-f2f，需确认）
       - 对应：AC-4
       - 范围：只改 `../well-f2f` 的 `sdk/` 及测试；`PeerConfig` 增加 `Pairing` 标志；配对模式 `Dial.PeerPublic` 可为空、`Dial.PairingCode` 必填；`acceptConfigFor` 的 verify 在配对模式跳过 `PeerPublic` 比对、校验配对码并记录对端 static；`Node` 握手成功后回写该 peer 的 `PeerPublic` 并触发 `OnPaired(name, peerPublic)` 回调；非配对模式行为不变；改动与提交在 well-f2f 仓库
-      - 验收：well-f2f 测试通过（配对模式握手 + 回写 + 非配对模式不变）；well-net 更新 replace 后 `go test ./...` 通过
+      - 验收：well-f2f 测试通过（配对模式握手 + 回写 + 非配对模式不变）；we-local 更新 replace 后 `go test ./...` 通过
       - 依赖：T11
       - 备注：已确认可修改 well-f2f；实施前向用户汇报具体改动再动手
-      - 验证：`go test ./sdk/...` 通过（新增配对模式 verify 与端到端握手回写/OnPaired 测试）；`go test ./...`（well-f2f）与 `go test ./...`（well-net）通过
+      - 验证：`go test ./sdk/...` 通过（新增配对模式 verify 与端到端握手回写/OnPaired 测试）；`go test ./...`（well-f2f）与 `go test ./...`（we-local）通过
 - [x] T13 配对核心与 store 变更（internal/pair/ + internal/store/）
       - 对应：AC-4
       - 范围：新增 `internal/pair/` 及测试；邀请状态内存管理（invite_id、secret、6 位码、5 分钟过期、3 次尝试）；邀请链接编解码；`friends.peer_public` 改为可选（新增迁移）；store 配对创建/回写好友方法（显式身份 + 空 peer_public + pairing_code；配对成功写 peer_public/psk/alias/display_name/whip_urls 并清 pairing_code）
@@ -101,7 +101,7 @@
       - 验证：`go test ./internal/pair/... ./internal/store/... ./...` 与全量检查通过（新增邀请生命周期/过期/失败次数、链接编解码、alias 派生、PSK 生成，store 迁移与配对创建/完成/删除测试）
 - [x] T14 配对握手与 HTTP 接口
       - 对应：AC-4
-      - 范围：只改 `internal/pair/`、`internal/node/`、`internal/store/`（必要时）、`main.go` 及测试；sdk 配对模式 `AddPeer` + 内部 `_pair` service + `OnPaired` 回写；B 生成长期身份 `AddPeer` 后经隧道调 `_pair`；新增 `POST /api/wellnet/pair/invite` 与 `POST /api/wellnet/pair/join`（PB Router，JSON 错误结构）；whip_urls 取启用 linkers 的 whip
+      - 范围：只改 `internal/pair/`、`internal/node/`、`internal/store/`（必要时）、`main.go` 及测试；sdk 配对模式 `AddPeer` + 内部 `_pair` service + `OnPaired` 回写；B 生成长期身份 `AddPeer` 后经隧道调 `_pair`；新增 `POST /api/welocal/pair/invite` 与 `POST /api/welocal/pair/join`（PB Router，JSON 错误结构）；whip_urls 取启用 linkers 的 whip
       - 验收：双实例集成测试（可复用 mock linker）完成生成邀请→加入→双方 friends 写入（密钥/PSK/whip_urls/alias 正确、pairing_code 清空、peer_public 回写）→双向互访；错误码/过期/重复使用/尝试超限失败；`go test ./...` 通过
       - 依赖：T13
       - 验证：`go test ./...` 与全量检查通过；新增 pair service 单测（邀请创建/链接/过期/错误码/次数/握手缺失/公钥不一致/ServeJoin 错误映射）、http 路由测试（main_test）与双实例 mock linker 集成测试（完整配对→双方 friends 校验→双向互访，错误码/尝试超限/重复使用/非法链接失败）
@@ -124,7 +124,7 @@
       - 范围：go.mod/go.sum 以 tool 方式加入 `github.com/egoist/mygo/cmd/mygo`；新增 `mygo.json`、`resources/icon.png`；`main.go` 按平台取数据目录（Android 用 MyGo `PathUserData/pb_data`，桌面不变）与平台 UI 入口；拆出 `platform_desktop.go`（`//go:build !android`，沿用托盘）与 `platform_android.go` 骨架（`//go:build android`）；`AGENTS.md` 补 Android 命令与备注
       - 验收：`go tool mygo build -platform android` 产出 APK；桌面全量检查通过且行为/数据目录不变
       - 依赖：无
-      - 验证：`GOFLAGS=-tags=no_default_driver MYGO_LDFLAGS=-checklinkname=0 go tool mygo build -platform android` 产出 `dist/android/well-net-0.1.0.apk`/`.aab`；桌面 `go test ./...`、`go build ./...`、`go vet ./...`、`gofmt -l .`、`pnpm -C web check`、`pnpm -C web build` 通过；Waydroid x86_64 安装启动后数据写入 MyGo 用户数据目录，Caddy 监听 127.0.0.1:7799（`MYGO_LDFLAGS=-checklinkname=0` 规避 anet 的 go:linkname，`no_default_driver` + `mattn/go-sqlite3` 规避 modernc libc 在 amd64 Android 的 seccomp 崩溃，见 SPEC 阶段 5）
+      - 验证：`GOFLAGS=-tags=no_default_driver MYGO_LDFLAGS=-checklinkname=0 go tool mygo build -platform android` 产出 `dist/android/we-local-0.1.0.apk`/`.aab`；桌面 `go test ./...`、`go build ./...`、`go vet ./...`、`gofmt -l .`、`pnpm -C web check`、`pnpm -C web build` 通过；Waydroid x86_64 安装启动后数据写入 MyGo 用户数据目录，Caddy 监听 127.0.0.1:7799（`MYGO_LDFLAGS=-checklinkname=0` 规避 anet 的 go:linkname，`no_default_driver` + `mattn/go-sqlite3` 规避 modernc libc 在 amd64 Android 的 seccomp 崩溃，见 SPEC 阶段 5）
 - [x] T18 移动端入口列表与原生 UI
       - 对应：AC-5
       - 范围：新增 `internal/mobileui/`（入口列表构建与单测：管理页、我的主页、启用好友主页、启用服务；store 变化/回到前台时刷新）；`platform_android.go` 用 MyGo 原生 UI 渲染列表，点击 `mygo.Shell.OpenExternal` 用系统浏览器打开；含空/加载/错误态
@@ -136,16 +136,16 @@
       - 范围：新增 `modules/androidbg/`（`mygo native new -lang kotlin`：Go 接口 + Kotlin 实现 + AndroidManifest，`specialUse` 前台服务 + 常驻通知）；App 启动时启动并持有；非 Android 平台为空操作
       - 验收：模拟器上启动 App 后 `dumpsys activity services` 可见前台服务；切后台/打开系统浏览器后经 `adb forward` 访问 127.0.0.1:7799 仍正常
       - 依赖：T18
-      - 验证：`go tool mygo native check modules/androidbg` 通过；Waydroid 启动后 `dumpsys activity services net.remoon.we` 显示 `WellNetService`（`isForeground=true`、常驻通知）；切到系统浏览器 45s 后进程仍活，`adb forward tcp:17799 tcp:7799` + `curl -H 'Host: we-net.localhost:7799' http://127.0.0.1:17799/` 返回 200、well-known 正常
+      - 验证：`go tool mygo native check modules/androidbg` 通过；Waydroid 启动后 `dumpsys activity services net.remoon.we` 显示 `WeService`（`isForeground=true`、常驻通知）；切到系统浏览器 45s 后进程仍活，`adb forward tcp:17799 tcp:7799` + `curl -H 'Host: we-net.localhost:7799' http://127.0.0.1:17799/` 返回 200、well-known 正常
 - [x] T20 阶段 5 验收
       - 对应：AC-5
       - 范围：测试与必要修复；`go test ./...`、`go tool mygo build -platform android`、模拟器安装与 adb 验证；不改验收标准
       - 验收：AC-5 全部满足
       - 依赖：T17、T18、T19
-      - 验证：`go test -count=1 ./...`、`go build ./...`、`go vet ./...`、`gofmt -l .`、`pnpm -C web check`、`pnpm -C web build` 通过；多 ABI APK 构建通过（`dist/android/well-net-0.1.0.apk`）；Waydroid x86_64（Android 13/API 33）安装并实测入口列表、系统浏览器打开、后台常驻、adb forward 访问 127.0.0.1:7799 正常
+      - 验证：`go test -count=1 ./...`、`go build ./...`、`go vet ./...`、`gofmt -l .`、`pnpm -C web check`、`pnpm -C web build` 通过；多 ABI APK 构建通过（`dist/android/we-local-0.1.0.apk`）；Waydroid x86_64（Android 13/API 33）安装并实测入口列表、系统浏览器打开、后台常驻、adb forward 访问 127.0.0.1:7799 正常
 
 ## 后续阶段（待细化）
-- 阶段 6：iOS 移动端（需 macOS/Xcode）
+- 暂无（iOS 不考虑，见 SPEC.md「不做」）
 
 ## 完成定义
 - [x] 所有 AC 通过

@@ -9,10 +9,10 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 
-// WellNetService is the app's long-running foreground service: a
+// WeService is the app's long-running foreground service: a
 // specialUse service with an ongoing notification that keeps the process
 // (and its local PocketBase, Caddy and tunnel) alive in the background.
-class WellNetService : Service() {
+class WeService : Service() {
     companion object {
         const val EXTRA_TITLE = "net.remoon.we.title"
         const val EXTRA_TEXT = "net.remoon.we.text"
@@ -25,11 +25,11 @@ class WellNetService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val nm = getSystemService(NotificationManager::class.java)
         if (nm.getNotificationChannel(CHANNEL) == null) {
-            nm.createNotificationChannel(NotificationChannel(CHANNEL, "well-net", NotificationManager.IMPORTANCE_LOW))
+            nm.createNotificationChannel(NotificationChannel(CHANNEL, "we-local", NotificationManager.IMPORTANCE_LOW))
         }
         val n = Notification.Builder(this, CHANNEL)
             .setSmallIcon(applicationInfo.icon)
-            .setContentTitle(intent?.getStringExtra(EXTRA_TITLE) ?: "well-net")
+            .setContentTitle(intent?.getStringExtra(EXTRA_TITLE) ?: "we-local")
             .setContentText(intent?.getStringExtra(EXTRA_TEXT).orEmpty())
             .setOngoing(true)
             .build()
@@ -40,7 +40,7 @@ class WellNetService : Service() {
                 startForeground(ID, n)
             }
         } catch (e: Exception) {
-            android.util.Log.w("well-net", "androidbg: ${e.message}")
+            android.util.Log.w("we-local", "androidbg: ${e.message}")
             stopSelf()
         }
         return START_STICKY

@@ -502,7 +502,7 @@ func (s *Service) handleInternalJoin(w http.ResponseWriter, r *http.Request) {
 		WhipURLs:    whipURLs,
 		Enabled:     true,
 	}); err != nil {
-		log.Printf("well-net: 配对完成后更新好友别名失败: %v", err)
+		log.Printf("we-local: 配对完成后更新好友别名失败: %v", err)
 	}
 }
 

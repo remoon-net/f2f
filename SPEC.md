@@ -1,17 +1,17 @@
-# well-net4 规格书
+# we 规格书
 
 - 状态：done
 - 更新：2026-12-19
 - 相关：AGENTS.md、TASKS.md、docs/design.md（待建）
 
 ## 1. 目标
-well-f2f 的桌面 GUI 前端：Go 单程序。内嵌 Caddy 作唯一路由前层（Caddyfile 配置 + 热重载），PocketBase 存储（零端口），SvelteKit 管理面板，well-f2f sdk 隧道引擎，MyGo 系统托盘（桌面）与移动端入口（Android 已完成；iOS 后续）。本机 7799 端口提供全部 HTTP 能力。
+well-f2f 的桌面 GUI 前端：Go 单程序。内嵌 Caddy 作唯一路由前层（Caddyfile 配置 + 热重载），PocketBase 存储（零端口），SvelteKit 管理面板，well-f2f sdk 隧道引擎，MyGo 系统托盘（桌面）与移动端入口（Android）。本机 7799 端口提供全部 HTTP 能力。
 
 ## 2. 范围
 ### 已完成（阶段 0：骨架）
 - Go + SvelteKit 双目录骨架，`go build ./...` 与 `pnpm -C web build` 通过
 - go.mod 引用 well-f2f（`replace remoon.net/well-f2f => ../well-f2f`）、PocketBase、内嵌 Caddy、MyGo
-- 内嵌 Caddy 前层 + 4 个自定义模块骨架（wellnet_pb / wellnet_web / wellnet_home / wellnet_tunnel）
+- 内嵌 Caddy 前层 + 4 个自定义模块骨架（welocal_pb / welocal_web / welocal_home / welocal_tunnel）
 - PocketBase 经 memListener 零端口启动（`apis.Serve` 完整生命周期，cron 正常）
 - MyGo 托盘骨架（App.Run + tray 图标 + 点击打开 `http://we-net.localhost:7799`）
 - SvelteKit adapter-static + Tailwind + `trailingSlash='always'`
@@ -19,7 +19,7 @@ well-f2f 的桌面 GUI 前端：Go 单程序。内嵌 Caddy 作唯一路由前�
 ### 阶段 1：数据与配置基础（已完成）
 - `internal/store/`：PocketBase 数据模型与迁移，`settings`（KV）/`friends`/`services` 三集合，字段校验与默认值
 - 配置 CRUD 直接用 PocketBase 内置 REST API（`/api/collections/{collection}/records`），不写 `internal/api/` 手写 CRUD；本地 loopback 请求经 Go 中间件自动以首个 superuser 身份执行，`InstallFunc` 内创建初始 superuser
-- `wellnet_home`：`/.well-known/well-net.json` 与 `we.localhost` 主页改为实时读取 store（settings + 启用的 services）
+- `welocal_home`：`/.well-known/we-local.json` 与 `we.localhost` 主页改为实时读取 store（settings + 启用的 services）
 - 本阶段只落数据与配置 API，不接隧道动态配置、不做服务反代路由热重载与前端页面
 
 ### 阶段 2：配置生效（已完成）
@@ -44,7 +44,7 @@ well-f2f 的桌面 GUI 前端：Go 单程序。内嵌 Caddy 作唯一路由前�
 - B 生成自己的长期 X25519 身份并 `AddPeer`（B 长期身份 + A 公钥 + `secret` + 邀请中的 A whip_urls），通过隧道调用 A 的 `_pair` service 发送 6 位码与自身信息
 - A 校验 6 位码/过期/尝试次数后生成 PSK，把握手回写的 B 公钥写入 `friends.peer_public` 并写入 `psk`/alias/`display_name`/`whip_urls`、清空 `pairing_code`，返回 PSK；B 写入本机 friends（B 长期身份 + A 公钥 + PSK）
 - 邀请状态放内存（invite_id、secret、6 位码、过期时间、尝试次数）；`friends.peer_public` 改为可选（配对期间为空，配对成功回写）
-- 新增配对 HTTP 接口：`POST /api/wellnet/pair/invite`、`POST /api/wellnet/pair/join`（注册在 PocketBase Router，沿用 JSON 错误结构）
+- 新增配对 HTTP 接口：`POST /api/welocal/pair/invite`、`POST /api/welocal/pair/join`（注册在 PocketBase Router，沿用 JSON 错误结构）
 - 前端好友页增加配对入口：生成邀请（复制链接、二维码、6 位码、过期提示）与加入邀请（粘贴链接 + 输入 6 位码）；二维码使用前端 npm `qrcode` 依赖
 - 双方 `whip_urls` 取自已启用 `linkers` 的 `whip` 字段；无法获取时给出明确错误
 
@@ -54,19 +54,15 @@ well-f2f 的桌面 GUI 前端：Go 单程序。内嵌 Caddy 作唯一路由前�
 - 移动端主页为 MyGo 原生 UI 入口列表，数据实时来自本机 store：管理页 `http://we-net.localhost:7799`、我的主页 `http://we.localhost:7799`、启用的好友主页 `http://<alias>.we.localhost:7799`、启用的服务 `http://<name>.we-net.localhost:7799`；点击用系统浏览器打开（`mygo.Shell.OpenExternal`）
 - 后台常驻：新增 Kotlin 原生模块 `modules/androidbg/` 启动 `specialUse` 类型前台服务（常驻通知），App 启动即持有，切到后台/系统浏览器后本地服务持续可用（不用 MyGo `Power.KeepRunning`，其仅约 3 分钟）
 - 新增 `mygo.json` 与 `resources/icon.png`；Go 模块以 tool 方式加入 `github.com/egoist/mygo/cmd/mygo`（v1.0.0-beta.14），用 `go tool mygo build -platform android` 构建
-- iOS 本阶段不做
-
-### 后续（待细化）
-- iOS 移动端（需 macOS/Xcode 构建与验证）
-
 ### 不做（Non-goals）
+- 不做 iOS 移动端
 - 不做 VPN / TUN / 整网 IP
 - well-f2f 为独立仓库，仅通过 sdk / gateway 集成；修改 well-f2f 前先征得确认（阶段 4 配对模式已确认需修改）
 - 永不使用 TLS（本地 loopback，隧道加密在 well-f2f 层）
 
 ## 3. 行为 / 用户场景
 - 场景 1（管理）：托盘点击打开 `http://we-net.localhost:7799`，看到好友列表，可添加好友、配置暴露服务与主页
-- 场景 2（主页）：访问 `http://we.localhost:7799` 看到自己主页（默认 wellnet_home，可改成反代其它端口）；访问 `http://<friend>.we.localhost:7799` 打开好友主页（经隧道）
+- 场景 2（主页）：访问 `http://we.localhost:7799` 看到自己主页（默认 welocal_home，可改成反代其它端口）；访问 `http://<friend>.we.localhost:7799` 打开好友主页（经隧道）
 - 场景 3（互访）：访问 `http://blog.<friend>.we.localhost:7799` 走隧道访问好友暴露的服务；好友访问我的 `<service>.we-net.localhost` 经隧道 + Caddy 反代到本机 upstream
 - 场景 4（移动端，Android）：手机上打开 MyGo App，主页显示入口列表；点击用系统浏览器打开管理页、我的主页、好友主页或我的服务链接；App 切到后台后本地服务仍经常驻前台服务存活
 - 场景 5（配对）：A 生成邀请链接/二维码与 6 位码 → B 粘贴链接并输入 6 位码 → 双方自动互写好友并建立连接，免手动配置即可互访
@@ -76,12 +72,12 @@ well-f2f 的桌面 GUI 前端：Go 单程序。内嵌 Caddy 作唯一路由前�
 - AC-1（阶段 1）：
   - 全新数据目录启动后自动创建 `settings` / `friends` / `services` / `linkers` 集合与默认 settings 键（`name`/`profile`/`stun_urls`）
   - PocketBase 内置 CRUD（`/api/collections/{collection}/records`）可完成规定的 CRUD；本地 loopback 请求经中间件自动以 superuser 身份执行（`InstallFunc` 创建初始 superuser `admin@we-net.localhost` / `admin@we-net.localhost`）；错误响应沿用 PB 默认结构 `{"status","message","data"}`；好友接口不泄露 `identity_private` 与 `psk`（字段 `hidden` + `OnRecordEnrich` 脱敏）
-  - `GET http://we.localhost:7799/.well-known/well-net.json` 与 `http://we.localhost:7799/` 实时反映 settings 与启用的 services；services 只含 `name`/`title`/`description`，不含绝对 URL
+  - `GET http://we.localhost:7799/.well-known/we-local.json` 与 `http://we.localhost:7799/` 实时反映 settings 与启用的 services；services 只含 `name`/`title`/`description`，不含绝对 URL
   - `go test ./internal/...` 与仓库全量检查通过
 - AC-2（阶段 2）：
   - 启动时按 store 加载 sdk 节点：`settings.stun_urls`、启用的 `friends`（alias + X25519 身份 + peer_public + psk/pairing_code + whip_urls）、未禁用的 `linkers`（linker URL）生效
   - 经 PB CRUD/PATCH 增删改好友、修改 STUN、启停 linker 后 sdk 节点动态更新；`friends`/`linkers` 的 `do_action` `reconnect` / `disconnect` 执行后字段清空且连接行为生效；`linkers.status` 反映配置态（`connecting` / `stopped` / `disabled`）
-  - 启用的 services 生成 `<service>.we-net.localhost` 反代到对应 upstream；启用 `@` 时 `we.localhost` 主页反代其 upstream，否则内置 `wellnet_home`；`/.well-known/well-net.json` 始终由 `wellnet_home` 提供；配置变化或 `do_action=reload` 后立即热重载，`do_action` 清空
+  - 启用的 services 生成 `<service>.we-net.localhost` 反代到对应 upstream；启用 `@` 时 `we.localhost` 主页反代其 upstream，否则内置 `welocal_home`；`/.well-known/we-local.json` 始终由 `welocal_home` 提供；配置变化或 `do_action=reload` 后立即热重载，`do_action` 清空
   - 入站隧道按 service 分发并重写 Host 到本机 Caddy 对应 host：好友可访问我的主页（`home`）与启用服务，未启用或不存在的服务不可访问
   - 双实例（或本地 relay 集成测试）互访主页与服务通过；`go test ./...` 与仓库全量检查通过
 - AC-3（阶段 3）：
@@ -101,9 +97,9 @@ well-f2f 的桌面 GUI 前端：Go 单程序。内嵌 Caddy 作唯一路由前�
   - `go tool mygo build -platform android` 产出 APK；桌面端全量检查（`go test ./...`、`go build ./...`、`go vet ./...`、`gofmt -l .`、`pnpm -C web check`、`pnpm -C web build`）仍通过且行为/数据目录不变
   - Android 启动后：Caddy 监听 127.0.0.1:7799、PocketBase 零端口、sdk 节点启动，数据写入 MyGo 用户数据目录
   - App 主页显示入口列表（管理页、我的主页、启用的好友主页、启用的服务），随 store 变化刷新；点击条目用系统浏览器打开对应 URL
-  - 切到后台/系统浏览器后进程保持运行：前台服务（常驻通知）存在，经 `adb forward` 访问 127.0.0.1:7799 的管理页与 `/.well-known/well-net.json` 仍正常响应
+  - 切到后台/系统浏览器后进程保持运行：前台服务（常驻通知）存在，经 `adb forward` 访问 127.0.0.1:7799 的管理页与 `/.well-known/we-local.json` 仍正常响应
   - 入口列表构建与原生 UI 视图有自动化测试（无需 Android 设备即可跑）；模拟器（AVD）上完成安装与上述验证
-  - iOS 不在本阶段范围
+  - iOS 不考虑
 - AC-6 及以后：进入对应阶段再定
 
 ## 5. 约束
@@ -118,11 +114,11 @@ well-f2f 的桌面 GUI 前端：Go 单程序。内嵌 Caddy 作唯一路由前�
 - 路由（Caddyfile 唯一配置中心）：
   - `we-net.localhost`：`/api`、`/_` → PB；其它 → SvelteKit embed
   - `we.localhost`：
-    - 主页：`services` 中存在启用的 `@`（特殊主页服务）时反代其 upstream，否则内置 `wellnet_home`
-    - 固定路由 `GET /.well-known/well-net.json`：服务发现，告诉好友我暴露了哪些服务
+    - 主页：`services` 中存在启用的 `@`（特殊主页服务）时反代其 upstream，否则内置 `welocal_home`
+    - 固定路由 `GET /.well-known/we-local.json`：服务发现，告诉好友我暴露了哪些服务
   - `<service>.we-net.localhost`：自己暴露的服务（reverse_proxy 本机 upstream）
-  - `<friend>.we.localhost`、`*.<friend>.we.localhost`：好友主页/服务（wellnet_tunnel）
-- well-known 返回（v1，沿用 well-net2 格式）：
+  - `<friend>.we.localhost`、`*.<friend>.we.localhost`：好友主页/服务（welocal_tunnel）
+- well-known 返回（v1）：
   ```json
   {
     "v": 1,
@@ -191,7 +187,7 @@ DELETE /api/collections/linkers/records/{id}
 - 鉴权：Go 中间件（PB `OnServe` 挂到 Router）识别本地 loopback 请求，自动注入首个 superuser 上下文以通过 collection API rules；`InstallFunc` 内创建初始 superuser（`admin@we-net.localhost` / `admin@we-net.localhost`）
 - 好友的 `identity_private` / `psk` 为 `hidden` 字段，内置 API 响应不返回；`has_psk` 供面板展示；POST 创建好友时经 PB `OnRecordCreateRequest` hook 服务端生成 per-peer X25519 密钥对（`identity_private` / `identity_public`）
 - 错误响应沿用 PB 默认结构 `{"status","message","data"}`：字段校验失败 400、记录未找到 404、唯一约束冲突 400（PB 行为）
-- `/.well-known/well-net.json` 每次请求从 store 读取 settings 与 `enabled=true` 的 services（按 `name` 排序）
+- `/.well-known/we-local.json` 每次请求从 store 读取 settings 与 `enabled=true` 的 services（按 `name` 排序）
 
 ### 配置生效（阶段 2）
 - sdk 映射：
@@ -201,7 +197,7 @@ DELETE /api/collections/linkers/records/{id}
   - `do_action`：`reconnect` 重建对应连接；`disconnect` 断开/移除对应连接；`services` 的 `reload` 重建路由并热重载；保存后字段清空
 - Caddy 路由生成（Caddyfile 唯一配置中心，变更走 `caddy.Load`）：
   - 启用 `<name>` → `http://<name>.we-net.localhost:7799` 反代到其 upstream
-  - 启用 `@` → `http://we.localhost:7799` 主页反代到其 upstream，保留 `/.well-known/well-net.json` 由 `wellnet_home` 优先处理；未启用 `@` 时主页由 `wellnet_home` 提供
+  - 启用 `@` → `http://we.localhost:7799` 主页反代到其 upstream，保留 `/.well-known/we-local.json` 由 `welocal_home` 优先处理；未启用 `@` 时主页由 `welocal_home` 提供
 - 入站分发：sdk 服务键 `home` 对应本机 `we.localhost:7799`，各启用 service 键对应 `<name>.we-net.localhost:7799`；入站 handler 重写 Host 后转发本机 Caddy
 
 ### do_action 机制（执行类操作统一入口，参考 go-onebots）
@@ -221,10 +217,10 @@ DELETE /api/collections/linkers/records/{id}
   - `PeerConfig` 增加 `Pairing bool`；`Pairing=true` 时 `Dial.PeerPublic` 可为空、`Dial.PairingCode` 必填
   - 入站握手（`acceptConfigFor` 的 verify）在配对模式下跳过 `PeerPublic` 比对，仅校验配对码；通过后记录对端 static
   - `Node` 在握手成功后把对端 static 回写为该 peer 的 `PeerPublic`，并触发 `OnPaired(name, peerPublic)` 回调；非配对模式路径不变
-- 邀请链接格式：`well-net://pair?d=<base64url(JSON)>`，JSON 字段：`v`（1）、`id`（invite_id）、`name`（A 显示名）、`public_key`（A 关系公钥 hex）、`whip_urls`（A 的出站拨号地址列表）、`secret`（base64url 握手 secret/配对码）；6 位确认码只保存在 A 的邀请状态与界面展示，不写入链接
-- `POST /api/wellnet/pair/invite`：生成邀请并创建 A 的 `friends` 记录（A 长期身份、`peer_public` 空、`pairing_code=secret`、占位 alias），以配对模式 `AddPeer`，返回 `{invite_id, link, code, expires_at}`；A 需存在启用且带 `whip` 的 linker，否则返回 400
+- 邀请链接格式：`we-local://pair?d=<base64url(JSON)>`，JSON 字段：`v`（1）、`id`（invite_id）、`name`（A 显示名）、`public_key`（A 关系公钥 hex）、`whip_urls`（A 的出站拨号地址列表）、`secret`（base64url 握手 secret/配对码）；6 位确认码只保存在 A 的邀请状态与界面展示，不写入链接
+- `POST /api/welocal/pair/invite`：生成邀请并创建 A 的 `friends` 记录（A 长期身份、`peer_public` 空、`pairing_code=secret`、占位 alias），以配对模式 `AddPeer`，返回 `{invite_id, link, code, expires_at}`；A 需存在启用且带 `whip` 的 linker，否则返回 400
 - B 解析链接后生成自己的长期 X25519 身份，`AddPeer`（B 长期身份、`PeerPublic`=A 公钥、`PairingCode`=secret、`WhipURLs`=邀请中的 A whip_urls），经隧道调用 A 的 `_pair` service
-- `POST /api/wellnet/pair/join`：请求 `{link, code, display_name?, whip_urls?}`（`whip_urls` 缺省取本机启用 linkers 的 `whip`）；成功返回 `{friend}`（或好友公开字段）并写入本机 friends；错误沿用 PB 风格 `{"status","message","data"}`
+- `POST /api/welocal/pair/join`：请求 `{link, code, display_name?, whip_urls?}`（`whip_urls` 缺省取本机启用 linkers 的 `whip`）；成功返回 `{friend}`（或好友公开字段）并写入本机 friends；错误沿用 PB 风格 `{"status","message","data"}`
 - A 收到加入请求后：校验 invite_id/6 位码/过期/尝试次数；以 sdk 握手回写的 B 公钥为准（与请求体公钥一致性比对）生成 PSK 并写入 friends（`peer_public`=B 公钥、`psk`、alias、`display_name`、`whip_urls`、清空 `pairing_code`），返回 PSK；双方 alias 由对方显示名生成（冲突自动加后缀，缺省 `friend`）
 - 配对成功后由阶段 2 协调器同步 friends，双方以长期身份 + PSK 重连（非临时）；清理 `_pair` service 与邀请状态；邀请成功/过期/失败后不可重复使用
 

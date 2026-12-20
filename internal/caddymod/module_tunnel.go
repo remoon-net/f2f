@@ -10,8 +10,8 @@ import (
 
 func init() {
 	caddy.RegisterModule(Tunnel{})
-	httpcaddyfile.RegisterHandlerDirective("wellnet_tunnel", parseTunnel)
-	httpcaddyfile.RegisterDirectiveOrder("wellnet_tunnel", httpcaddyfile.Before, "reverse_proxy")
+	httpcaddyfile.RegisterHandlerDirective("welocal_tunnel", parseTunnel)
+	httpcaddyfile.RegisterDirectiveOrder("welocal_tunnel", httpcaddyfile.Before, "reverse_proxy")
 }
 
 // Tunnel forwards requests for friend hosts through the well-f2f tunnel node.
@@ -19,7 +19,7 @@ type Tunnel struct{}
 
 func (Tunnel) CaddyModule() caddy.ModuleInfo {
 	return caddy.ModuleInfo{
-		ID:  "http.handlers.wellnet_tunnel",
+		ID:  "http.handlers.welocal_tunnel",
 		New: func() caddy.Module { return new(Tunnel) },
 	}
 }

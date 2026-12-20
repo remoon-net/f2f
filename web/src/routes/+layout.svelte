@@ -33,7 +33,7 @@
 			>
 				<img src={appIcon} alt="" class="h-8 w-8 rounded-lg" />
 				<span class="leading-tight">
-					<span class="block text-sm font-semibold tracking-wide text-slate-900 dark:text-slate-100">well-net</span>
+					<span class="block text-sm font-semibold tracking-wide text-slate-900 dark:text-slate-100">we-local</span>
 					<span class="block text-xs text-slate-500">管理面板</span>
 				</span>
 			</a>

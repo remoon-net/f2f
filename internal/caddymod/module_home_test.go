@@ -22,7 +22,7 @@ func TestHomeDiscovery(t *testing.T) {
 	})
 	t.Cleanup(func() { SetRuntime(nil) })
 
-	req := httptest.NewRequest(http.MethodGet, "http://we.localhost/.well-known/well-net.json", nil)
+	req := httptest.NewRequest(http.MethodGet, "http://we.localhost/.well-known/we-local.json", nil)
 	req.Host = "we.localhost:7799"
 	rec := httptest.NewRecorder()
 	if err := new(Home).ServeHTTP(rec, req, nil); err != nil {
@@ -44,7 +44,7 @@ func TestHomeDiscovery(t *testing.T) {
 }
 
 func TestHomeRejectsNonGetDiscovery(t *testing.T) {
-	req := httptest.NewRequest(http.MethodPost, "http://we.localhost/.well-known/well-net.json", nil)
+	req := httptest.NewRequest(http.MethodPost, "http://we.localhost/.well-known/we-local.json", nil)
 	req.Host = "we.localhost:7799"
 	rec := httptest.NewRecorder()
 	if err := new(Home).ServeHTTP(rec, req, nil); err != nil {
@@ -99,7 +99,7 @@ func TestHomeDiscoveryReadsLiveData(t *testing.T) {
 
 	getDiscovery := func() discoveryResponse {
 		t.Helper()
-		req := httptest.NewRequest(http.MethodGet, "http://we.localhost/.well-known/well-net.json", nil)
+		req := httptest.NewRequest(http.MethodGet, "http://we.localhost/.well-known/we-local.json", nil)
 		req.Host = "we.localhost:7799"
 		rec := httptest.NewRecorder()
 		if err := new(Home).ServeHTTP(rec, req, nil); err != nil {
@@ -153,7 +153,7 @@ func TestHomeDataError(t *testing.T) {
 	t.Cleanup(func() { SetRuntime(nil) })
 
 	for _, target := range []string{
-		"http://we.localhost/.well-known/well-net.json",
+		"http://we.localhost/.well-known/we-local.json",
 		"http://we.localhost/",
 	} {
 		req := httptest.NewRequest(http.MethodGet, target, nil)

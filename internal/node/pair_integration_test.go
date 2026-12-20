@@ -178,7 +178,7 @@ func TestPairingFlowAndTunnelInterop(t *testing.T) {
 	if inv.InviteID == "" || inv.Code == "" || inv.Link == "" || !inv.ExpiresAt.After(time.Now()) {
 		t.Fatalf("unexpected invite: %+v", inv)
 	}
-	if !strings.HasPrefix(inv.Link, "well-net://pair?d=") {
+	if !strings.HasPrefix(inv.Link, "we-local://pair?d=") {
 		t.Fatalf("invite link = %q", inv.Link)
 	}
 	if strings.Contains(inv.Link, inv.Code) {

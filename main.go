@@ -50,13 +50,13 @@ var caddyfile []byte
 
 func main() {
 	if err := run(); err != nil {
-		log.Printf("well-net: %v", err)
+		log.Printf("we-local: %v", err)
 		os.Exit(1)
 	}
 }
 
 func run() error {
-	mygo.App.SetName("well-net")
+	mygo.App.SetName("we-local")
 	port := userprefs.Port()
 
 	dataDir, err := pocketBaseDataDir()
@@ -384,18 +384,18 @@ func registerPairRoutes(r *router.Router[*core.RequestEvent], svc *pair.Service)
 	if svc == nil {
 		return
 	}
-	r.POST("/api/wellnet/pair/invite", func(e *core.RequestEvent) error {
+	r.POST("/api/welocal/pair/invite", func(e *core.RequestEvent) error {
 		svc.ServeInvite(e.Response, e.Request)
 		return nil
 	})
-	r.POST("/api/wellnet/pair/join", func(e *core.RequestEvent) error {
+	r.POST("/api/welocal/pair/join", func(e *core.RequestEvent) error {
 		svc.ServeJoin(e.Response, e.Request)
 		return nil
 	})
 }
 
 // installInitialSuperuser is PocketBase's InstallerFunc. It runs only when no
-// real superuser exists yet and creates the well-net admin account.
+// real superuser exists yet and creates the we-local admin account.
 func installInitialSuperuser(app core.App, _ *core.Record, _ string) error {
 	col, err := app.FindCachedCollectionByNameOrId(core.CollectionNameSuperusers)
 	if err != nil {
@@ -461,7 +461,7 @@ func findInitialSuperuser(app core.App) (*core.Record, error) {
 // the built-in collection API rules can be used without a token.
 func bindLoopbackSuperuser(r *router.Router[*core.RequestEvent], app core.App) {
 	r.Bind(&hook.Handler[*core.RequestEvent]{
-		Id: "wellnetLoopbackSuperuser",
+		Id: "welocalLoopbackSuperuser",
 		Func: func(e *core.RequestEvent) error {
 			if e.Auth == nil && isLoopbackRemote(e.Request) {
 				su, err := findInitialSuperuser(app)

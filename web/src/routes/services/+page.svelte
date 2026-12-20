@@ -219,13 +219,13 @@
 </script>
 
 <svelte:head>
-	<title>服务 · well-net</title>
+	<title>服务 · we-local</title>
 </svelte:head>
 
 <div class="space-y-6">
 	<header class="flex flex-wrap items-start justify-between gap-4">
 		<div class="space-y-2">
-			<p class="text-xs font-medium uppercase tracking-widest text-brand-600 dark:text-brand-400">well-net</p>
+			<p class="text-xs font-medium uppercase tracking-widest text-brand-600 dark:text-brand-400">we-local</p>
 			<h1 class="text-2xl font-semibold tracking-tight sm:text-3xl">服务</h1>
 			<p class="text-sm text-slate-600 dark:text-slate-400">
 				配置对外暴露的本机服务与主页反代，变更后自动热重载 Caddy 路由。

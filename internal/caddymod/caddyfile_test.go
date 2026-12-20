@@ -24,7 +24,7 @@ func TestCaddyfileAdapts(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := string(cfg)
-	for _, want := range []string{"wellnet_pb", "wellnet_web", "wellnet_home", "wellnet_tunnel", "*.*.we.localhost"} {
+	for _, want := range []string{"welocal_pb", "welocal_web", "welocal_home", "welocal_tunnel", "*.*.we.localhost"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("adapted config missing %q", want)
 		}

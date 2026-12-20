@@ -37,7 +37,7 @@ func setupPlatformUI(st *store.Store, settings *appSettings, service *localServi
 	})
 	mygo.App.WhenReady(func() {
 		win := mygo.NewWindow(mygo.WindowOptions{
-			Title:   "well-net",
+			Title:   "we-local",
 			Width:   400,
 			Height:  720,
 			Content: ui.View(mobileui.View(model)),
@@ -66,7 +66,7 @@ func startBackgroundKeeper() {
 		log.Printf("启动 Android 前台服务失败: %v", err)
 		return
 	}
-	if err := k.Start("well-net", "正在后台运行，保持本地服务与隧道可访问"); err != nil {
+	if err := k.Start("we-local", "正在后台运行，保持本地服务与隧道可访问"); err != nil {
 		log.Printf("启动 Android 前台服务失败: %v", err)
 		return
 	}

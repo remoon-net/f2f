@@ -106,7 +106,7 @@ func listView(m *Model) {
 	})
 	ui.Column().Style(pageStyle).Children(func() {
 		ui.Row().Style(headStyle).Children(func() {
-			ui.Text("well-net").Style(pageTitle).Role(ui.RoleHeading)
+			ui.Text("we-local").Style(pageTitle).Role(ui.RoleHeading)
 			ui.Spacer()
 			if m.settings.GetPort != nil && m.settings.SetPort != nil {
 				ui.Button("设置").OnClick(m.openSettings)

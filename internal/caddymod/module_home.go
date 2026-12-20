@@ -15,16 +15,16 @@ import (
 
 func init() {
 	caddy.RegisterModule(Home{})
-	httpcaddyfile.RegisterHandlerDirective("wellnet_home", parseHome)
-	httpcaddyfile.RegisterDirectiveOrder("wellnet_home", httpcaddyfile.Before, "reverse_proxy")
+	httpcaddyfile.RegisterHandlerDirective("welocal_home", parseHome)
+	httpcaddyfile.RegisterDirectiveOrder("welocal_home", httpcaddyfile.Before, "reverse_proxy")
 }
 
-// Home serves we.localhost's homepage and the fixed well-net discovery endpoint.
+// Home serves we.localhost's homepage and the fixed we-local discovery endpoint.
 type Home struct{}
 
 func (Home) CaddyModule() caddy.ModuleInfo {
 	return caddy.ModuleInfo{
-		ID:  "http.handlers.wellnet_home",
+		ID:  "http.handlers.welocal_home",
 		New: func() caddy.Module { return new(Home) },
 	}
 }
@@ -34,7 +34,7 @@ func (*Home) Provision(caddy.Context) error { return nil }
 func (m *Home) ServeHTTP(w http.ResponseWriter, r *http.Request, _ caddyhttp.Handler) error {
 	rt := getRuntime()
 	host := requestHostname(r)
-	isDiscovery := host == "we.localhost" && r.URL.Path == "/.well-known/well-net.json"
+	isDiscovery := host == "we.localhost" && r.URL.Path == "/.well-known/we-local.json"
 	if !isDiscovery && host != "we.localhost" && strings.HasSuffix(host, ".we-net.localhost") {
 		writeJSONError(w, http.StatusNotFound, "service_not_configured", "服务未配置")
 		return nil
@@ -87,11 +87,11 @@ func writeHomePage(w http.ResponseWriter, info HomeInfo) {
 		title = info.Name
 	}
 	if title == "" {
-		title = "well-net"
+		title = "we-local"
 	}
 	bio := info.Profile.Bio
 	if bio == "" {
-		bio = "well-net 主页"
+		bio = "we-local 主页"
 	}
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")

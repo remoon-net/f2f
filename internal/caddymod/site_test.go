@@ -42,11 +42,11 @@ func TestBuildCaddyfileWithServices(t *testing.T) {
 		t.Fatalf("BuildCaddyfile: %v", err)
 	}
 	text := string(content)
-	if !strings.Contains(text, "@wellknown path /.well-known/well-net.json") {
+	if !strings.Contains(text, "@wellknown path /.well-known/we-local.json") {
 		t.Errorf("generated Caddyfile missing well-known route:\n%s", text)
 	}
-	if strings.Index(text, "wellnet_home") > strings.Index(text, "reverse_proxy http://127.0.0.1:9000") {
-		t.Errorf("wellnet_home must be routed before homepage reverse_proxy:\n%s", text)
+	if strings.Index(text, "welocal_home") > strings.Index(text, "reverse_proxy http://127.0.0.1:9000") {
+		t.Errorf("welocal_home must be routed before homepage reverse_proxy:\n%s", text)
 	}
 	if !strings.Contains(text, "http://blog.we-net.localhost:7799") || !strings.Contains(text, "http://docs.we-net.localhost:7799") {
 		t.Errorf("generated Caddyfile missing service blocks:\n%s", text)
@@ -86,7 +86,7 @@ func TestBuildCaddyfileWithServices(t *testing.T) {
 		"docs.we-net.localhost",
 		"unix//tmp/well-docs.sock",
 		"127.0.0.1:9000",
-		"/.well-known/well-net.json",
+		"/.well-known/we-local.json",
 	} {
 		if !strings.Contains(adapted, want) {
 			t.Errorf("adapted config missing %q", want)
@@ -107,7 +107,7 @@ func TestBuildCaddyfileWithoutHomeService(t *testing.T) {
 		t.Errorf("generated Caddyfile should keep default homepage:\n%s", text)
 	}
 	adapted := adaptCaddyfile(t, content)
-	if !strings.Contains(adapted, "wellnet_home") || !strings.Contains(adapted, "blog.we-net.localhost") {
+	if !strings.Contains(adapted, "welocal_home") || !strings.Contains(adapted, "blog.we-net.localhost") {
 		t.Errorf("adapted config missing expected handlers")
 	}
 }

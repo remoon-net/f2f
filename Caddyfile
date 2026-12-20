@@ -9,11 +9,11 @@ http://we-net.localhost:7799 {
 
 	@pb path /api /api/* /_ /_/*
 	route @pb {
-		wellnet_pb
+		welocal_pb
 	}
 
 	route {
-		wellnet_web
+		welocal_web
 	}
 }
 
@@ -21,17 +21,17 @@ http://we.localhost:7799 {
 	bind 127.0.0.1
 
 	route {
-		wellnet_home
+		welocal_home
 	}
 }
 
 # 自己暴露的服务：后续由配置生成本机 upstream 的 reverse_proxy，
-# 骨架阶段由 wellnet_home 返回“服务未配置”。
+# 骨架阶段由 welocal_home 返回“服务未配置”。
 http://*.we-net.localhost:7799 {
 	bind 127.0.0.1
 
 	route {
-		wellnet_home
+		welocal_home
 	}
 }
 
@@ -39,7 +39,7 @@ http://*.we.localhost:7799 {
 	bind 127.0.0.1
 
 	route {
-		wellnet_tunnel
+		welocal_tunnel
 	}
 }
 
@@ -47,6 +47,6 @@ http://*.*.we.localhost:7799 {
 	bind 127.0.0.1
 
 	route {
-		wellnet_tunnel
+		welocal_tunnel
 	}
 }

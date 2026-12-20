@@ -141,7 +141,7 @@ func TestLinkRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatalf("FormatLink: %v", err)
 	}
-	if !strings.HasPrefix(link, "well-net://pair?d=") {
+	if !strings.HasPrefix(link, "we-local://pair?d=") {
 		t.Fatalf("link = %q", link)
 	}
 	got, err := ParseLink(link)
@@ -164,18 +164,18 @@ func TestLinkRoundTrip(t *testing.T) {
 	if _, err := ParseLink("http://pair?d=" + base64.RawURLEncoding.EncodeToString([]byte("{}"))); !errors.Is(err, ErrInvalidLink) {
 		t.Fatalf("bad scheme err = %v", err)
 	}
-	if _, err := ParseLink("well-net://pair"); !errors.Is(err, ErrInvalidLink) {
+	if _, err := ParseLink("we-local://pair"); !errors.Is(err, ErrInvalidLink) {
 		t.Fatalf("missing payload err = %v", err)
 	}
-	if _, err := ParseLink("well-net://pair?d=!!!"); !errors.Is(err, ErrInvalidLink) {
+	if _, err := ParseLink("we-local://pair?d=!!!"); !errors.Is(err, ErrInvalidLink) {
 		t.Fatalf("bad encoding err = %v", err)
 	}
 	badVersion := base64.RawURLEncoding.EncodeToString([]byte(`{"v":9,"id":"x","public_key":"` + pub + `","secret":"s"}`))
-	if _, err := ParseLink("well-net://pair?d=" + badVersion); !errors.Is(err, ErrUnsupportedVersion) {
+	if _, err := ParseLink("we-local://pair?d=" + badVersion); !errors.Is(err, ErrUnsupportedVersion) {
 		t.Fatalf("bad version err = %v", err)
 	}
 	missingID := base64.RawURLEncoding.EncodeToString([]byte(`{"v":1,"public_key":"` + pub + `","secret":"s"}`))
-	if _, err := ParseLink("well-net://pair?d=" + missingID); !errors.Is(err, ErrInvalidLink) {
+	if _, err := ParseLink("we-local://pair?d=" + missingID); !errors.Is(err, ErrInvalidLink) {
 		t.Fatalf("missing id err = %v", err)
 	}
 }

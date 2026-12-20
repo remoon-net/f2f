@@ -17,8 +17,8 @@ import type {
 const FRIENDS_URL = '/api/collections/friends/records';
 const SERVICES_URL = '/api/collections/services/records';
 const SETTINGS_URL = '/api/collections/settings/records';
-const PAIR_INVITE_URL = '/api/wellnet/pair/invite';
-const PAIR_JOIN_URL = '/api/wellnet/pair/join';
+const PAIR_INVITE_URL = '/api/welocal/pair/invite';
+const PAIR_JOIN_URL = '/api/welocal/pair/join';
 
 export class ApiError extends Error {
 	readonly status: number;

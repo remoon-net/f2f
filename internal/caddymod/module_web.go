@@ -10,8 +10,8 @@ import (
 
 func init() {
 	caddy.RegisterModule(Web{})
-	httpcaddyfile.RegisterHandlerDirective("wellnet_web", parseWeb)
-	httpcaddyfile.RegisterDirectiveOrder("wellnet_web", httpcaddyfile.Before, "reverse_proxy")
+	httpcaddyfile.RegisterHandlerDirective("welocal_web", parseWeb)
+	httpcaddyfile.RegisterDirectiveOrder("welocal_web", httpcaddyfile.Before, "reverse_proxy")
 }
 
 // Web serves the embedded SvelteKit static build.
@@ -19,7 +19,7 @@ type Web struct{}
 
 func (Web) CaddyModule() caddy.ModuleInfo {
 	return caddy.ModuleInfo{
-		ID:  "http.handlers.wellnet_web",
+		ID:  "http.handlers.welocal_web",
 		New: func() caddy.Module { return new(Web) },
 	}
 }
