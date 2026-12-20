@@ -563,3 +563,58 @@ func TestFriendServicesRouteRegistered(t *testing.T) {
 		t.Fatalf("missing friend status = %d, body = %s", status, raw)
 	}
 }
+
+func TestServiceCaddyfileValidatedBeforeSave(t *testing.T) {
+	app := newTestPB(t)
+	st := store.New(app)
+	if err := st.EnsureDefaults(); err != nil {
+		t.Fatalf("EnsureDefaults: %v", err)
+	}
+	if err := installInitialSuperuser(app, nil, ""); err != nil {
+		t.Fatalf("installInitialSuperuser: %v", err)
+	}
+	st.SetServiceConfigValidator(newServiceConfigValidator(caddyfile, func() int { return 7799 }))
+	mux := newLoopbackMux(t, app)
+
+	const loopback = "127.0.0.1:40000"
+	status, raw := doPBRequest(t, mux, http.MethodPost, "/api/collections/services/records", loopback, map[string]any{
+		"name":      "bad-config",
+		"caddyfile": "not_a_real_directive foo",
+	})
+	if status != http.StatusBadRequest {
+		t.Fatalf("invalid caddyfile status = %d, want 400; body = %s", status, raw)
+	}
+	var pbErr struct {
+		Data map[string]any `json:"data"`
+	}
+	if err := json.Unmarshal(raw, &pbErr); err != nil {
+		t.Fatalf("decode error: %v; body = %s", err, raw)
+	}
+	if _, ok := pbErr.Data["caddyfile"]; !ok {
+		t.Fatalf("validation error missing data.caddyfile: %s", raw)
+	}
+	status, raw = doPBRequest(t, mux, http.MethodGet, "/api/collections/services/records", loopback, nil)
+	if status != http.StatusOK || !strings.Contains(string(raw), `"totalItems":0`) {
+		t.Fatalf("invalid service should not be saved: status = %d, body = %s", status, raw)
+	}
+
+	status, raw = doPBRequest(t, mux, http.MethodPost, "/api/collections/services/records", loopback, map[string]any{
+		"name":      "good-config",
+		"caddyfile": `respond "ok"`,
+	})
+	if status != http.StatusOK {
+		t.Fatalf("valid caddyfile status = %d, body = %s", status, raw)
+	}
+	var created struct {
+		ID string `json:"id"`
+	}
+	if err := json.Unmarshal(raw, &created); err != nil || created.ID == "" {
+		t.Fatalf("decode created service: %v; body = %s", err, raw)
+	}
+	status, raw = doPBRequest(t, mux, http.MethodPatch, "/api/collections/services/records/"+created.ID, loopback, map[string]any{
+		"caddyfile": `bad_directive "nope"`,
+	})
+	if status != http.StatusBadRequest || !strings.Contains(string(raw), `"caddyfile"`) {
+		t.Fatalf("invalid patch status = %d, body = %s", status, raw)
+	}
+}

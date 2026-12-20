@@ -725,3 +725,61 @@ func TestLinkersAPIAndValidation(t *testing.T) {
 		t.Fatalf("remaining linkers = %#v", remaining)
 	}
 }
+
+func TestServicesCaddyfileField(t *testing.T) {
+	env := newTestEnv(t)
+
+	col, err := env.app.FindCollectionByNameOrId(servicesCollection)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := col.Fields.GetByName("caddyfile").(*core.TextField); !ok {
+		t.Fatalf("services.caddyfile field missing or wrong type")
+	}
+	upstream, ok := col.Fields.GetByName("upstream").(*core.TextField)
+	if !ok || upstream.Required {
+		t.Fatalf("services.upstream should be optional, got %#v", upstream)
+	}
+
+	status, raw := env.do(t, http.MethodPost, "/api/collections/services/records", map[string]any{
+		"name":      "static",
+		"caddyfile": "file_server /srv/static",
+	})
+	if status != http.StatusOK {
+		t.Fatalf("create caddyfile-only service status = %d, body = %s", status, raw)
+	}
+	created := decodeMap(t, raw)
+	if created["caddyfile"] != "file_server /srv/static" || created["upstream"] != "" {
+		t.Fatalf("created service = %#v", created)
+	}
+	id, _ := created["id"].(string)
+
+	enabled, err := env.st.ListEnabledServices()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(enabled) != 1 || enabled[0].Caddyfile != "file_server /srv/static" || enabled[0].Upstream != "" {
+		t.Fatalf("ListEnabledServices = %+v", enabled)
+	}
+
+	status, raw = env.do(t, http.MethodPost, "/api/collections/services/records", map[string]any{
+		"name": "nothing",
+	})
+	assertValidationField(t, status, raw, "upstream")
+
+	status, raw = env.do(t, http.MethodPatch, "/api/collections/services/records/"+id, map[string]any{
+		"caddyfile": "respond \"ok\"",
+		"upstream":  "",
+	})
+	if status != http.StatusOK {
+		t.Fatalf("patch caddyfile status = %d, body = %s", status, raw)
+	}
+	if decodeMap(t, raw)["caddyfile"] != "respond \"ok\"" {
+		t.Fatalf("patched caddyfile = %s", raw)
+	}
+
+	status, raw = env.do(t, http.MethodPatch, "/api/collections/services/records/"+id, map[string]any{
+		"caddyfile": "respond \"ok\"\u0000",
+	})
+	assertValidationField(t, status, raw, "caddyfile")
+}

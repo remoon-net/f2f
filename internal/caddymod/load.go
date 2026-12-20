@@ -9,7 +9,20 @@ import (
 	"github.com/caddyserver/caddy/v2/caddyconfig"
 	_ "github.com/caddyserver/caddy/v2/modules/caddyhttp"
 	_ "github.com/caddyserver/caddy/v2/modules/caddyhttp/reverseproxy"
+	_ "github.com/caddyserver/caddy/v2/modules/standard"
 )
+
+// ValidateCaddyfile checks that a Caddyfile can be adapted without loading it.
+func ValidateCaddyfile(content []byte) error {
+	adapter := caddyconfig.GetAdapter("caddyfile")
+	if adapter == nil {
+		return errors.New("caddyfile adapter 未注册")
+	}
+	if _, _, err := adapter.Adapt(content, nil); err != nil {
+		return fmt.Errorf("解析 Caddyfile 失败: %w", err)
+	}
+	return nil
+}
 
 // LoadCaddyfile adapts a Caddyfile and loads it as the active Caddy config.
 func LoadCaddyfile(content []byte) error {

@@ -36,7 +36,7 @@ well-f2f 的桌面 GUI 前端：Go 单程序。内嵌 Caddy 作唯一路由前�
 - 好友管理：列表展示 alias、display_name、has_psk、enabled、whip_urls、identity_public（不展示 `identity_private`/`psk`）；点击好友进入 `/friends/<alias>/services/` 查看其提供的服务（含加载/空/错误态，展示服务名/标题/描述与访问地址 `http://<service>.<alias>.we.localhost:<端口>`）；添加好友表单（`/friends/new/`，alias、display_name、peer_public、psk/pairing_code 至少一个、whip_urls、enabled）；配对（`/friends/pair/invite/`、`/friends/pair/join/`）；启停、`do_action=reconnect/disconnect`、删除（确认）；PB 字段校验错误按字段展示
 - 页面内选项与子视图各有独立子路径（添加、配对邀请/加入、好友服务、服务新增/编辑、Linker 新增/编辑），支持刷新与浏览器后退/前进
 - 主页设置：settings 的 `name` 与 `profile`（title/bio/avatar）表单，PATCH KV 行
-- 服务管理：列表/新增/编辑/删除/启停；特殊 `@` 主页服务标注说明；显示访问地址 `http://<name>.we-net.localhost:7799`；支持 `do_action=reload`
+- 服务管理：列表/新增/编辑/删除/启停；特殊 `@` 主页服务标注说明；显示访问地址 `http://<name>.we-net.localhost:7799`；支持 `do_action=reload`；支持 `caddyfile` 自定义配置声明（留空时默认 `reverse_proxy upstream`）
 - 连接器管理（linkers）：列表展示 name、禁用/配置态（status）、linker URL、whip URL；新增/编辑（name、linker、whip、disabled）、启停、删除（确认）、`do_action=reconnect/disconnect`；PB 字段校验错误按字段展示
 - 所有变更成功后刷新数据并反馈结果
 
@@ -87,7 +87,7 @@ well-f2f 的桌面 GUI 前端：Go 单程序。内嵌 Caddy 作唯一路由前�
   - `/`（进入管理面板的首页）展示好友列表（alias、display_name、has_psk、enabled、whip_urls、identity_public），响应不含 `identity_private`/`psk`；可启停、删除、触发 `reconnect`/`disconnect`；点击好友进入 `/friends/<alias>/services/` 查看其提供的服务（服务名/标题/描述与访问地址，含加载/空/错误态）；添加好友与配对有独立路径并支持刷新/后退；唯一冲突、格式错误、`psk`/`pairing_code` 至少一个等 PB 校验错误按字段展示
   - `/friends/new/` 添加好友；`/friends/pair/invite/` 生成邀请、`/friends/pair/join/` 加入邀请（`/friends/` 跳转 `/`，`/friends/pair/` 跳转 `/friends/pair/invite/`）
   - `/home/` 可读取并 PATCH settings 的 `name`/`profile`，保存后 well-known 与主页立即反映变化
-  - `/services/` 可列表、启停、删除、重载服务；`/services/new/` 新增与 `/services/<name>/edit/` 编辑（`@` 用 `%40` 编码）有独立路径；`@` 特殊主页服务有标注，显示访问地址，`do_action=reload` 后字段清空且路由生效
+  - `/services/` 可列表、启停、删除、重载服务；`/services/new/` 新增与 `/services/<name>/edit/` 编辑（`@` 用 `%40` 编码）有独立路径；支持 upstream 与 Caddyfile 配置声明（留空 Caddyfile 时默认 `reverse_proxy upstream`，填写后替代默认路由）；`@` 特殊主页服务有标注，显示访问地址，`do_action=reload` 后字段清空且路由生效
   - `/linkers/` 可列表、启停、删除、触发 `reconnect`/`disconnect`；`/linkers/new/` 新增与 `/linkers/<id>/edit/` 编辑（name、linker、whip、disabled）；校验错误按字段展示，status 展示配置态
   - 覆盖常态/空/加载/错误/禁用状态，响应式且键盘可操作；`pnpm -C web check`、`pnpm -C web build` 与仓库全量检查通过；启动后手动验证页面与 API 交互正常
 - AC-4（阶段 4）：
@@ -161,9 +161,10 @@ well-f2f 的桌面 GUI 前端：Go 单程序。内嵌 Caddy 作唯一路由前�
   - `identity_private` 与 `psk` 字段 `hidden`：内置 API 响应不返回，仅 superuser 可写入
   - `do_action`（select，可选，枚举 `reconnect`/`disconnect`）：执行类操作入口，见「do_action 机制」；阶段 2 生效
 - `services`（我暴露的服务）
-  - `name`（唯一，`^(@|[a-z0-9-]{1,32})$`，对应 `<service>.we-net.localhost`；特殊名 `@` 表示主页服务，反代其 upstream 作为 `we.localhost` 主页）
+  - `name`（唯一，`^(@|[a-z0-9-]{1,32})$`，对应 `<service>.we-net.localhost`；特殊名 `@` 表示主页服务，反代其 upstream 或执行其 Caddyfile 配置作为 `we.localhost` 主页）
   - `title` / `description`
-  - `upstream`：本机上游（`host:port` / `http(s)://host:port` / `unix//path`）
+  - `upstream`：本机上游（`host:port` / `http(s)://host:port` / `unix//path`）；未填写 `caddyfile` 时必填
+  - `caddyfile`（text，可选，≤8192）：直接保存 Caddyfile 式配置声明（站点块内指令，如 `reverse_proxy ...`、`handle ... { ... }`、`file_server ...`）；为空时默认生成 `reverse_proxy <upstream>`，非空时替代默认路由声明
   - `enabled`（默认 true）
   - `do_action`（select，可选，枚举 `reload`）：执行类操作入口，见「do_action 机制」；阶段 2 生效
 
@@ -180,8 +181,8 @@ POST   /api/collections/friends/records           {alias, display_name?, peer_pu
 PATCH  /api/collections/friends/records/{id}      {display_name?, peer_public?, psk?, pairing_code?, whip_urls?, enabled?}
 DELETE /api/collections/friends/records/{id}
 GET    /api/collections/services/records
-POST   /api/collections/services/records          {name, title?, description?, upstream, enabled?}
-PATCH  /api/collections/services/records/{id}     {title?, description?, upstream?, enabled?}
+POST   /api/collections/services/records          {name, title?, description?, upstream?, caddyfile?, enabled?}（upstream 与 caddyfile 至少一个）
+PATCH  /api/collections/services/records/{id}     {title?, description?, upstream?, caddyfile?, enabled?}
 DELETE /api/collections/services/records/{id}
 GET    /api/collections/linkers/records
 POST   /api/collections/linkers/records           {name?, disabled?, status?, linker, whip?}
@@ -201,8 +202,10 @@ DELETE /api/collections/linkers/records/{id}
   - `linkers`：`disabled=false` → `sdk.SetLinkURLs`；`status` 写配置态（`connecting` / `stopped` / `disabled`；sdk 不暴露实时连接状态，阶段 2 不做实时回写）
   - `do_action`：`reconnect` 重建对应连接；`disconnect` 断开/移除对应连接；`services` 的 `reload` 重建路由并热重载；保存后字段清空
 - Caddy 路由生成（Caddyfile 唯一配置中心，变更走 `caddy.Load`）：
-  - 启用 `<name>` → `http://<name>.we-net.localhost:7799` 反代到其 upstream
-  - 启用 `@` → `http://we.localhost:7799` 主页反代到其 upstream，保留 `/.well-known/we-local.json` 由 `welocal_home` 优先处理；未启用 `@` 时主页由 `welocal_home` 提供
+  - 启用 `<name>` → `http://<name>.we-net.localhost:7799`：`caddyfile` 为空时默认 `route { reverse_proxy <upstream> }`；填写 `caddyfile` 时将该声明原样缩进放入站点块（不再生成默认 `reverse_proxy`）
+  - 启用 `@` → `http://we.localhost:7799` 主页：`caddyfile` 为空时默认反代其 upstream，填写时使用其 `caddyfile` 声明，均保留 `/.well-known/we-local.json` 由 `welocal_home` 优先处理；未启用 `@` 时主页由 `welocal_home` 提供
+  - Caddy 标准模块随应用注册（支持 `file_server`、`handle`、`respond` 等标准指令）
+  - 服务保存前（create/update validate hook）用当前全部启用服务 + 候选记录生成完整 Caddyfile 并通过 Caddyfile adapter 校验，非法配置返回 400（字段 `caddyfile`/`upstream`）且不写入数据库；热重载加载失败仍保留旧配置
 - 入站分发：sdk 服务键 `home` 对应本机 `we.localhost:7799`，各启用 service 键对应 `<name>.we-net.localhost:7799`；入站 handler 重写 Host 后转发本机 Caddy
 
 ### do_action 机制（执行类操作统一入口，参考 go-onebots）

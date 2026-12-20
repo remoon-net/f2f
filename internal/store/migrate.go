@@ -22,6 +22,8 @@ const (
 	labelPattern       = `^[a-z0-9-]{1,32}$`
 	serviceNamePattern = `^(@|[a-z0-9-]{1,32})$`
 	hex32Pattern       = `^[0-9a-f]{64}$`
+
+	serviceCaddyfileMax = 8192
 )
 
 func init() {
@@ -59,7 +61,8 @@ func migrateUp(app core.App) error {
 		&core.TextField{Name: "name", Required: true, Min: 1, Max: 32, Pattern: serviceNamePattern},
 		&core.TextField{Name: "title", Max: 100},
 		&core.TextField{Name: "description", Max: 2000},
-		&core.TextField{Name: "upstream", Required: true, Max: 500},
+		&core.TextField{Name: "upstream", Max: 500},
+		&core.TextField{Name: "caddyfile", Max: serviceCaddyfileMax},
 		&core.BoolField{Name: "enabled"},
 		&core.SelectField{Name: "do_action", Values: []string{actionReload}},
 		&core.AutodateField{Name: "created", OnCreate: true},

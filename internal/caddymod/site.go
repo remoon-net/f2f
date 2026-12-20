@@ -15,8 +15,9 @@ const (
 
 // ServiceRoute describes one enabled exposed service.
 type ServiceRoute struct {
-	Name     string
-	Upstream string
+	Name      string
+	Upstream  string
+	Caddyfile string
 }
 
 type ServiceRouteProvider func() ([]ServiceRoute, error)
@@ -29,33 +30,25 @@ func BuildCaddyfile(base []byte, services []ServiceRoute, port int) ([]byte, err
 	if port < 1 || port > 65535 {
 		return nil, fmt.Errorf("端口 %d 无效", port)
 	}
-	homeUpstream := ""
+	var homeRoute ServiceRoute
+	hasHome := false
 	serviceRoutes := make([]ServiceRoute, 0, len(services))
 	seen := make(map[string]struct{}, len(services))
 	for _, svc := range services {
-		name := strings.TrimSpace(svc.Name)
-		upstream := strings.TrimSpace(svc.Upstream)
-		if name == "" {
-			return nil, errors.New("service name 不能为空")
+		route, err := normalizeServiceRoute(svc)
+		if err != nil {
+			return nil, err
 		}
-		if upstream == "" {
-			return nil, fmt.Errorf("service %q upstream 不能为空", name)
-		}
-		if strings.ContainsAny(name, " \t\r\n{}") {
-			return nil, fmt.Errorf("service name %q 含非法字符", name)
-		}
-		if strings.ContainsAny(upstream, "\r\n") {
-			return nil, fmt.Errorf("service %q upstream 含换行", name)
-		}
-		if _, dup := seen[name]; dup {
+		if _, dup := seen[route.Name]; dup {
 			continue
 		}
-		seen[name] = struct{}{}
-		if name == homeServiceName {
-			homeUpstream = upstream
+		seen[route.Name] = struct{}{}
+		if route.Name == homeServiceName {
+			homeRoute = route
+			hasHome = true
 			continue
 		}
-		serviceRoutes = append(serviceRoutes, svc)
+		serviceRoutes = append(serviceRoutes, route)
 	}
 	sort.Slice(serviceRoutes, func(i, j int) bool { return serviceRoutes[i].Name < serviceRoutes[j].Name })
 
@@ -63,9 +56,9 @@ func BuildCaddyfile(base []byte, services []ServiceRoute, port int) ([]byte, err
 	if port != defaultPort {
 		text = strings.ReplaceAll(text, fmt.Sprintf(":%d", defaultPort), fmt.Sprintf(":%d", port))
 	}
-	if homeUpstream != "" {
+	if hasHome {
 		var err error
-		text, err = applyHomeUpstream(text, homeUpstream, port)
+		text, err = applyHomeRoute(text, homeRoute, port)
 		if err != nil {
 			return nil, err
 		}
@@ -73,15 +66,60 @@ func BuildCaddyfile(base []byte, services []ServiceRoute, port int) ([]byte, err
 	var b strings.Builder
 	b.WriteString(text)
 	for _, svc := range serviceRoutes {
-		name := strings.TrimSpace(svc.Name)
-		upstream := strings.TrimSpace(svc.Upstream)
-		fmt.Fprintf(&b, "\n\nhttp://%s.we-net.localhost:%d {\n\tbind 127.0.0.1\n\n\troute {\n\t\treverse_proxy %s\n\t}\n}", name, port, upstream)
+		fmt.Fprintf(&b, "\n\nhttp://%s.we-net.localhost:%d {\n\tbind 127.0.0.1\n\n%s\n}", svc.Name, port, siteBlockBody(svc))
 	}
 	b.WriteString("\n")
 	return []byte(b.String()), nil
 }
 
-func applyHomeUpstream(text, upstream string, port int) (string, error) {
+func normalizeServiceRoute(svc ServiceRoute) (ServiceRoute, error) {
+	name := strings.TrimSpace(svc.Name)
+	if name == "" {
+		return ServiceRoute{}, errors.New("service name 不能为空")
+	}
+	if strings.ContainsAny(name, " \t\r\n{}") {
+		return ServiceRoute{}, fmt.Errorf("service name %q 含非法字符", name)
+	}
+	upstream := strings.TrimSpace(svc.Upstream)
+	caddyfile := normalizeCaddyfile(svc.Caddyfile)
+	if upstream == "" && caddyfile == "" {
+		return ServiceRoute{}, fmt.Errorf("service %q upstream 与 caddyfile 至少填写一个", name)
+	}
+	if strings.ContainsAny(upstream, "\r\n") {
+		return ServiceRoute{}, fmt.Errorf("service %q upstream 含换行", name)
+	}
+	if strings.ContainsRune(caddyfile, 0) {
+		return ServiceRoute{}, fmt.Errorf("service %q caddyfile 含空字符", name)
+	}
+	return ServiceRoute{Name: name, Upstream: upstream, Caddyfile: caddyfile}, nil
+}
+
+func normalizeCaddyfile(raw string) string {
+	raw = strings.ReplaceAll(raw, "\r\n", "\n")
+	raw = strings.ReplaceAll(raw, "\r", "\n")
+	return strings.TrimSpace(raw)
+}
+
+func siteBlockBody(route ServiceRoute) string {
+	if route.Caddyfile != "" {
+		return indentBlock(route.Caddyfile, "\t")
+	}
+	return fmt.Sprintf("\troute {\n\t\treverse_proxy %s\n\t}", route.Upstream)
+}
+
+func indentBlock(block, indent string) string {
+	lines := strings.Split(block, "\n")
+	for i, line := range lines {
+		if strings.TrimSpace(line) == "" {
+			lines[i] = ""
+			continue
+		}
+		lines[i] = indent + line
+	}
+	return strings.Join(lines, "\n")
+}
+
+func applyHomeRoute(text string, route ServiceRoute, port int) (string, error) {
 	addr := fmt.Sprintf("http://we.localhost:%d {", port)
 	start := strings.Index(text, addr)
 	if start < 0 {
@@ -117,7 +155,7 @@ func applyHomeUpstream(text, upstream string, port int) (string, error) {
 	if !strings.Contains(block, oldRoute) {
 		return "", errors.New("we.localhost 站点块缺少默认主页路由")
 	}
-	newRoute := fmt.Sprintf("\t@wellknown path /.well-known/we-local.json\n\troute @wellknown {\n\t\twelocal_home\n\t}\n\troute {\n\t\treverse_proxy %s\n\t}", upstream)
+	newRoute := "\t@wellknown path /.well-known/we-local.json\n\troute @wellknown {\n\t\twelocal_home\n\t}\n" + siteBlockBody(route)
 	updated := strings.Replace(block, oldRoute, newRoute, 1)
 	return text[:start] + updated + text[end+1:], nil
 }

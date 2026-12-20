@@ -111,6 +111,7 @@ func run() error {
 	})
 
 	routes := caddymod.NewServiceRouter(caddyfile, newServiceRouteProvider(st), port)
+	st.SetServiceConfigValidator(newServiceConfigValidator(caddyfile, routes.Port))
 	st.OnEvent(func(ev store.Event) error {
 		if ev.Collection != store.CollectionServices {
 			return nil
@@ -146,14 +147,29 @@ func newServiceRouteProvider(st *store.Store) caddymod.ServiceRouteProvider {
 		if err != nil {
 			return nil, err
 		}
-		routes := make([]caddymod.ServiceRoute, 0, len(services))
-		for _, svc := range services {
-			routes = append(routes, caddymod.ServiceRoute{
-				Name:     svc.Name,
-				Upstream: svc.Upstream,
-			})
+		return serviceRoutes(services), nil
+	}
+}
+
+func serviceRoutes(services []store.Service) []caddymod.ServiceRoute {
+	routes := make([]caddymod.ServiceRoute, 0, len(services))
+	for _, svc := range services {
+		routes = append(routes, caddymod.ServiceRoute{
+			Name:      svc.Name,
+			Upstream:  svc.Upstream,
+			Caddyfile: svc.Caddyfile,
+		})
+	}
+	return routes
+}
+
+func newServiceConfigValidator(base []byte, port func() int) store.ServiceConfigValidator {
+	return func(services []store.Service) error {
+		content, err := caddymod.BuildCaddyfile(base, serviceRoutes(services), port())
+		if err != nil {
+			return err
 		}
-		return routes, nil
+		return caddymod.ValidateCaddyfile(content)
 	}
 }
 

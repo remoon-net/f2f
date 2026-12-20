@@ -20,7 +20,7 @@
 			<p class="text-xs font-medium uppercase tracking-widest text-brand-600 dark:text-brand-400">we-local</p>
 			<h1 class="text-2xl font-semibold tracking-tight sm:text-3xl">编辑服务</h1>
 			<p class="text-sm text-slate-600 dark:text-slate-400">
-				修改服务信息或 upstream 后立即生成并热重载路由。
+				修改服务信息、upstream 或 Caddyfile 配置后立即生成并热重载路由。
 			</p>
 		</div>
 		<ButtonLink href="/services/">返回服务列表</ButtonLink>
@@ -37,7 +37,7 @@
 		{#key data.service.id}
 			<Card
 				title={`编辑服务 ${data.service.name === HOME_SERVICE_NAME ? '@' : data.service.name}`}
-				description="修改服务信息或 upstream 后立即生效。"
+				description="修改服务信息、upstream 或 Caddyfile 配置后立即生效。"
 			>
 				<ServiceForm
 					service={data.service}

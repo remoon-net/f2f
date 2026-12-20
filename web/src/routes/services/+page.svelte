@@ -120,7 +120,7 @@
 	>
 		特殊服务名 <code class="rounded bg-brand-500/10 px-1 font-mono">@</code> 表示主页服务，会将
 		<code class="rounded bg-brand-500/10 px-1 font-mono">we.localhost</code>
-		反代到该 upstream；well-known 仍由内置处理。
+		反代到该 upstream 或执行其 Caddyfile 配置；well-known 仍由内置处理。
 	</div>
 
 	{#if data.servicesError}
@@ -208,7 +208,11 @@
 								<div class="space-y-1">
 									<dt class="text-slate-500">Upstream</dt>
 									<dd class="break-all font-mono text-slate-700 dark:text-slate-300">
-										{service.upstream}
+										{#if service.upstream}
+											{service.upstream}
+										{:else}
+											<span class="font-sans text-slate-500">未填写（使用 Caddyfile 配置）</span>
+										{/if}
 									</dd>
 								</div>
 								<div class="space-y-1">
@@ -224,6 +228,15 @@
 										</a>
 									</dd>
 								</div>
+								{#if service.caddyfile}
+									<div class="space-y-1 sm:col-span-2">
+										<dt class="text-slate-500">Caddyfile 配置</dt>
+										<dd>
+											<pre
+												class="overflow-x-auto whitespace-pre-wrap break-words rounded-md border border-slate-200 bg-white p-2 font-mono text-slate-700 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-300">{service.caddyfile}</pre>
+										</dd>
+									</div>
+								{/if}
 							</dl>
 						</li>
 					{/each}

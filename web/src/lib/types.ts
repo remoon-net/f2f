@@ -75,6 +75,7 @@ export interface ServiceRecord {
 	title: string;
 	description: string;
 	upstream: string;
+	caddyfile: string;
 	enabled: boolean;
 	do_action?: string;
 	created?: string;
@@ -85,7 +86,8 @@ export interface ServiceInput {
 	name: string;
 	title?: string;
 	description?: string;
-	upstream: string;
+	upstream?: string;
+	caddyfile?: string;
 	enabled?: boolean;
 }
 

@@ -31,6 +31,7 @@
 			title: service?.title ?? '',
 			description: service?.description ?? '',
 			upstream: service?.upstream ?? '',
+			caddyfile: service?.caddyfile ?? '',
 			enabled: service?.enabled ?? true
 		}))
 	);
@@ -49,6 +50,7 @@
 					title: form.title.trim(),
 					description: form.description.trim(),
 					upstream: form.upstream.trim(),
+					caddyfile: form.caddyfile.trim(),
 					enabled: form.enabled
 				});
 				notifications.success(`已更新服务 ${service.name}`);
@@ -58,6 +60,7 @@
 					title: form.title.trim(),
 					description: form.description.trim(),
 					upstream: form.upstream.trim(),
+					caddyfile: form.caddyfile.trim(),
 					enabled: form.enabled
 				});
 				notifications.success(`已添加服务 ${created.name}`);
@@ -124,7 +127,7 @@
 
 	<div class="space-y-1.5">
 		<label for="service-upstream" class="block text-sm font-medium text-slate-800 dark:text-slate-200">
-			Upstream <span class="text-rose-600 dark:text-rose-400">*</span>
+			Upstream
 		</label>
 		<Input
 			id="service-upstream"
@@ -134,8 +137,33 @@
 			invalid={Boolean(fieldErrors.upstream)}
 			class="font-mono"
 		/>
-		<p class="text-xs text-slate-500">支持 host:port、http(s)://host:port 或 unix//path</p>
+		<p class="text-xs text-slate-500">
+			未填写 Caddyfile 配置时必填，默认生成 reverse_proxy 路由；支持 host:port、http(s)://host:port 或 unix//path
+		</p>
 		<FieldError message={fieldErrors.upstream} />
+	</div>
+
+	<div class="space-y-1.5">
+		<label
+			for="service-caddyfile"
+			class="block text-sm font-medium text-slate-800 dark:text-slate-200"
+		>
+			Caddyfile 配置
+		</label>
+		<Textarea
+			id="service-caddyfile"
+			bind:value={form.caddyfile}
+			placeholder={'handle /api/* {\n\treverse_proxy 127.0.0.1:8080\n}\nhandle {\n\tfile_server /srv/site\n}'}
+			disabled={submitting}
+			invalid={Boolean(fieldErrors.caddyfile)}
+			maxlength={8192}
+			rows={6}
+			class="font-mono text-xs"
+		/>
+		<p class="text-xs text-slate-500">
+			可选；填写后替代默认的 reverse_proxy upstream，作为该服务站点块内的 Caddyfile 指令（支持 handle、file_server、respond 等）
+		</p>
+		<FieldError message={fieldErrors.caddyfile} />
 	</div>
 
 	<div class="space-y-1.5">

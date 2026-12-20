@@ -148,6 +148,16 @@ func validateHostPort(hostport string) error {
 	return nil
 }
 
+func validateCaddyfileSnippet(raw string) error {
+	if strings.ContainsRune(raw, 0) {
+		return validation.NewError("validation_invalid_caddyfile", "caddyfile 不能包含空字符")
+	}
+	if utf8.RuneCountInString(raw) > serviceCaddyfileMax {
+		return validation.NewError("validation_max_text_constraint", "caddyfile 长度不能超过 "+strconv.Itoa(serviceCaddyfileMax))
+	}
+	return nil
+}
+
 func validateStringArrayField(rec *core.Record, field string) error {
 	raw := strings.TrimSpace(rec.GetString(field))
 	if raw == "" || raw == "null" {

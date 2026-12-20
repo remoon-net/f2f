@@ -25,8 +25,13 @@ type Service struct {
 	Title       string `json:"title"`
 	Description string `json:"description"`
 	Upstream    string `json:"upstream"`
+	Caddyfile   string `json:"caddyfile"`
 	Enabled     bool   `json:"enabled"`
 }
+
+// ServiceConfigValidator checks that the candidate service set produces a
+// valid Caddy config before a service record is saved.
+type ServiceConfigValidator func([]Service) error
 
 // Store wires the we-local PocketBase hooks and exposes read helpers for the
 // app handlers. CRUD itself goes through PocketBase's built-in REST API.
@@ -35,6 +40,17 @@ type Store struct {
 
 	handlersMu sync.RWMutex
 	handlers   []EventHandler
+
+	serviceValidatorMu sync.RWMutex
+	serviceValidator   ServiceConfigValidator
+}
+
+// SetServiceConfigValidator installs a validator invoked during service record
+// validation. It receives the enabled services plus the candidate record.
+func (s *Store) SetServiceConfigValidator(fn ServiceConfigValidator) {
+	s.serviceValidatorMu.Lock()
+	s.serviceValidator = fn
+	s.serviceValidatorMu.Unlock()
 }
 
 func New(app core.App) *Store {
@@ -233,13 +249,40 @@ func (s *Store) ListEnabledServices() ([]Service, error) {
 		if !rec.GetBool("enabled") {
 			continue
 		}
-		services = append(services, Service{
-			Name:        rec.GetString("name"),
-			Title:       rec.GetString("title"),
-			Description: rec.GetString("description"),
-			Upstream:    rec.GetString("upstream"),
-			Enabled:     true,
-		})
+		services = append(services, serviceFromRecord(rec))
+	}
+	sort.Slice(services, func(i, j int) bool { return services[i].Name < services[j].Name })
+	return services, nil
+}
+
+func serviceFromRecord(rec *core.Record) Service {
+	return Service{
+		Name:        rec.GetString("name"),
+		Title:       rec.GetString("title"),
+		Description: rec.GetString("description"),
+		Upstream:    rec.GetString("upstream"),
+		Caddyfile:   rec.GetString("caddyfile"),
+		Enabled:     rec.GetBool("enabled"),
+	}
+}
+
+func (s *Store) listServicesForValidation(candidate *core.Record) ([]Service, error) {
+	records, err := s.app.FindAllRecords(servicesCollection)
+	if err != nil {
+		return nil, err
+	}
+	services := make([]Service, 0, len(records)+1)
+	for _, rec := range records {
+		if candidate != nil && rec.Id == candidate.Id {
+			continue
+		}
+		if !rec.GetBool("enabled") {
+			continue
+		}
+		services = append(services, serviceFromRecord(rec))
+	}
+	if candidate != nil {
+		services = append(services, serviceFromRecord(candidate))
 	}
 	sort.Slice(services, func(i, j int) bool { return services[i].Name < services[j].Name })
 	return services, nil

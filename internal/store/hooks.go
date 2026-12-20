@@ -4,7 +4,9 @@ import (
 	"crypto/ecdh"
 	"crypto/rand"
 	"encoding/hex"
+	"fmt"
 	"slices"
+	"strings"
 
 	validation "ganigeorgiev.com/pocketbase/ozzo-validation/v4"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
@@ -156,12 +158,47 @@ func (s *Store) validateFriendRecord(e *core.RecordEvent) error {
 }
 
 func (s *Store) validateServiceRecord(e *core.RecordEvent) error {
-	if upstream := e.Record.GetString("upstream"); upstream != "" {
+	upstream := strings.TrimSpace(e.Record.GetString("upstream"))
+	caddyfile := strings.TrimSpace(e.Record.GetString("caddyfile"))
+	if upstream == "" && caddyfile == "" {
+		return validation.Errors{
+			"upstream": validation.NewError("validation_required_upstream_or_caddyfile", "upstream 与 caddyfile 至少填写一个"),
+		}
+	}
+	if upstream != "" {
 		if err := validateUpstream(upstream); err != nil {
 			return validation.Errors{"upstream": err}
 		}
 	}
+	if caddyfile != "" {
+		if err := validateCaddyfileSnippet(caddyfile); err != nil {
+			return validation.Errors{"caddyfile": err}
+		}
+	}
+	if err := s.validateServiceConfig(e.Record); err != nil {
+		field := "caddyfile"
+		if caddyfile == "" {
+			field = "upstream"
+		}
+		return validation.Errors{
+			field: validation.NewError("validation_invalid_caddyfile", err.Error()),
+		}
+	}
 	return e.Next()
+}
+
+func (s *Store) validateServiceConfig(rec *core.Record) error {
+	s.serviceValidatorMu.RLock()
+	validator := s.serviceValidator
+	s.serviceValidatorMu.RUnlock()
+	if validator == nil {
+		return nil
+	}
+	services, err := s.listServicesForValidation(rec)
+	if err != nil {
+		return fmt.Errorf("读取服务列表失败: %w", err)
+	}
+	return validator(services)
 }
 
 func generateIdentityKeyPair() (privateHex, publicHex string, err error) {

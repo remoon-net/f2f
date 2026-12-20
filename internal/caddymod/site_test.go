@@ -181,3 +181,99 @@ func TestBuildCaddyfileRejectsInvalidService(t *testing.T) {
 		t.Fatal("expected error for newline in upstream")
 	}
 }
+
+func TestBuildCaddyfileCustomDeclarations(t *testing.T) {
+	base := loadBaseCaddyfile(t)
+	content, err := BuildCaddyfile(base, []ServiceRoute{
+		{
+			Name: "blog",
+			Caddyfile: `handle /api/* {
+	reverse_proxy 127.0.0.1:8080
+}
+handle {
+	file_server /srv/blog
+}`,
+		},
+		{
+			Name:      "@",
+			Caddyfile: "reverse_proxy 127.0.0.1:9000",
+		},
+	}, 7799)
+	if err != nil {
+		t.Fatalf("BuildCaddyfile: %v", err)
+	}
+	text := string(content)
+	for _, want := range []string{
+		"http://blog.we-net.localhost:7799 {",
+		"\thandle /api/* {",
+		"\t\treverse_proxy 127.0.0.1:8080",
+		"\t\tfile_server /srv/blog",
+		"@wellknown path /.well-known/we-local.json",
+		"\treverse_proxy 127.0.0.1:9000",
+	} {
+		if !strings.Contains(text, want) {
+			t.Errorf("generated Caddyfile missing %q:\n%s", want, text)
+		}
+	}
+	if strings.Contains(text, "route {\n\t\treverse_proxy 127.0.0.1:8080") {
+		t.Errorf("custom caddyfile should replace default reverse_proxy route:\n%s", text)
+	}
+	adapted := adaptCaddyfile(t, content)
+	for _, want := range []string{
+		"blog.we-net.localhost",
+		"file_server",
+		"127.0.0.1:9000",
+		"/.well-known/we-local.json",
+	} {
+		if !strings.Contains(adapted, want) {
+			t.Errorf("adapted config missing %q", want)
+		}
+	}
+}
+
+func TestBuildCaddyfileCustomOnlyService(t *testing.T) {
+	base := loadBaseCaddyfile(t)
+	content, err := BuildCaddyfile(base, []ServiceRoute{
+		{Name: "static", Caddyfile: "file_server /srv/static"},
+	}, 7799)
+	if err != nil {
+		t.Fatalf("BuildCaddyfile: %v", err)
+	}
+	text := string(content)
+	wantBlock := "http://static.we-net.localhost:7799 {\n\tbind 127.0.0.1\n\n\tfile_server /srv/static\n}"
+	if !strings.Contains(text, wantBlock) {
+		t.Errorf("custom-only service block missing:\n%s", text)
+	}
+	if strings.Contains(text, "route {\n\t\treverse_proxy") {
+		t.Errorf("custom-only service should not use default reverse_proxy route:\n%s", text)
+	}
+	if _, err := BuildCaddyfile(base, []ServiceRoute{{Name: "empty"}}, 7799); err == nil {
+		t.Fatal("expected error when upstream and caddyfile are both empty")
+	}
+	if _, err := BuildCaddyfile(base, []ServiceRoute{{Name: "nul", Caddyfile: "respond \"ok\"\x00"}}, 7799); err == nil {
+		t.Fatal("expected error for NUL in caddyfile")
+	}
+}
+
+func TestValidateCaddyfile(t *testing.T) {
+	base := loadBaseCaddyfile(t)
+	valid, err := BuildCaddyfile(base, []ServiceRoute{
+		{Name: "blog", Upstream: "127.0.0.1:8080"},
+		{Name: "static", Caddyfile: "file_server /srv/static"},
+	}, 7799)
+	if err != nil {
+		t.Fatalf("BuildCaddyfile: %v", err)
+	}
+	if err := ValidateCaddyfile(valid); err != nil {
+		t.Fatalf("ValidateCaddyfile valid config: %v", err)
+	}
+	invalid, err := BuildCaddyfile(base, []ServiceRoute{
+		{Name: "blog", Caddyfile: "not_a_real_directive foo"},
+	}, 7799)
+	if err != nil {
+		t.Fatalf("BuildCaddyfile invalid: %v", err)
+	}
+	if err := ValidateCaddyfile(invalid); err == nil {
+		t.Fatal("ValidateCaddyfile should reject unknown directive")
+	}
+}
