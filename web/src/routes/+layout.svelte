@@ -9,9 +9,9 @@
 
 	const nav = [
 		{ href: '/', label: '好友' },
-		{ href: '/home/', label: '主页设置' },
 		{ href: '/services/', label: '服务' },
-		{ href: '/linkers/', label: '连接器' }
+		{ href: '/linkers/', label: '连接器' },
+		{ href: '/home/', label: '主页设置' }
 	];
 
 	function isActive(href: string, pathname: string): boolean {
