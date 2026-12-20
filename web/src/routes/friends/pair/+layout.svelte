@@ -30,15 +30,15 @@
 
 	<Card title="配对方式" description="选择生成邀请或加入邀请。">
 		<div class="space-y-5">
-			<nav class="flex flex-wrap gap-2" aria-label="配对方式">
+			<nav class="flex flex-wrap gap-6 border-b border-slate-200 dark:border-slate-800" aria-label="配对方式">
 				{#each tabs as tab (tab.href)}
 					{@const active = page.url.pathname === tab.href}
 					<a
 						href={tab.href}
 						aria-current={active ? 'page' : undefined}
-						class="inline-flex h-8 items-center justify-center rounded-lg px-2.5 text-xs font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 {active
-							? 'bg-brand-500 text-white'
-							: 'text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800'}"
+						class="-mb-px inline-flex items-center border-b-2 px-1 pb-2 text-sm font-medium transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 {active
+							? 'border-brand-500 text-brand-700 dark:border-brand-400 dark:text-brand-300'
+							: 'border-transparent text-slate-600 hover:border-slate-300 hover:text-slate-900 dark:text-slate-400 dark:hover:border-slate-600 dark:hover:text-slate-200'}"
 					>
 						{tab.label}
 					</a>

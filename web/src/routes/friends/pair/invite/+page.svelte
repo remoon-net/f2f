@@ -106,7 +106,7 @@
 			需要至少一个启用且填写了 whip 地址的 linker。生成后好友需在 5 分钟内输入 6 位配对码完成配对。
 		</p>
 		<Button variant="primary" loading={generating} onclick={() => void generateInvite()}>
-			生成邀请
+			生成邀请链接
 		</Button>
 	</div>
 {:else}
@@ -164,7 +164,7 @@
 
 			<div class="flex flex-wrap items-center gap-3">
 				<Button variant="secondary" loading={generating} onclick={() => void generateInvite()}>
-					重新生成邀请
+					重新生成邀请链接
 				</Button>
 				<p class="text-xs text-slate-500">
 					请把链接与 6 位配对码分别发给好友；配对码不包含在链接中。
