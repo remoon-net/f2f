@@ -1,12 +1,6 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
-	import {
-		deleteFriend,
-		errorMessage,
-		listFriends,
-		runFriendAction,
-		updateFriend
-	} from '#lib/api.js';
+	import { invalidate } from '$app/navigation';
+	import { deleteFriend, errorMessage, runFriendAction, updateFriend } from '#lib/api.js';
 	import { notifications } from '#lib/notifications.svelte.js';
 	import type { FriendRecord } from '#lib/types.js';
 	import Button from '#lib/components/Button.svelte';
@@ -14,12 +8,11 @@
 	import Card from '#lib/components/Card.svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
-	import LoadingState from '#lib/components/LoadingState.svelte';
 	import Switch from '#lib/components/Switch.svelte';
+	import type { PageProps } from './$types';
 
-	let friends = $state<FriendRecord[]>([]);
-	let loading = $state(true);
-	let loadError = $state<string | null>(null);
+	let { data }: PageProps = $props();
+
 	let pending = $state<Record<string, boolean>>({});
 
 	let deleteTarget = $state<FriendRecord | null>(null);
@@ -32,25 +25,7 @@
 		return !friend.has_psk && pairingAliasPattern.test(friend.alias);
 	}
 
-	const visibleFriends = $derived(friends.filter((friend) => !isPendingPairingFriend(friend)));
-
-	async function load(showSpinner = true) {
-		if (showSpinner) {
-			loading = true;
-		}
-		loadError = null;
-		try {
-			friends = await listFriends();
-		} catch (error) {
-			loadError = errorMessage(error);
-		} finally {
-			loading = false;
-		}
-	}
-
-	onMount(() => {
-		void load();
-	});
+	const visibleFriends = $derived(data.friends.filter((friend) => !isPendingPairingFriend(friend)));
 
 	async function withPending(id: string, task: () => Promise<void>) {
 		pending[id] = true;
@@ -66,10 +41,10 @@
 			try {
 				await updateFriend(friend.id, { enabled });
 				notifications.success(`已${enabled ? '启用' : '禁用'}好友 ${friend.alias}`);
-				await load(false);
 			} catch (error) {
 				notifications.error(errorMessage(error));
-				await load(false);
+			} finally {
+				await invalidate('app:friends');
 			}
 		});
 	}
@@ -81,7 +56,7 @@
 				notifications.success(
 					action === 'reconnect' ? `已触发 ${friend.alias} 重连` : `已断开 ${friend.alias} 连接`
 				);
-				await load(false);
+				await invalidate('app:friends');
 			} catch (error) {
 				notifications.error(errorMessage(error));
 			}
@@ -97,13 +72,14 @@
 		if (!deleteTarget || deleting) {
 			return;
 		}
+		const target = deleteTarget;
 		deleting = true;
 		try {
-			await deleteFriend(deleteTarget.id);
-			notifications.success(`已删除好友 ${deleteTarget.alias}`);
+			await deleteFriend(target.id);
+			notifications.success(`已删除好友 ${target.alias}`);
 			deleteDialogOpen = false;
 			deleteTarget = null;
-			await load(false);
+			await invalidate('app:friends');
 		} catch (error) {
 			notifications.error(errorMessage(error));
 		} finally {
@@ -129,15 +105,11 @@
 		</div>
 	</header>
 
-	{#if loading}
-		<Card>
-			<LoadingState label="正在加载好友列表…" />
-		</Card>
-	{:else if loadError}
+	{#if data.friendsError}
 		<Card>
 			<div class="flex flex-col items-center gap-4 py-8 text-center">
-				<p class="text-sm text-rose-600 dark:text-rose-300">{loadError}</p>
-				<Button onclick={() => void load()}>重试</Button>
+				<p class="text-sm text-rose-600 dark:text-rose-300">{data.friendsError}</p>
+				<Button onclick={() => void invalidate('app:friends')}>重试</Button>
 			</div>
 		</Card>
 	{:else}

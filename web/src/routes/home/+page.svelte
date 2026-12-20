@@ -1,21 +1,21 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
-	import { ApiError, errorMessage, getSiteSettings, updateSettingValue } from '#lib/api.js';
+	import { invalidate } from '$app/navigation';
+	import { ApiError, errorMessage, updateSettingValue } from '#lib/api.js';
 	import { notifications } from '#lib/notifications.svelte.js';
 	import type { SiteSettings } from '#lib/types.js';
 	import Button from '#lib/components/Button.svelte';
 	import Card from '#lib/components/Card.svelte';
 	import FieldError from '#lib/components/FieldError.svelte';
 	import Input from '#lib/components/Input.svelte';
-	import LoadingState from '#lib/components/LoadingState.svelte';
 	import Textarea from '#lib/components/Textarea.svelte';
+	import type { PageProps } from './$types';
 
-	let settings = $state<SiteSettings | null>(null);
-	let loading = $state(true);
-	let loadError = $state<string | null>(null);
+	let { data }: PageProps = $props();
+
 	let saving = $state(false);
 	let nameError = $state<string | null>(null);
 	let profileError = $state<string | null>(null);
+	let missingDefaultsError = $state<string | null>(null);
 
 	let form = $state({
 		name: '',
@@ -24,32 +24,23 @@
 		avatar: ''
 	});
 
-	function applySettings(value: SiteSettings) {
-		settings = value;
-		form = {
-			name: value.name,
-			title: value.profile.title,
-			bio: value.profile.bio,
-			avatar: value.profile.avatar
-		};
-	}
+	let syncedSignature = '';
 
-	async function load(showSpinner = true) {
-		if (showSpinner) {
-			loading = true;
+	$effect(() => {
+		const value: SiteSettings | null = data.settings;
+		if (!value) {
+			return;
 		}
-		loadError = null;
-		try {
-			applySettings(await getSiteSettings());
-		} catch (error) {
-			loadError = errorMessage(error);
-		} finally {
-			loading = false;
+		const signature = JSON.stringify([value.name, value.profile]);
+		if (signature !== syncedSignature) {
+			syncedSignature = signature;
+			form = {
+				name: value.name,
+				title: value.profile.title,
+				bio: value.profile.bio,
+				avatar: value.profile.avatar
+			};
 		}
-	}
-
-	onMount(() => {
-		void load();
 	});
 
 	function settingError(error: unknown): string {
@@ -62,18 +53,20 @@
 
 	async function save(event: SubmitEvent) {
 		event.preventDefault();
+		const settings = data.settings;
 		if (saving || !settings) {
 			return;
 		}
 		const nameRow = settings.rows.name;
 		const profileRow = settings.rows.profile;
 		if (!nameRow || !profileRow) {
-			loadError = '缺少默认 settings 记录';
+			missingDefaultsError = '缺少默认 settings 记录';
 			return;
 		}
 		saving = true;
 		nameError = null;
 		profileError = null;
+		missingDefaultsError = null;
 		try {
 			const results = await Promise.allSettled([
 				updateSettingValue(nameRow.id, form.name.trim()),
@@ -92,10 +85,10 @@
 			}
 			if (nameResult.status === 'fulfilled' && profileResult.status === 'fulfilled') {
 				notifications.success('主页设置已保存');
-				await load(false);
+				await invalidate('app:settings');
 			} else if (nameResult.status === 'fulfilled') {
 				notifications.error('主页资料保存失败');
-				await load(false);
+				await invalidate('app:settings');
 			} else {
 				notifications.error('主页设置保存失败');
 			}
@@ -125,21 +118,25 @@
 		<p class="text-sm text-slate-600 dark:text-slate-400">配置显示名称与个人资料，好友通过 well-known 发现你的主页。</p>
 	</header>
 
-	{#if loading}
-		<Card>
-			<LoadingState label="正在读取设置…" />
-		</Card>
-	{:else if loadError}
+	{#if data.loadError}
 		<Card>
 			<div class="flex flex-col items-center gap-4 py-8 text-center">
-				<p class="text-sm text-rose-600 dark:text-rose-300">{loadError}</p>
-				<Button onclick={() => void load()}>重试</Button>
+				<p class="text-sm text-rose-600 dark:text-rose-300">{data.loadError}</p>
+				<Button onclick={() => void invalidate('app:settings')}>重试</Button>
 			</div>
 		</Card>
 	{:else}
 		<div class="grid gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
 			<Card title="个人资料" description="名称用于 well-known 发现，资料展示在主页。">
 				<form class="space-y-5" onsubmit={save}>
+					{#if missingDefaultsError}
+						<p
+							class="rounded-lg border border-rose-300 bg-rose-50 px-3 py-2 text-sm text-rose-700 dark:border-rose-500/40 dark:bg-rose-500/10 dark:text-rose-200"
+							role="alert"
+						>
+							{missingDefaultsError}
+						</p>
+					{/if}
 					<div class="space-y-1.5">
 						<label for="setting-name" class="block text-sm font-medium text-slate-800 dark:text-slate-200">显示名称</label>
 						<Input

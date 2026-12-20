@@ -1,47 +1,13 @@
 <script lang="ts">
-	import { page } from '$app/state';
-	import { goto } from '$app/navigation';
-	import { errorMessage, listServices } from '#lib/api.js';
-	import { HOME_SERVICE_NAME, type ServiceRecord } from '#lib/types.js';
+	import { goto, invalidate } from '$app/navigation';
+	import { HOME_SERVICE_NAME } from '#lib/types.js';
 	import Button from '#lib/components/Button.svelte';
 	import ButtonLink from '#lib/components/ButtonLink.svelte';
 	import Card from '#lib/components/Card.svelte';
-	import LoadingState from '#lib/components/LoadingState.svelte';
 	import ServiceForm from '#lib/components/ServiceForm.svelte';
+	import type { PageProps } from './$types';
 
-	const serviceName = $derived(page.params.name ?? '');
-
-	let service = $state<ServiceRecord | null>(null);
-	let loading = $state(true);
-	let loadError = $state<string | null>(null);
-	let loadedName = '';
-
-	$effect(() => {
-		const next = serviceName;
-		if (next && next !== loadedName) {
-			loadedName = next;
-			void load(next);
-		}
-	});
-
-	async function load(name: string) {
-		loading = true;
-		loadError = null;
-		service = null;
-		try {
-			const services = await listServices();
-			const found = services.find((item) => item.name === name) ?? null;
-			if (!found) {
-				loadError = `服务 ${name === HOME_SERVICE_NAME ? '@' : name} 不存在`;
-				return;
-			}
-			service = found;
-		} catch (error) {
-			loadError = errorMessage(error);
-		} finally {
-			loading = false;
-		}
-	}
+	let { data }: PageProps = $props();
 </script>
 
 <svelte:head>
@@ -60,25 +26,21 @@
 		<ButtonLink href="/services/">返回服务列表</ButtonLink>
 	</header>
 
-	{#if loading}
-		<Card>
-			<LoadingState label="正在加载服务信息…" />
-		</Card>
-	{:else if loadError}
+	{#if data.loadError}
 		<Card>
 			<div class="flex flex-col items-center gap-4 py-8 text-center">
-				<p class="text-sm text-rose-600 dark:text-rose-300">{loadError}</p>
-				<Button onclick={() => void load(serviceName)}>重试</Button>
+				<p class="text-sm text-rose-600 dark:text-rose-300">{data.loadError}</p>
+				<Button onclick={() => void invalidate('app:services')}>重试</Button>
 			</div>
 		</Card>
-	{:else if service}
-		{#key service.id}
+	{:else if data.service}
+		{#key data.service.id}
 			<Card
-				title={`编辑服务 ${service.name === HOME_SERVICE_NAME ? '@' : service.name}`}
+				title={`编辑服务 ${data.service.name === HOME_SERVICE_NAME ? '@' : data.service.name}`}
 				description="修改服务信息或 upstream 后立即生效。"
 			>
 				<ServiceForm
-					{service}
+					service={data.service}
 					onSaved={() => void goto('/services/')}
 					onCancel={() => void goto('/services/')}
 				/>

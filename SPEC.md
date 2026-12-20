@@ -212,7 +212,7 @@ DELETE /api/collections/linkers/records/{id}
 
 ### 管理面板（阶段 3）
 - 前端路由（静态构建，`trailingSlash='always'`）：`/` 好友管理（首页）、`/friends/new/` 添加好友、`/friends/pair/invite/` 生成邀请、`/friends/pair/join/` 加入邀请、`/friends/<alias>/services/` 好友服务、`/home/` 主页设置、`/services/` 服务管理、`/services/new/` 添加服务、`/services/<name>/edit/` 编辑服务、`/linkers/` 连接器管理、`/linkers/new/` 添加 Linker、`/linkers/<id>/edit/` 编辑 Linker；`/friends/` 与 `/friends/pair/` 分别跳转 `/` 与 `/friends/pair/invite/`
-- `+layout.ts` 使用 `prerender = true` 与 `ssr = false`，数据在客户端通过同源 `/api/collections/...` 获取；动态参数路由（`[alias]`、`[name]`、`[id]`）设置 `prerender = false`，`adapter-static` 配置 `fallback: '200.html'`，嵌入 Web Handler 对未命中的页面路径回退 `200.html`（静态资源缺失仍 404）；好友提供的服务通过 `GET /api/welocal/friends/{id}/services` 读取，沿用 loopback 自动 superuser
+- `+layout.ts` 使用 `prerender = true` 与 `ssr = false`，数据在客户端通过同源 `/api/collections/...` 获取；页面数据在 `+page.ts` 的 `load` 中获取，跨页面复用数据放 `+layout.ts` 的 `load`（`(friends)/+layout.ts` 好友列表、`services/+layout.ts` 服务列表、`linkers/+layout.ts` Linker 列表）；变更后用 `invalidate('app:friends' | 'app:services' | 'app:linkers' | 'app:settings' | 'app:friend-services')` 刷新；动态参数路由（`[alias]`、`[name]`、`[id]`）设置 `prerender = false`，`adapter-static` 配置 `fallback: '200.html'`，嵌入 Web Handler 对未命中的页面路径回退 `200.html`（静态资源缺失仍 404）；好友提供的服务通过 `GET /api/welocal/friends/{id}/services` 读取，沿用 loopback 自动 superuser
 - API 错误按 PB 默认结构 `{"status","message","data"}` 解析：`data` 中的字段错误映射到对应表单字段，`message` 作为整体错误提示
 - 好友列表只展示 API 可见字段（`identity_private`/`psk` 已 hidden），`has_psk` 用于展示是否已配置 PSK；创建好友的 `identity_private`/`identity_public` 由服务端 hook 生成
 - 好友服务访问地址按 `http://<service>.<alias>.we.localhost:<端口>` 拼接（端口取接口返回的当前本机服务端口），`@` 主页反代配置不出现在 well-known 服务列表中

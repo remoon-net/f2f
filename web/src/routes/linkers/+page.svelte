@@ -1,9 +1,8 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { invalidate } from '$app/navigation';
 	import {
 		deleteLinker,
 		errorMessage,
-		listLinkers,
 		runLinkerAction,
 		updateLinker
 	} from '#lib/api.js';
@@ -14,35 +13,18 @@
 	import Card from '#lib/components/Card.svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
-	import LoadingState from '#lib/components/LoadingState.svelte';
 	import Switch from '#lib/components/Switch.svelte';
+	import type { PageProps } from './$types';
 
-	let linkers = $state<LinkerRecord[]>([]);
-	let loading = $state(true);
-	let loadError = $state<string | null>(null);
+	let { data }: PageProps = $props();
+
 	let pending = $state<Record<string, boolean>>({});
 
 	let deleteTarget = $state<LinkerRecord | null>(null);
 	let deleteDialogOpen = $state(false);
 	let deleting = $state(false);
 
-	async function load(showSpinner = true) {
-		if (showSpinner) {
-			loading = true;
-		}
-		loadError = null;
-		try {
-			linkers = await listLinkers();
-		} catch (error) {
-			loadError = errorMessage(error);
-		} finally {
-			loading = false;
-		}
-	}
-
-	onMount(() => {
-		void load();
-	});
+	const linkers = $derived(data.linkers);
 
 	function linkerLabel(linker: LinkerRecord): string {
 		return linker.name || linker.linker;
@@ -92,10 +74,10 @@
 			try {
 				await updateLinker(linker.id, { disabled: !enabled });
 				notifications.success(`已${enabled ? '启用' : '禁用'} Linker ${linkerLabel(linker)}`);
-				await load(false);
 			} catch (error) {
 				notifications.error(errorMessage(error));
-				await load(false);
+			} finally {
+				await invalidate('app:linkers');
 			}
 		});
 	}
@@ -109,7 +91,7 @@
 						? `已触发 ${linkerLabel(linker)} 重连`
 						: `已断开 ${linkerLabel(linker)} 连接`
 				);
-				await load(false);
+				await invalidate('app:linkers');
 			} catch (error) {
 				notifications.error(errorMessage(error));
 			}
@@ -132,7 +114,7 @@
 			notifications.success(`已删除 Linker ${linkerLabel(target)}`);
 			deleteDialogOpen = false;
 			deleteTarget = null;
-			await load(false);
+			await invalidate('app:linkers');
 		} catch (error) {
 			notifications.error(errorMessage(error));
 		} finally {
@@ -157,15 +139,11 @@
 		<ButtonLink variant="primary" href="/linkers/new/">添加 Linker</ButtonLink>
 	</header>
 
-	{#if loading}
-		<Card>
-			<LoadingState label="正在加载 Linker 列表…" />
-		</Card>
-	{:else if loadError}
+	{#if data.linkersError}
 		<Card>
 			<div class="flex flex-col items-center gap-4 py-8 text-center">
-				<p class="text-sm text-rose-600 dark:text-rose-300">{loadError}</p>
-				<Button onclick={() => void load()}>重试</Button>
+				<p class="text-sm text-rose-600 dark:text-rose-300">{data.linkersError}</p>
+				<Button onclick={() => void invalidate('app:linkers')}>重试</Button>
 			</div>
 		</Card>
 	{:else}

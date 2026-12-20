@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { invalidate } from '$app/navigation';
 	import { ApiError, createLinker, errorMessage, updateLinker } from '#lib/api.js';
 	import { notifications } from '#lib/notifications.svelte.js';
 	import type { LinkerRecord } from '#lib/types.js';
@@ -58,6 +59,7 @@
 				});
 				notifications.success(`已添加 Linker ${created.name || created.linker}`);
 			}
+			await invalidate('app:linkers');
 			onSaved();
 		} catch (error) {
 			if (error instanceof ApiError) {

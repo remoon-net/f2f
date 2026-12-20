@@ -1,9 +1,8 @@
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { invalidate } from '$app/navigation';
 	import {
 		deleteService,
 		errorMessage,
-		listServices,
 		reloadService,
 		updateService
 	} from '#lib/api.js';
@@ -14,12 +13,11 @@
 	import Card from '#lib/components/Card.svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
-	import LoadingState from '#lib/components/LoadingState.svelte';
 	import Switch from '#lib/components/Switch.svelte';
+	import type { PageProps } from './$types';
 
-	let services = $state<ServiceRecord[]>([]);
-	let loading = $state(true);
-	let loadError = $state<string | null>(null);
+	let { data }: PageProps = $props();
+
 	let pending = $state<Record<string, boolean>>({});
 
 	let deleteTarget = $state<ServiceRecord | null>(null);
@@ -34,23 +32,7 @@
 		});
 	}
 
-	async function load(showSpinner = true) {
-		if (showSpinner) {
-			loading = true;
-		}
-		loadError = null;
-		try {
-			services = sortServices(await listServices());
-		} catch (error) {
-			loadError = errorMessage(error);
-		} finally {
-			loading = false;
-		}
-	}
-
-	onMount(() => {
-		void load();
-	});
+	const services = $derived(sortServices([...data.services]));
 
 	async function withPending(id: string, task: () => Promise<void>) {
 		pending[id] = true;
@@ -66,10 +48,10 @@
 			try {
 				await updateService(service.id, { enabled });
 				notifications.success(`已${enabled ? '启用' : '禁用'}服务 ${service.name}`);
-				await load(false);
 			} catch (error) {
 				notifications.error(errorMessage(error));
-				await load(false);
+			} finally {
+				await invalidate('app:services');
 			}
 		});
 	}
@@ -79,7 +61,7 @@
 			try {
 				await reloadService(service.id);
 				notifications.success(`已重载路由配置（${service.name}）`);
-				await load(false);
+				await invalidate('app:services');
 			} catch (error) {
 				notifications.error(errorMessage(error));
 			}
@@ -102,7 +84,7 @@
 			notifications.success(`已删除服务 ${target.name === HOME_SERVICE_NAME ? '@' : target.name}`);
 			deleteDialogOpen = false;
 			deleteTarget = null;
-			await load(false);
+			await invalidate('app:services');
 		} catch (error) {
 			notifications.error(errorMessage(error));
 		} finally {
@@ -141,15 +123,11 @@
 		反代到该 upstream；well-known 仍由内置处理。
 	</div>
 
-	{#if loading}
-		<Card>
-			<LoadingState label="正在加载服务列表…" />
-		</Card>
-	{:else if loadError}
+	{#if data.servicesError}
 		<Card>
 			<div class="flex flex-col items-center gap-4 py-8 text-center">
-				<p class="text-sm text-rose-600 dark:text-rose-300">{loadError}</p>
-				<Button onclick={() => void load()}>重试</Button>
+				<p class="text-sm text-rose-600 dark:text-rose-300">{data.servicesError}</p>
+				<Button onclick={() => void invalidate('app:services')}>重试</Button>
 			</div>
 		</Card>
 	{:else}

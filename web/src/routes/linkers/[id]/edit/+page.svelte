@@ -1,47 +1,12 @@
 <script lang="ts">
-	import { page } from '$app/state';
-	import { goto } from '$app/navigation';
-	import { errorMessage, listLinkers } from '#lib/api.js';
-	import type { LinkerRecord } from '#lib/types.js';
+	import { goto, invalidate } from '$app/navigation';
 	import Button from '#lib/components/Button.svelte';
 	import ButtonLink from '#lib/components/ButtonLink.svelte';
 	import Card from '#lib/components/Card.svelte';
 	import LinkerForm from '#lib/components/LinkerForm.svelte';
-	import LoadingState from '#lib/components/LoadingState.svelte';
+	import type { PageProps } from './$types';
 
-	const linkerId = $derived(page.params.id ?? '');
-
-	let linker = $state<LinkerRecord | null>(null);
-	let loading = $state(true);
-	let loadError = $state<string | null>(null);
-	let loadedId = '';
-
-	$effect(() => {
-		const next = linkerId;
-		if (next && next !== loadedId) {
-			loadedId = next;
-			void load(next);
-		}
-	});
-
-	async function load(id: string) {
-		loading = true;
-		loadError = null;
-		linker = null;
-		try {
-			const linkers = await listLinkers();
-			const found = linkers.find((item) => item.id === id) ?? null;
-			if (!found) {
-				loadError = 'Linker 不存在';
-				return;
-			}
-			linker = found;
-		} catch (error) {
-			loadError = errorMessage(error);
-		} finally {
-			loading = false;
-		}
-	}
+	let { data }: PageProps = $props();
 </script>
 
 <svelte:head>
@@ -60,25 +25,21 @@
 		<ButtonLink href="/linkers/">返回连接器列表</ButtonLink>
 	</header>
 
-	{#if loading}
-		<Card>
-			<LoadingState label="正在加载 Linker 信息…" />
-		</Card>
-	{:else if loadError}
+	{#if data.loadError}
 		<Card>
 			<div class="flex flex-col items-center gap-4 py-8 text-center">
-				<p class="text-sm text-rose-600 dark:text-rose-300">{loadError}</p>
-				<Button onclick={() => void load(linkerId)}>重试</Button>
+				<p class="text-sm text-rose-600 dark:text-rose-300">{data.loadError}</p>
+				<Button onclick={() => void invalidate('app:linkers')}>重试</Button>
 			</div>
 		</Card>
-	{:else if linker}
-		{#key linker.id}
+	{:else if data.linker}
+		{#key data.linker.id}
 			<Card
-				title={`编辑 Linker ${linker.name || linker.linker}`}
+				title={`编辑 Linker ${data.linker.name || data.linker.linker}`}
 				description="修改后立即生效。"
 			>
 				<LinkerForm
-					{linker}
+					linker={data.linker}
 					onSaved={() => void goto('/linkers/')}
 					onCancel={() => void goto('/linkers/')}
 				/>

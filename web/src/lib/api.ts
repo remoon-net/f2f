@@ -68,14 +68,21 @@ export function errorMessage(error: unknown): string {
 	return '请求失败，请稍后重试';
 }
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+type FetchLike = typeof fetch;
+
+async function request<T>(
+	method: string,
+	path: string,
+	body?: unknown,
+	fetcher: FetchLike = fetch
+): Promise<T> {
 	const headers: Record<string, string> = { Accept: 'application/json' };
 	if (body !== undefined) {
 		headers['Content-Type'] = 'application/json';
 	}
 	let response: Response;
 	try {
-		response = await fetch(path, {
+		response = await fetcher(path, {
 			method,
 			headers,
 			body: body !== undefined ? JSON.stringify(body) : undefined,
@@ -116,10 +123,12 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 	}
 }
 
-export async function listFriends(): Promise<FriendRecord[]> {
+export async function listFriends(fetcher?: FetchLike): Promise<FriendRecord[]> {
 	const data = await request<ListResponse<FriendRecord>>(
 		'GET',
-		`${FRIENDS_URL}?perPage=200&sort=alias`
+		`${FRIENDS_URL}?perPage=200&sort=alias`,
+		undefined,
+		fetcher
 	);
 	return data.items;
 }
@@ -143,10 +152,12 @@ export function runFriendAction(
 	return updateFriend(id, { do_action: action });
 }
 
-export function getFriendServices(id: string): Promise<FriendServicesResponse> {
+export function getFriendServices(id: string, fetcher?: FetchLike): Promise<FriendServicesResponse> {
 	return request<FriendServicesResponse>(
 		'GET',
-		`/api/welocal/friends/${encodeURIComponent(id)}/services`
+		`/api/welocal/friends/${encodeURIComponent(id)}/services`,
+		undefined,
+		fetcher
 	);
 }
 
@@ -158,10 +169,12 @@ export function joinPairInvite(input: PairJoinInput): Promise<PairJoinResponse> 
 	return request<PairJoinResponse>('POST', PAIR_JOIN_URL, input);
 }
 
-export async function listServices(): Promise<ServiceRecord[]> {
+export async function listServices(fetcher?: FetchLike): Promise<ServiceRecord[]> {
 	const data = await request<ListResponse<ServiceRecord>>(
 		'GET',
-		`${SERVICES_URL}?perPage=200&sort=name`
+		`${SERVICES_URL}?perPage=200&sort=name`,
+		undefined,
+		fetcher
 	);
 	return data.items;
 }
@@ -182,10 +195,12 @@ export function reloadService(id: string): Promise<ServiceRecord> {
 	return updateService(id, { do_action: 'reload' });
 }
 
-export async function listLinkers(): Promise<LinkerRecord[]> {
+export async function listLinkers(fetcher?: FetchLike): Promise<LinkerRecord[]> {
 	const data = await request<ListResponse<LinkerRecord>>(
 		'GET',
-		`${LINKERS_URL}?perPage=200&sort=linker`
+		`${LINKERS_URL}?perPage=200&sort=linker`,
+		undefined,
+		fetcher
 	);
 	return data.items;
 }
@@ -209,10 +224,12 @@ export function runLinkerAction(
 	return updateLinker(id, { do_action: action });
 }
 
-export async function listSettings(): Promise<SettingRecord[]> {
+export async function listSettings(fetcher?: FetchLike): Promise<SettingRecord[]> {
 	const data = await request<ListResponse<SettingRecord>>(
 		'GET',
-		`${SETTINGS_URL}?perPage=200&sort=key`
+		`${SETTINGS_URL}?perPage=200&sort=key`,
+		undefined,
+		fetcher
 	);
 	return data.items;
 }
@@ -240,8 +257,8 @@ function parseStringArray(value: unknown): string[] {
 	return value.filter((item): item is string => typeof item === 'string');
 }
 
-export async function getSiteSettings(): Promise<SiteSettings> {
-	const records = await listSettings();
+export async function getSiteSettings(fetcher?: FetchLike): Promise<SiteSettings> {
+	const records = await listSettings(fetcher);
 	const rows: Record<string, SettingRecord> = {};
 	for (const record of records) {
 		rows[record.key] = record;

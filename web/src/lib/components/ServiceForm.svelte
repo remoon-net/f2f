@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
+	import { invalidate } from '$app/navigation';
 	import { ApiError, createService, errorMessage, updateService } from '#lib/api.js';
 	import { notifications } from '#lib/notifications.svelte.js';
 	import type { ServiceRecord } from '#lib/types.js';
@@ -61,6 +62,7 @@
 				});
 				notifications.success(`已添加服务 ${created.name}`);
 			}
+			await invalidate('app:services');
 			onSaved();
 		} catch (error) {
 			if (error instanceof ApiError) {
