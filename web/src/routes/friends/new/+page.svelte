@@ -25,6 +25,7 @@
 		psk: '',
 		pairing_code: '',
 		whip_urls: '',
+		on_demand: true,
 		profile: '',
 		enabled: true
 	});
@@ -69,6 +70,7 @@
 				psk: form.psk.trim() || undefined,
 				pairing_code: form.pairing_code.trim() || undefined,
 				whip_urls: parseWhipUrls(form.whip_urls),
+				on_demand: form.on_demand,
 				profile: form.profile || undefined,
 				enabled: form.enabled
 			});
@@ -261,6 +263,14 @@
 					<p class="text-xs text-rose-600 dark:text-rose-300">{data.profilesError}</p>
 				{/if}
 				<FieldError message={fieldErrors.profile} />
+			</div>
+
+			<div class="flex items-start justify-between gap-3 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
+				<div class="space-y-0.5">
+					<p class="text-sm font-medium text-slate-800 dark:text-slate-200">按需连接</p>
+					<p class="text-xs text-slate-500">仅访问时拨号，空闲 120s 自动断开</p>
+				</div>
+				<Switch bind:checked={form.on_demand} ariaLabel="按需连接" disabled={submitting} />
 			</div>
 
 			<div class="flex flex-wrap items-center justify-between gap-4">

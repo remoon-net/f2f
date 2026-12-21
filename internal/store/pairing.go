@@ -33,6 +33,7 @@ func friendFromRecord(rec *core.Record) Friend {
 		PairingCode:     rec.GetString("pairing_code"),
 		Profile:         rec.GetString("profile"),
 		WhipURLs:        whipURLs,
+		OnDemand:        rec.GetBool("on_demand"),
 		Enabled:         rec.GetBool("enabled"),
 	}
 }
@@ -64,6 +65,7 @@ func (s *Store) CreatePairingFriend(in PairingFriendInput) (*Friend, error) {
 	if in.WhipURLs != nil {
 		rec.Set("whip_urls", in.WhipURLs)
 	}
+	rec.Set("on_demand", true)
 	rec.Set("enabled", in.Enabled)
 	if err := s.app.Save(rec); err != nil {
 		return nil, err

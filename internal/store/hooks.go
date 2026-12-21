@@ -69,8 +69,15 @@ func (s *Store) handleFriendCreateRequest(e *core.RecordRequestEvent) error {
 	}
 	e.Record.Set("identity_private", priv)
 	e.Record.Set("identity_public", pub)
-	if err := applyDefaultEnabled(e); err != nil {
+	info, err := e.RequestInfo()
+	if err != nil {
 		return err
+	}
+	if _, ok := info.Body["enabled"]; !ok {
+		e.Record.Set("enabled", true)
+	}
+	if _, ok := info.Body["on_demand"]; !ok {
+		e.Record.Set("on_demand", true)
 	}
 	return e.Next()
 }

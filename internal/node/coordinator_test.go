@@ -151,6 +151,7 @@ func testFriend(id, alias string) store.Friend {
 		PeerPublic:      strings.Repeat("33", 32),
 		PSK:             strings.Repeat("44", 32),
 		WhipURLs:        []string{"wss://whip/" + alias},
+		OnDemand:        true,
 		Enabled:         true,
 	}
 }

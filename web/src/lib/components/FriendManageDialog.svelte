@@ -9,6 +9,7 @@
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import Input from '#lib/components/Input.svelte';
 	import Select from '#lib/components/Select.svelte';
+	import Switch from '#lib/components/Switch.svelte';
 
 	let {
 		friend,
@@ -50,6 +51,9 @@
 	let selectedProfile = $state(untrack(() => profileValue(friend)));
 	const profileChanged = $derived(selectedProfile !== profileValue(friend));
 
+	let onDemand = $state(untrack(() => friend.on_demand));
+	const onDemandChanged = $derived(onDemand !== friend.on_demand);
+
 	let nextWhipRowID = 0;
 	let whipRows = $state(
 		untrack(() => {
@@ -73,7 +77,7 @@
 	);
 
 	const hasChanges = $derived(
-		aliasChanged || displayNameChanged || profileChanged || whipUrlsChanged
+		aliasChanged || displayNameChanged || profileChanged || whipUrlsChanged || onDemandChanged
 	);
 
 	onMount(() => {
@@ -148,7 +152,8 @@
 					alias: alias.trim(),
 					display_name: displayName.trim(),
 					profile: selectedProfile,
-					whip_urls: currentWhipURLs
+					whip_urls: currentWhipURLs,
+					on_demand: onDemand
 				});
 				notifications.success(`已保存好友 ${friend.alias} 的修改`);
 			} catch (error) {
@@ -265,6 +270,19 @@
 				bind:value={selectedProfile}
 				options={profileOptions}
 				disabled={pending}
+			/>
+		</div>
+
+		<div class="flex items-start justify-between gap-3 rounded-lg border border-slate-200 p-3 dark:border-slate-800">
+			<div class="space-y-0.5">
+				<p class="text-sm font-medium text-slate-800 dark:text-slate-200">按需连接</p>
+				<p class="text-xs text-slate-500">仅访问时拨号，空闲 120s 自动断开</p>
+			</div>
+			<Switch
+				checked={onDemand}
+				ariaLabel={`按需连接 ${friend.alias}`}
+				disabled={pending}
+				onchange={(next) => (onDemand = next)}
 			/>
 		</div>
 

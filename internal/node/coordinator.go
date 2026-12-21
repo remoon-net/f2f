@@ -400,7 +400,7 @@ func (c *Coordinator) syncPeersLocked(direct relay.DirectConfig) error {
 			if reflect.DeepEqual(have, want) {
 				continue
 			}
-			if have.Direct.Policy != want.Direct.Policy {
+			if have.Direct.Policy != want.Direct.Policy || have.OnDemand != want.OnDemand {
 				if err := c.node.RemovePeer(alias); err != nil {
 					return err
 				}
@@ -537,7 +537,7 @@ func peerConfigFromFriend(f store.Friend, direct relay.DirectConfig) (sdk.PeerCo
 			},
 			Direct:   direct,
 			Offerer:  true,
-			OnDemand: true,
+			OnDemand: f.OnDemand,
 		},
 	}, nil
 }

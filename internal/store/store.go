@@ -186,6 +186,7 @@ type Friend struct {
 	PairingCode     string
 	Profile         string
 	WhipURLs        []string
+	OnDemand        bool
 	Enabled         bool
 }
 
