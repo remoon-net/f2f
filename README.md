@@ -90,6 +90,10 @@ curl -H 'Host: we-net.localhost:7799' http://127.0.0.1:17799/
 | 前端类型检查 | `pnpm -C web check` |
 | 前端构建 | `pnpm -C web build` |
 | 全量检查 | `go test ./... && go build ./... && go vet ./... && pnpm -C web check && pnpm -C web build` |
+| 浏览器端到端测试 | `node scripts/e2e-browser.mjs` |
+
+- `node scripts/e2e-browser.mjs` 会自动构建前端/桌面端/wasm SDK，启动临时 salt-linker、we-local、测试上游与 Playwright Chromium，依次验证 `relay_only` / `direct_only` / `auto` 下的双向服务暴露与 100MB 大文件传输（SHA-256 校验），结束后清理临时目录与进程。
+- 可用环境变量：`WE_E2E_SIZE_MB`（默认 100）、`WE_E2E_MODES`（默认 `relay_only,direct_only,auto`）、`WE_E2E_SKIP_BUILD=1`（跳过 `pnpm -C web build`）、`WE_E2E_KEEP=1`（保留临时目录）、`WE_LOCAL_REPO`、`SALT_LINKER_BIN`、`PLAYWRIGHT_MODULE`、`PLAYWRIGHT_CHROMIUM_EXECUTABLE`。
 
 ## 文档
 
