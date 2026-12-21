@@ -156,6 +156,7 @@ well-f2f 的桌面 GUI 前端：Go 单程序。内嵌 Caddy 作唯一路由前�
   - `peer_public`：对方在该关系中的公钥（hex，32 字节；可选，配对模式期间为空，配对成功由 sdk 握手回写）
   - `psk`：关系 PSK（hex，32 字节，可选）；`pairing_code`（可选）；两者至少一个非空
   - `has_psk`（bool，由 hook 根据 `psk` 是否非空自动维护，供面板展示）
+  - `direct_policy`（select，可选，枚举 `auto`/`relay_only`/`direct_only`，默认 `auto`）：出站连接（我方拨号对方）的直连策略
   - `whip_urls` JSON 字符串数组（可选，出站拨号）
   - `enabled`（默认 true）
   - `identity_private` 与 `psk` 字段 `hidden`：内置 API 响应不返回，仅 superuser 可写入
@@ -177,8 +178,8 @@ POST   /api/collections/settings/records          {key, value}（写入新增/�
 PATCH  /api/collections/settings/records/{id}     {value}（按行 id 更新 value；key 不可修改）
 DELETE /api/collections/settings/records/{id}
 GET    /api/collections/friends/records
-POST   /api/collections/friends/records           {alias, display_name?, peer_public?, psk?, pairing_code?, whip_urls?, enabled?}
-PATCH  /api/collections/friends/records/{id}      {display_name?, peer_public?, psk?, pairing_code?, whip_urls?, enabled?}
+POST   /api/collections/friends/records           {alias, display_name?, peer_public?, psk?, pairing_code?, direct_policy?, whip_urls?, enabled?}
+PATCH  /api/collections/friends/records/{id}      {display_name?, peer_public?, psk?, pairing_code?, direct_policy?, whip_urls?, enabled?}
 DELETE /api/collections/friends/records/{id}
 GET    /api/collections/services/records
 POST   /api/collections/services/records          {name, title?, description?, upstream?, caddyfile?, enabled?}（upstream 与 caddyfile 至少一个）
@@ -198,7 +199,7 @@ DELETE /api/collections/linkers/records/{id}
 ### 配置生效（阶段 2）
 - sdk 映射：
   - `settings.stun_urls` → `relay.DirectConfig.STUN`（经 `sdk.SetDeviceOptions` 及节点默认 direct 生效）
-  - `friends`：`enabled=true` → `sdk.PeerConfig{Name: alias, Dial: tunnel.DialConfig{Identity: {Private, Public}, PeerPublic, PSK, PairingCode}, WhipURLs: whip_urls}`（hex 字段解码为字节；`psk` 为空则不设；`enabled=false` 不加载并移除）
+  - `friends`：`enabled=true` → `sdk.PeerConfig{Name: alias, Dial: tunnel.DialConfig{Identity: {Private, Public}, PeerPublic, PSK, PairingCode}, WhipURLs: whip_urls, Direct: {STUN: stun_urls, Policy: direct_policy}}`（hex 字段解码为字节；`psk` 为空则不设；`direct_policy` 映射 `relay.Policy`，空值按 `auto`；`enabled=false` 不加载并移除）
   - `linkers`：`disabled=false` → `sdk.SetLinkURLs`；`status` 写配置态（`connecting` / `stopped` / `disabled`；sdk 不暴露实时连接状态，阶段 2 不做实时回写）
   - `do_action`：`reconnect` 重建对应连接；`disconnect` 断开/移除对应连接；`services` 的 `reload` 重建路由并热重载；保存后字段清空
 - Caddy 路由生成（Caddyfile 唯一配置中心，变更走 `caddy.Load`）：

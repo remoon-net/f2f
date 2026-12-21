@@ -26,6 +26,8 @@ const (
 	homeServiceName    = "@"
 	homeInboundService = "home"
 	defaultLocalPort   = 7799
+
+	transportMode = tunnel.TransportRelay | tunnel.TransportDirect
 )
 
 func localCaddyAddr(port int) string {
@@ -189,7 +191,7 @@ func (c *Coordinator) syncLocked() ([]linkerStatusUpdate, error) {
 	stun := append([]string{}, settings.StunURLs...)
 	direct := relay.DirectConfig{STUN: stun}
 	if !c.stunApplied || !slices.Equal(c.lastSTUN, stun) {
-		if err := c.node.SetDeviceOptions(sdk.DeviceOptions{Direct: direct}); err != nil {
+		if err := c.node.SetDeviceOptions(sdk.DeviceOptions{TransportMode: transportMode, Direct: direct}); err != nil {
 			return nil, err
 		}
 		c.lastSTUN = stun
@@ -343,7 +345,14 @@ func (c *Coordinator) syncPeersLocked(direct relay.DirectConfig) error {
 			if reflect.DeepEqual(have, want) {
 				continue
 			}
-			if err := c.node.UpdatePeer(want); err != nil {
+			if have.Direct.Policy != want.Direct.Policy {
+				if err := c.node.RemovePeer(alias); err != nil {
+					return err
+				}
+				if err := c.node.AddPeer(want); err != nil {
+					return err
+				}
+			} else if err := c.node.UpdatePeer(want); err != nil {
 				return err
 			}
 		} else if err := c.node.AddPeer(want); err != nil {
@@ -457,9 +466,13 @@ func peerConfigFromFriend(f store.Friend, direct relay.DirectConfig) (sdk.PeerCo
 		return sdk.PeerConfig{}, err
 	}
 	pairing := f.PairingCode != "" && f.PeerPublic == ""
+	if f.DirectPolicy != "" {
+		direct.Policy = relay.Policy(f.DirectPolicy)
+	}
 	return sdk.PeerConfig{
-		Name:    f.Alias,
-		Pairing: pairing,
+		Name:          f.Alias,
+		Pairing:       pairing,
+		TransportMode: transportMode,
 		ManagerConfig: relay.ManagerConfig{
 			WhipURLs: append([]string(nil), f.WhipURLs...),
 			Dial: tunnel.DialConfig{

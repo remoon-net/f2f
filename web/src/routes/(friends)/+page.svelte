@@ -1,13 +1,19 @@
 <script lang="ts">
 	import { invalidate } from '$app/navigation';
 	import { deleteFriend, errorMessage, runFriendAction, updateFriend } from '#lib/api.js';
+	import {
+		DIRECT_POLICY_OPTIONS,
+		directPolicyLabel,
+		normalizeDirectPolicy
+	} from '#lib/directPolicy.js';
 	import { notifications } from '#lib/notifications.svelte.js';
-	import type { FriendRecord } from '#lib/types.js';
+	import type { DirectPolicy, FriendRecord } from '#lib/types.js';
 	import Button from '#lib/components/Button.svelte';
 	import ButtonLink from '#lib/components/ButtonLink.svelte';
 	import Card from '#lib/components/Card.svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
+	import Select from '#lib/components/Select.svelte';
 	import Switch from '#lib/components/Switch.svelte';
 	import type { PageProps } from './$types';
 
@@ -41,6 +47,21 @@
 			try {
 				await updateFriend(friend.id, { enabled });
 				notifications.success(`已${enabled ? '启用' : '禁用'}好友 ${friend.alias}`);
+			} catch (error) {
+				notifications.error(errorMessage(error));
+			} finally {
+				await invalidate('app:friends');
+			}
+		});
+	}
+
+	async function setDirectPolicy(friend: FriendRecord, direct_policy: DirectPolicy) {
+		await withPending(friend.id, async () => {
+			try {
+				await updateFriend(friend.id, { direct_policy });
+				notifications.success(
+					`已更新 ${friend.alias} 的直连策略为 ${directPolicyLabel(direct_policy)}`
+				);
 			} catch (error) {
 				notifications.error(errorMessage(error));
 			} finally {
@@ -161,6 +182,11 @@
 											>
 												{friend.has_psk ? '已配置 PSK' : '未配置 PSK'}
 											</span>
+											<span
+												class="rounded-full border border-slate-300 bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-400"
+											>
+												直连：{directPolicyLabel(friend.direct_policy)}
+											</span>
 										</span>
 										{#if friend.display_name}
 											<span class="block text-sm text-slate-700 dark:text-slate-300">
@@ -219,6 +245,21 @@
 										{:else}
 											<span class="text-slate-500">未配置</span>
 										{/if}
+									</dd>
+								</div>
+								<div class="space-y-1">
+									<dt class="text-slate-500">
+										<label for={`friend-direct-policy-${friend.id}`}>直连策略</label>
+									</dt>
+									<dd class="text-slate-700 dark:text-slate-300">
+										<Select
+											id={`friend-direct-policy-${friend.id}`}
+											class="max-w-xs"
+											value={normalizeDirectPolicy(friend.direct_policy)}
+											options={DIRECT_POLICY_OPTIONS}
+											disabled={Boolean(pending[friend.id])}
+											onchange={(next) => void setDirectPolicy(friend, normalizeDirectPolicy(next))}
+										/>
 									</dd>
 								</div>
 							</dl>

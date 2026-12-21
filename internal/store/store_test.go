@@ -168,6 +168,10 @@ func TestMigrationCreatesCollectionsAndDefaultSettings(t *testing.T) {
 	if !ok || len(doAction.Values) != 2 || doAction.Values[0] != actionReconnect || doAction.Values[1] != actionDisconnect {
 		t.Errorf("friends.do_action = %#v", doAction)
 	}
+	directPolicy, ok := friendsCol.Fields.GetByName("direct_policy").(*core.SelectField)
+	if !ok || !strings.EqualFold(strings.Join(directPolicy.Values, ","), "auto,relay_only,direct_only") {
+		t.Errorf("friends.direct_policy = %#v", directPolicy)
+	}
 	servicesCol, err := app.FindCollectionByNameOrId(servicesCollection)
 	if err != nil {
 		t.Fatal(err)
@@ -245,6 +249,9 @@ func TestFriendsAPIAndHooks(t *testing.T) {
 	if created["enabled"] != true {
 		t.Errorf("default enabled = %#v, want true", created["enabled"])
 	}
+	if created["direct_policy"] != DirectPolicyAuto {
+		t.Errorf("default direct_policy = %#v, want %q", created["direct_policy"], DirectPolicyAuto)
+	}
 
 	rec, err := env.app.FindFirstRecordByData(friendsCollection, "alias", "alice")
 	if err != nil {
@@ -287,6 +294,7 @@ func TestFriendsAPIAndHooks(t *testing.T) {
 		{"missing secrets", map[string]any{"alias": "no-secret", "peer_public": peerPublic}, "psk"},
 		{"bad psk", map[string]any{"alias": "bad-psk", "peer_public": peerPublic, "psk": "1234"}, "psk"},
 		{"bad whip urls", map[string]any{"alias": "bad-whip", "peer_public": peerPublic, "psk": psk, "whip_urls": "bad"}, "whip_urls"},
+		{"bad direct policy", map[string]any{"alias": "bad-policy", "peer_public": peerPublic, "psk": psk, "direct_policy": "webrtc"}, "direct_policy"},
 	}
 	for _, tc := range invalidCreates {
 		status, raw := env.do(t, http.MethodPost, "/api/collections/friends/records", tc.body)
@@ -319,10 +327,11 @@ func TestFriendsAPIAndHooks(t *testing.T) {
 	assertValidationField(t, status, raw, "psk")
 
 	status, raw = env.do(t, http.MethodPatch, "/api/collections/friends/records/"+bobID, map[string]any{
-		"display_name": "Bob",
-		"psk":          psk,
-		"pairing_code": "",
-		"enabled":      true,
+		"display_name":  "Bob",
+		"psk":           psk,
+		"pairing_code":  "",
+		"enabled":       true,
+		"direct_policy": DirectPolicyRelayOnly,
 	})
 	if status != http.StatusOK {
 		t.Fatalf("patch bob status = %d, body = %s", status, raw)
@@ -330,6 +339,9 @@ func TestFriendsAPIAndHooks(t *testing.T) {
 	bobUpdated := decodeMap(t, raw)
 	if bobUpdated["has_psk"] != true || bobUpdated["enabled"] != true || bobUpdated["display_name"] != "Bob" {
 		t.Errorf("updated bob = %#v", bobUpdated)
+	}
+	if bobUpdated["direct_policy"] != DirectPolicyRelayOnly {
+		t.Errorf("updated bob direct_policy = %#v", bobUpdated["direct_policy"])
 	}
 	if strings.Contains(string(raw), `"psk"`) || strings.Contains(string(raw), `"identity_private"`) {
 		t.Errorf("patch response leaks hidden fields: %s", raw)
@@ -340,6 +352,9 @@ func TestFriendsAPIAndHooks(t *testing.T) {
 	}
 	if !bobRec.GetBool("has_psk") || bobRec.GetString("psk") != psk {
 		t.Errorf("stored bob psk/has_psk = %q/%v", bobRec.GetString("psk"), bobRec.GetBool("has_psk"))
+	}
+	if bobRec.GetString("direct_policy") != DirectPolicyRelayOnly {
+		t.Errorf("stored bob direct_policy = %q", bobRec.GetString("direct_policy"))
 	}
 
 	status, raw = env.do(t, http.MethodPatch, "/api/collections/friends/records/"+bobID, map[string]any{

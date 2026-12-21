@@ -1,12 +1,15 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { ApiError, createFriend, errorMessage } from '#lib/api.js';
+	import { DIRECT_POLICY_OPTIONS } from '#lib/directPolicy.js';
 	import { notifications } from '#lib/notifications.svelte.js';
+	import type { DirectPolicy } from '#lib/types.js';
 	import Button from '#lib/components/Button.svelte';
 	import ButtonLink from '#lib/components/ButtonLink.svelte';
 	import Card from '#lib/components/Card.svelte';
 	import FieldError from '#lib/components/FieldError.svelte';
 	import Input from '#lib/components/Input.svelte';
+	import Select from '#lib/components/Select.svelte';
 	import Switch from '#lib/components/Switch.svelte';
 	import Textarea from '#lib/components/Textarea.svelte';
 
@@ -20,6 +23,7 @@
 		psk: '',
 		pairing_code: '',
 		whip_urls: '',
+		direct_policy: 'auto' as DirectPolicy,
 		enabled: true
 	});
 
@@ -46,6 +50,7 @@
 				psk: form.psk.trim() || undefined,
 				pairing_code: form.pairing_code.trim() || undefined,
 				whip_urls: parseWhipUrls(form.whip_urls),
+				direct_policy: form.direct_policy,
 				enabled: form.enabled
 			});
 			notifications.success(`已添加好友 ${created.alias}`);
@@ -202,7 +207,8 @@
 				<Textarea
 					id="friend-whip-urls"
 					bind:value={form.whip_urls}
-					placeholder={'wss://linker.example.com/api/salt/whip/ep\n每行一个地址'}
+					placeholder="wss://linker.example.com/api/salt/whip/ep
+每行一个地址"
 					disabled={submitting}
 					invalid={Boolean(fieldErrors.whip_urls)}
 					rows={3}
@@ -210,6 +216,26 @@
 				/>
 				<p class="text-xs text-slate-500">出站拨号地址，每行一个；留空表示只接受对方连接</p>
 				<FieldError message={fieldErrors.whip_urls} />
+			</div>
+
+			<div class="space-y-1.5">
+				<label
+					for="friend-direct-policy"
+					class="block text-sm font-medium text-slate-800 dark:text-slate-200"
+				>
+					直连策略
+				</label>
+				<Select
+					id="friend-direct-policy"
+					bind:value={form.direct_policy}
+					options={DIRECT_POLICY_OPTIONS}
+					disabled={submitting}
+					invalid={Boolean(fieldErrors.direct_policy)}
+				/>
+				<p class="text-xs text-slate-500">
+					auto：优先 WebRTC 直连并回退 WS 中继；relay_only：仅 WS 中继；direct_only：仅 WebRTC 直连
+				</p>
+				<FieldError message={fieldErrors.direct_policy} />
 			</div>
 
 			<div class="flex flex-wrap items-center justify-between gap-4">

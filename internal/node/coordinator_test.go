@@ -8,6 +8,7 @@ import (
 	"sync"
 	"testing"
 
+	"remoon.net/well-f2f/relay"
 	"remoon.net/well-f2f/sdk"
 
 	"remoon.net/we/internal/store"
@@ -354,5 +355,40 @@ func TestCoordinatorActions(t *testing.T) {
 	_, _, _, _, linkSets = fn.snapshot()
 	if len(linkSets) != 2 || len(linkSets[0]) != 0 || !reflect.DeepEqual(linkSets[1], []string{"ws://link/1"}) {
 		t.Fatalf("force reconnect linker url sets = %v", linkSets)
+	}
+}
+
+func TestCoordinatorMapsFriendDirectPolicy(t *testing.T) {
+	alice := testFriend("f-alice", "alice")
+	alice.DirectPolicy = store.DirectPolicyRelayOnly
+	fs := &fakeStore{friends: []store.Friend{alice}}
+	fn := &fakeNode{}
+	c := New(fn, fs)
+
+	if err := c.Sync(); err != nil {
+		t.Fatalf("Sync: %v", err)
+	}
+	adds, _, _, devices, _ := fn.snapshot()
+	if len(adds) != 1 || adds[0].Direct.Policy != relay.PolicyRelayOnly {
+		t.Fatalf("added peers = %+v", adds)
+	}
+	if adds[0].TransportMode != transportMode {
+		t.Errorf("peer transport mode = %d, want %d", adds[0].TransportMode, transportMode)
+	}
+	if len(devices) != 1 || devices[0].TransportMode != transportMode {
+		t.Fatalf("device options = %+v", devices)
+	}
+
+	fs.friends[0].DirectPolicy = store.DirectPolicyDirectOnly
+	fn.reset()
+	if err := c.Sync(); err != nil {
+		t.Fatalf("Sync after policy change: %v", err)
+	}
+	adds, updates, removed, _, _ := fn.snapshot()
+	if len(updates) != 0 || len(adds) != 1 || adds[0].Direct.Policy != relay.PolicyDirectOnly {
+		t.Fatalf("policy change: adds=%+v updates=%+v", adds, updates)
+	}
+	if len(removed) != 1 || removed[0] != "alice" {
+		t.Fatalf("removed peers on policy change = %v", removed)
 	}
 }

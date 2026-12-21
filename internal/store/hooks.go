@@ -135,6 +135,9 @@ func (s *Store) syncFriendBeforeSave(e *core.RecordEvent) error {
 		e.Record.Set("identity_public", pub)
 	}
 	e.Record.Set("has_psk", e.Record.GetString("psk") != "")
+	if e.Record.GetString("direct_policy") == "" {
+		e.Record.Set("direct_policy", DirectPolicyAuto)
+	}
 	return e.Next()
 }
 

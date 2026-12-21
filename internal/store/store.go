@@ -181,6 +181,7 @@ type Friend struct {
 	PeerPublic      string
 	PSK             string
 	PairingCode     string
+	DirectPolicy    string
 	WhipURLs        []string
 	Enabled         bool
 }
