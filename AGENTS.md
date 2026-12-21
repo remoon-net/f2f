@@ -21,7 +21,8 @@
 | Lint / 格式化 | `gofmt -l .` 与 `pnpm -C web check` |
 | 类型检查 / 构建 | `go build ./... && pnpm -C web build` |
 | 全量检查（提交前跑这个） | `go test ./... && go build ./... && go vet ./... && pnpm -C web check && pnpm -C web build` |
-| 构建 Android | `GOFLAGS=-tags=no_default_driver MYGO_LDFLAGS=-checklinkname=0 go tool mygo build -platform android` |
+| 构建安装包（deb + Windows 安装程序） | `pnpm -C web build && go tool mygo build -platform linux/amd64,windows/amd64` |
+| 构建 Android 签名包 | `make android`（交互输入 keystore 密码；输出通用 APK/AAB 与 arm64-v8a/armeabi-v7a/x86_64 拆分 APK） |
 | Android 开发 | `GOFLAGS=-tags=no_default_driver MYGO_LDFLAGS=-checklinkname=0 go tool mygo dev -platform android` |
 | Android 验证 | 启动 AVD 后 `adb install` 装 APK，`adb forward tcp:17799 tcp:7799` 再 `curl -H 'Host: we-net.localhost:7799' http://127.0.0.1:17799/` |
 | 浏览器端端到端测试 | `node scripts/e2e-browser.mjs`（自动启动临时 salt-linker/we-local/Playwright，测 relay_only、direct_only、auto 双向服务暴露与 100MB 传输） |
@@ -58,6 +59,8 @@
 - 验证 Android 后台常驻用 `adb forward tcp:17799 tcp:7799` + `curl -H 'Host: ...' http://127.0.0.1:17799/`，按 Host 路由验证。
 - `MYGO_LDFLAGS=-checklinkname=0` 是 Android 构建必需：`github.com/wlynxg/anet`（pion ICE 间接依赖）用 `//go:linkname` 引用 `net.zoneCache`，Go 1.23+ 链接器默认拒绝；`mygo dev` 是否同样需要待验证。
 - Android 上 PocketBase 的 SQLite 驱动用 `github.com/mattn/go-sqlite3`（cgo）：构建需 `GOFLAGS=-tags=no_default_driver`，并在 `dbconnect_android.go` 提供 `pocketbase.Config.DBConnect`。原因：PocketBase 默认的纯 Go 驱动 `modernc.org/libc v1.80.1` 在 linux/amd64 上对 `AT_SYMLINK_NOFOLLOW` 直接调用 `SYS_lstat`(6)/`stat`(4)，被 Android seccomp 拦截（SIGSYS 崩溃，Waydroid x86_64 实测）；桌面端仍用默认驱动。
+- MyGo 配置不要设置 `buildCommand`：配置了前端相关字段会触发 `bindings` 推断并构建/运行 app 生成 TypeScript 客户端，桌面构建会启动 PocketBase/Caddy，Android `no_default_driver` 构建会 panic；前端仍用 `pnpm -C web build` 单独构建（go:embed）。
+- Android 签名：`mygo.json` 的 `android.keystore` 指向 `/home/shynome/well-net.jks`（alias `well-net`，与 `../well-android` 一致）；`make android` 交互读取密码并仅在子进程设置 `MYGO_ANDROID_KEYSTORE_PASSWORD`（CI 也可从外部环境变量传入），密码不写入仓库。
 
 ## Svelte AI 工具
 - 工作区已接入 Svelte 官方 AI 工具：本地 MCP 配置在 `.vscode/mcp.json`，skills 在 `.github/skills/`，Svelte 子代理在 `.github/agents/svelte-file-editor.agent.md`。

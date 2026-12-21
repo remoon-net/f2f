@@ -40,11 +40,30 @@ pnpm -C web build && go run .
 
 启动后会显示托盘图标，点击即可打开管理面板。本地数据保存在 `./pb_data`（桌面端）或 MyGo 用户数据目录下的 `pb_data`（Android）。
 
+## 构建安装包
+
+应用显示名为 `we local`，包标识 `net.remoon.we`（由网址 `we.remoon.net` 反向生成）。
+
+```sh
+# Linux deb 与 Windows 安装程序
+pnpm -C web build
+go tool mygo build -platform linux/amd64,windows/amd64
+
+# Android 签名包：通用 APK/AAB + 按 ABI 拆分的 APK（交互输入密码）
+make android
+```
+
+产物分别位于：
+- `dist/linux-amd64/we-local_<version>_amd64.deb`
+- `dist/windows-amd64/we-local-setup-<version>-amd64.exe`
+- `dist/android/we-local-<version>.apk`（通用 APK）与 `.aab`
+- `dist/android/we-local-<version>-arm64-v8a.apk`、`-armeabi-v7a.apk`、`-x86_64.apk`（按 ABI 拆分）
+
 ## Android 构建与调试
 
 ```sh
-# 构建 APK
-GOFLAGS=-tags=no_default_driver MYGO_LDFLAGS=-checklinkname=0 go tool mygo build -platform android
+# 构建 APK（交互输入 keystore 密码）
+make android
 
 # 开发模式
 GOFLAGS=-tags=no_default_driver MYGO_LDFLAGS=-checklinkname=0 go tool mygo dev -platform android
