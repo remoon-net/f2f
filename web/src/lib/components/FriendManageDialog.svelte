@@ -173,12 +173,22 @@
 	}
 
 	function close() {
+		if (pending) {
+			return;
+		}
 		onclose?.();
+	}
+
+	function handleDialogClick(event: MouseEvent) {
+		if (event.target === dialog) {
+			close();
+		}
 	}
 </script>
 
 <dialog
 	bind:this={dialog}
+	onclick={handleDialogClick}
 	onclose={() => {
 		close();
 	}}
@@ -201,8 +211,9 @@
 			<button
 				type="button"
 				aria-label="关闭"
+				disabled={pending}
 				onclick={close}
-				class="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
+				class="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 disabled:cursor-not-allowed disabled:opacity-50 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
 			>
 				✕
 			</button>
