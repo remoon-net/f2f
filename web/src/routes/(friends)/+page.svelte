@@ -18,7 +18,8 @@
 		return !friend.has_psk && pairingAliasPattern.test(friend.alias);
 	}
 
-	const visibleFriends = $derived(data.friends.filter((friend) => !isPendingPairingFriend(friend)));
+	const realFriends = $derived(data.friends.filter((friend) => !isPendingPairingFriend(friend)));
+	const visibleFriends = $derived(realFriends.filter((friend) => friend.enabled));
 	const selectedFriend = $derived(
 		selectedFriendID
 			? (visibleFriends.find((friend) => friend.id === selectedFriendID) ?? null)
@@ -58,14 +59,22 @@
 	{:else}
 		<Card title="好友列表" description={`共 ${visibleFriends.length} 位好友`}>
 			{#if visibleFriends.length === 0}
-				<EmptyState title="还没有好友" description="添加好友或使用配对邀请后即可通过隧道访问彼此的主页与服务。">
-					{#snippet action()}
-						<div class="flex flex-wrap justify-center gap-2">
-							<ButtonLink variant="primary" href="/friends/new/">添加第一个好友</ButtonLink>
-							<ButtonLink href="/friends/pair/join/">配对添加好友</ButtonLink>
-						</div>
-					{/snippet}
-				</EmptyState>
+				{#if realFriends.length === 0}
+					<EmptyState title="还没有好友" description="添加好友或使用配对邀请后即可通过隧道访问彼此的主页与服务。">
+						{#snippet action()}
+							<div class="flex flex-wrap justify-center gap-2">
+								<ButtonLink variant="primary" href="/friends/new/">添加第一个好友</ButtonLink>
+								<ButtonLink href="/friends/pair/join/">配对添加好友</ButtonLink>
+							</div>
+						{/snippet}
+					</EmptyState>
+				{:else}
+					<EmptyState title="暂无已启用的好友" description="请到好友管理页启用好友后查看。">
+						{#snippet action()}
+							<ButtonLink variant="primary" href="/friends/">前往好友管理</ButtonLink>
+						{/snippet}
+					</EmptyState>
+				{/if}
 			{:else}
 				<ul class="space-y-2">
 					{#each visibleFriends as friend (friend.id)}
@@ -86,13 +95,6 @@
 									{/if}
 								</span>
 								<span class="flex shrink-0 items-center gap-2">
-									<span
-										class="rounded-full border px-2 py-0.5 text-[11px] {friend.enabled
-											? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-											: 'border-slate-300 bg-slate-100 text-slate-600 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-400'}"
-									>
-										{friend.enabled ? '已启用' : '已禁用'}
-									</span>
 									<span class="text-xs text-brand-600 dark:text-brand-300">查看服务 →</span>
 								</span>
 							</button>

@@ -33,7 +33,7 @@ we-local 的桌面 GUI 前端：Go 单程序。内嵌 Caddy 作唯一路由前�
 ### 阶段 3：管理面板（已完成）
 - `web/` 改为 SvelteKit SPA 模式（`prerender = true` + `ssr = false`，保持 `trailingSlash = 'always'`），客户端通过同源 `/api/collections/...` 走 PocketBase 内置 REST API；好友服务发现走只读接口 `GET /api/welocal/friends/{id}/services`（服务端经隧道读取好友 well-known）
 - 自研基础组件（按钮、输入、卡片、开关、确认对话框、字段错误、空态、加载、通知），响应式、键盘可操作；导航：主页 `/`（精简好友列表与弹窗服务）、好友 `/friends/`、策略方案 `/profiles/`、服务 `/services/`、连接器 `/linkers/`、设置 `/settings/`
-- 好友管理：首页 `/` 好友列表只展示好友条目（alias/display_name 与启用状态，不展示完整密钥/连接详情）；点击好友弹出对话框加载其提供的服务（含加载/空/错误态，展示服务名/标题/描述与访问地址 `http://<service>.<alias>.we.localhost:<端口>`）；完整好友管理（identity_public、Whip URLs、策略方案、启停、`do_action=reconnect/disconnect`、删除确认、进入好友服务页）放在独立页面 `/friends/`（首页「好友管理」入口）；`/friends/<alias>/services/` 保留为直达路由；添加好友表单（`/friends/new/`，alias、display_name、peer_public、psk/pairing_code 至少一个、profile、whip_urls、enabled）；策略方案管理（`/profiles/`、`/profiles/new/`、`/profiles/[id]/edit/`：列表/新增/编辑/删除，默认 profile 不可删）；配对（`/friends/pair/invite/`、`/friends/pair/join/`）；PB 字段校验错误按字段展示
+- 好友管理：首页 `/` 好友列表只展示已启用好友条目（alias/display_name，不展示完整密钥/连接详情）；点击好友弹出对话框加载其提供的服务（含加载/空/错误态，展示服务名/标题/描述与访问地址 `http://<service>.<alias>.we.localhost:<端口>`）；完整好友管理（identity_public、Whip URLs、策略方案、启停、`do_action=reconnect/disconnect`、删除确认、进入好友服务页）放在独立页面 `/friends/`（首页「好友管理」入口）；`/friends/<alias>/services/` 保留为直达路由；添加好友表单（`/friends/new/`，alias、display_name、peer_public、psk/pairing_code 至少一个、profile、whip_urls、enabled）；策略方案管理（`/profiles/`、`/profiles/new/`、`/profiles/[id]/edit/`：列表/新增/编辑/删除，默认 profile 不可删）；配对（`/friends/pair/invite/`、`/friends/pair/join/`）；PB 字段校验错误按字段展示
 - 页面内选项与子视图各有独立子路径（添加、配对邀请/加入、好友服务、服务新增/编辑、Linker 新增/编辑），支持刷新与浏览器后退/前进
 - 主页设置：settings 的 `name` 与 `profile`（title/bio/avatar）表单，PATCH KV 行
 - 服务管理：列表/新增/编辑/删除/启停；特殊 `@` 主页服务标注说明；显示访问地址 `http://<name>.we-net.localhost:7799`；支持 `do_action=reload`；支持 `caddyfile` 自定义配置声明（留空时默认 `reverse_proxy upstream`）
@@ -97,7 +97,7 @@ we-local 的桌面 GUI 前端：Go 单程序。内嵌 Caddy 作唯一路由前�
   - 双实例（或本地 relay 集成测试）互访主页与服务通过；`go test ./...` 与仓库全量检查通过
 - AC-3（阶段 3）：
   - `pnpm -C web build` 产物可在 `we-net.localhost:7799` 根路径（非 `/api`）访问，`trailingSlash='always'`，页面为 SPA 模式
-  - `/`（进入管理面板的首页）展示精简好友列表（仅 alias/display_name 与启用状态，页面不展示 `identity_private`/`psk` 等技术详情）；点击好友弹出对话框仅加载其提供的服务（服务名/标题/描述与访问地址，含加载/空/错误态）；完整好友信息与管理操作在独立页面 `/friends/`；添加好友与配对有独立路径并支持刷新/后退；唯一冲突、格式错误、`psk`/`pairing_code` 至少一个等 PB 校验错误按字段展示
+  - `/`（进入管理面板的首页）展示精简好友列表，且只显示已启用好友（仅 alias/display_name，页面不展示 `identity_private`/`psk` 等技术详情）；点击好友弹出对话框仅加载其提供的服务（服务名/标题/描述与访问地址，含加载/空/错误态）；完整好友信息与管理操作在独立页面 `/friends/`；添加好友与配对有独立路径并支持刷新/后退；唯一冲突、格式错误、`psk`/`pairing_code` 至少一个等 PB 校验错误按字段展示
   - `/friends/` 好友管理页（完整信息与操作）；`/friends/new/` 添加好友；`/friends/pair/invite/` 生成邀请、`/friends/pair/join/` 加入邀请（`/friends/pair/` 跳转 `/friends/pair/invite/`）
   - `/settings/` 可读取并 PATCH settings 的 `name`/`profile`，保存后 well-known 与主页立即反映变化
   - `/services/` 可列表、启停、删除、重载服务；`/services/new/` 新增与 `/services/<name>/edit/` 编辑（`@` 用 `%40` 编码）有独立路径；支持 upstream 与 Caddyfile 配置声明（留空 Caddyfile 时默认 `reverse_proxy upstream`，填写后替代默认路由）；`@` 特殊主页服务有标注，显示访问地址，`do_action=reload` 后字段清空且路由生效
