@@ -140,6 +140,7 @@ curl -H 'Host: we-net.localhost:7799' http://127.0.0.1:17799/
 
 ## 文档
 
+- 变更记录：[CHANGELOG.md](./CHANGELOG.md)
 - 需求与验收标准：[SPEC.md](./SPEC.md)
 - 任务清单与进度：[TASKS.md](./TASKS.md)
 - 开发约定与注意事项：[AGENTS.md](./AGENTS.md)
