@@ -19,7 +19,7 @@
 			<p class="text-xs font-medium uppercase tracking-widest text-brand-600 dark:text-brand-400">we-local</p>
 			<h1 class="text-2xl font-semibold tracking-tight sm:text-3xl">编辑策略方案</h1>
 			<p class="text-sm text-slate-600 dark:text-slate-400">
-				修改后引用该策略方案的好友会按新的直连策略重新连接。
+				修改后引用该策略方案的好友会按新的直连策略重新连接，并只能访问所选服务。
 			</p>
 		</div>
 		<ButtonLink href="/profiles/">返回策略方案列表</ButtonLink>
@@ -37,6 +37,8 @@
 			<Card title={`编辑策略方案 ${data.profile.name}`}>
 				<ProfileForm
 					profile={data.profile}
+					services={data.services}
+					servicesError={data.servicesError}
 					onSaved={() => void goto('/profiles/')}
 					onCancel={() => void goto('/profiles/')}
 				/>

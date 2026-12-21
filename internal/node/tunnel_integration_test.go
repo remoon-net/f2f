@@ -215,6 +215,14 @@ func TestInboundTunnelServiceDispatch(t *testing.T) {
 	if err := json.Unmarshal(raw, &docsResp); err != nil {
 		t.Fatalf("decode docs service: %v", err)
 	}
+	allowProfileServices(t, st.App(), defaultProfileID(t, st.App()), "@", "blog", "docs")
+	status, raw = doAPI(t, mux, token, http.MethodPost, "/api/collections/services/records", map[string]any{
+		"name":     "secret",
+		"upstream": "127.0.0.1:18082",
+	})
+	if status != http.StatusOK {
+		t.Fatalf("create secret service status = %d, body = %s", status, raw)
+	}
 
 	linker.waitLink(t, "ep-host", 5*time.Second)
 
@@ -287,6 +295,9 @@ func TestInboundTunnelServiceDispatch(t *testing.T) {
 	}
 	if body := get("docs.host.we.localhost", "/docs", http.StatusOK); body != "docs.we-net.localhost|/docs" {
 		t.Errorf("docs body = %q", body)
+	}
+	if body := get("secret.host.we.localhost", "/", http.StatusForbidden); !strings.Contains(body, "service_forbidden") {
+		t.Errorf("forbidden service body = %q", body)
 	}
 
 	status, raw = doAPI(t, mux, token, http.MethodPatch, "/api/collections/services/records/"+docsResp.ID, map[string]any{

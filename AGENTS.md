@@ -58,6 +58,8 @@
 - MyGo 自带 `Power.KeepRunning` 在 Android 14+ 仅约 3 分钟（shortService），常驻须自建 `specialUse` 前台服务；原生模块为 beta 特性。
 - Android 数据目录须用 MyGo `PathUserData`（默认 cwd 不可写）；`mygo.json` 需 `android.cleartextLocalhost`。
 - 验证 Android 后台常驻用 `adb forward tcp:17799 tcp:7799` + `curl -H 'Host: ...' http://127.0.0.1:17799/`，按 Host 路由验证。
+- 好友服务访问权限由 `profiles.allowed_services`（多选 relation，空 = 拒绝全部）控制；`home` 入站服务映射 `@` 权限。协调器按好友 ID 派生唯一 loopback `sdk.PeerConfig.IP` 来用入站 `RemoteAddr` 区分好友，不要再让多个好友共用默认 IP `127.0.0.2`。
+- 迁移预置 `@` 主页服务（`upstream`/`caddyfile` 均为空表示内置主页）；默认 profile 预设允许 `@`，存量非默认 profile 保持为空（严格拒绝）。
 - `MYGO_LDFLAGS=-checklinkname=0` 是 Android 构建必需：`github.com/wlynxg/anet`（pion ICE 间接依赖）用 `//go:linkname` 引用 `net.zoneCache`，Go 1.23+ 链接器默认拒绝；`mygo dev` 是否同样需要待验证。
 - Android 上 PocketBase 的 SQLite 驱动用 `github.com/mattn/go-sqlite3`（cgo）：构建需 `GOFLAGS=-tags=no_default_driver`，并在 `dbconnect_android.go` 提供 `pocketbase.Config.DBConnect`。原因：PocketBase 默认的纯 Go 驱动 `modernc.org/libc v1.80.1` 在 linux/amd64 上对 `AT_SYMLINK_NOFOLLOW` 直接调用 `SYS_lstat`(6)/`stat`(4)，被 Android seccomp 拦截（SIGSYS 崩溃，Waydroid x86_64 实测）；桌面端仍用默认驱动。
 - MyGo 配置不要设置 `buildCommand`：配置了前端相关字段会触发 `bindings` 推断并构建/运行 app 生成 TypeScript 客户端，桌面构建会启动 PocketBase/Caddy，Android `no_default_driver` 构建会 panic；前端仍用 `pnpm -C web build` 单独构建（go:embed）。

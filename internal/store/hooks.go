@@ -210,7 +210,7 @@ func (s *Store) validateFriendRecord(e *core.RecordEvent) error {
 func (s *Store) validateServiceRecord(e *core.RecordEvent) error {
 	upstream := strings.TrimSpace(e.Record.GetString("upstream"))
 	caddyfile := strings.TrimSpace(e.Record.GetString("caddyfile"))
-	if upstream == "" && caddyfile == "" {
+	if upstream == "" && caddyfile == "" && e.Record.GetString("name") != homeServiceName {
 		return validation.Errors{
 			"upstream": validation.NewError("validation_required_upstream_or_caddyfile", "upstream 与 caddyfile 至少填写一个"),
 		}

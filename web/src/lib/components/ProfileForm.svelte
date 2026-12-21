@@ -4,7 +4,7 @@
 	import { ApiError, createProfile, errorMessage, updateProfile } from '#lib/api.js';
 	import { DIRECT_POLICY_OPTIONS } from '#lib/directPolicy.js';
 	import { notifications } from '#lib/notifications.svelte.js';
-	import type { DirectPolicy, PolicyProfileRecord } from '#lib/types.js';
+	import { HOME_SERVICE_NAME, type DirectPolicy, type PolicyProfileRecord, type ServiceRecord } from '#lib/types.js';
 	import Button from '#lib/components/Button.svelte';
 	import FieldError from '#lib/components/FieldError.svelte';
 	import Input from '#lib/components/Input.svelte';
@@ -12,15 +12,26 @@
 
 	let {
 		profile = null,
+		services = [],
+		servicesError = null,
 		onSaved,
 		onCancel
 	}: {
 		profile?: PolicyProfileRecord | null;
+		services?: ServiceRecord[];
+		servicesError?: string | null;
 		onSaved: () => void;
 		onCancel: () => void;
 	} = $props();
 
 	const editing = $derived(profile !== null);
+	const serviceOptions = $derived(
+		[...services].sort((a, b) => {
+			if (a.name === HOME_SERVICE_NAME && b.name !== HOME_SERVICE_NAME) return -1;
+			if (b.name === HOME_SERVICE_NAME && a.name !== HOME_SERVICE_NAME) return 1;
+			return a.name.localeCompare(b.name);
+		})
+	);
 
 	let submitting = $state(false);
 	let formError = $state<string | null>(null);
@@ -28,9 +39,20 @@
 	let form = $state(
 		untrack(() => ({
 			name: profile?.name ?? '',
-			direct_policy: (profile?.direct_policy ?? 'auto') as DirectPolicy
+			direct_policy: (profile?.direct_policy ?? 'auto') as DirectPolicy,
+			allowed_services: [...(profile?.allowed_services ?? [])]
 		}))
 	);
+
+	function toggleService(id: string, checked: boolean) {
+		if (checked) {
+			if (!form.allowed_services.includes(id)) {
+				form.allowed_services = [...form.allowed_services, id];
+			}
+			return;
+		}
+		form.allowed_services = form.allowed_services.filter((value) => value !== id);
+	}
 
 	async function submit(event: SubmitEvent) {
 		event.preventDefault();
@@ -44,13 +66,15 @@
 			if (profile) {
 				await updateProfile(profile.id, {
 					name: form.name.trim(),
-					direct_policy: form.direct_policy
+					direct_policy: form.direct_policy,
+					allowed_services: [...form.allowed_services]
 				});
 				notifications.success(`已更新策略方案 ${form.name.trim()}`);
 			} else {
 				const created = await createProfile({
 					name: form.name.trim(),
-					direct_policy: form.direct_policy
+					direct_policy: form.direct_policy,
+					allowed_services: [...form.allowed_services]
 				});
 				notifications.success(`已添加策略方案 ${created.name}`);
 			}
@@ -83,7 +107,7 @@
 		<p
 			class="rounded-lg border border-brand-200 bg-brand-50 px-3 py-2 text-xs text-brand-800 dark:border-brand-500/25 dark:bg-brand-500/5 dark:text-brand-200/80"
 		>
-			这是默认策略方案：未指定策略方案的好友会使用它的直连策略；默认策略方案不可删除，也不可取消默认。
+			这是默认策略方案：未指定策略方案的好友会使用它的直连策略与可访问服务；默认策略方案不可删除，也不可取消默认。
 		</p>
 	{/if}
 
@@ -122,6 +146,67 @@
 		</p>
 		<FieldError message={fieldErrors.direct_policy} />
 	</div>
+
+	<fieldset class="space-y-2">
+		<legend class="block text-sm font-medium text-slate-800 dark:text-slate-200">
+			允许访问的服务
+		</legend>
+		<p class="text-xs text-slate-500">
+			为空时不允许该策略方案下的好友访问任何服务；<code class="rounded bg-brand-500/10 px-1 font-mono">@</code>
+			表示主页服务（含 well-known 发现）。
+		</p>
+		{#if servicesError}
+			<p class="text-sm text-rose-600 dark:text-rose-300" role="alert">
+				服务列表加载失败：{servicesError}
+			</p>
+		{:else if serviceOptions.length === 0}
+			<p class="text-sm text-slate-500">暂无服务，请先到「服务」页面添加。</p>
+		{:else}
+			<div class="grid gap-2 sm:grid-cols-2">
+				{#each serviceOptions as service (service.id)}
+					<label
+						class="flex cursor-pointer items-start gap-2.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 transition hover:border-brand-400 hover:bg-brand-500/5 dark:border-slate-800 dark:bg-slate-950/40 {submitting
+							? 'cursor-not-allowed opacity-60'
+							: ''}"
+					>
+						<input
+							type="checkbox"
+							class="mt-0.5 h-4 w-4 shrink-0 accent-brand-500"
+							checked={form.allowed_services.includes(service.id)}
+							disabled={submitting}
+							onchange={(event) =>
+								toggleService(service.id, (event.currentTarget as HTMLInputElement).checked)}
+						/>
+						<span class="min-w-0 space-y-0.5">
+							<span class="flex flex-wrap items-center gap-1.5">
+								<span class="font-mono text-sm font-medium text-slate-900 dark:text-slate-100">
+									{service.name === HOME_SERVICE_NAME ? '@' : service.name}
+								</span>
+								{#if service.name === HOME_SERVICE_NAME}
+									<span
+										class="rounded-full border border-violet-500/30 bg-violet-500/10 px-1.5 py-0.5 text-[10px] text-violet-700 dark:text-violet-300"
+									>
+										主页服务
+									</span>
+								{/if}
+								{#if !service.enabled}
+									<span
+										class="rounded-full border border-slate-300 bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-600 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-400"
+									>
+										已禁用
+									</span>
+								{/if}
+							</span>
+							{#if service.title}
+								<span class="block truncate text-xs text-slate-500">{service.title}</span>
+							{/if}
+						</span>
+					</label>
+				{/each}
+			</div>
+		{/if}
+		<FieldError message={fieldErrors.allowed_services} />
+	</fieldset>
 
 	<div class="flex flex-wrap items-center justify-end gap-2">
 		<Button variant="ghost" disabled={submitting} onclick={onCancel}>取消</Button>

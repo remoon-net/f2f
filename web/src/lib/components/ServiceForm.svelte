@@ -138,7 +138,7 @@
 			class="font-mono"
 		/>
 		<p class="text-xs text-slate-500">
-			未填写 Caddyfile 配置时必填，默认生成 reverse_proxy 路由；支持 host:port、http(s)://host:port 或 unix//path
+			普通服务在未填写 Caddyfile 配置时必填，默认生成 reverse_proxy 路由；@ 主页服务可留空以使用内置主页；支持 host:port、http(s)://host:port 或 unix//path
 		</p>
 		<FieldError message={fieldErrors.upstream} />
 	</div>
@@ -161,7 +161,7 @@
 			class="font-mono text-xs"
 		/>
 		<p class="text-xs text-slate-500">
-			可选；填写后替代默认的 reverse_proxy upstream，作为该服务站点块内的 Caddyfile 指令（支持 handle、file_server、respond 等）
+			可选；填写后替代默认的 reverse_proxy upstream，作为该服务站点块内的 Caddyfile 指令（支持 handle、file_server、respond 等）；@ 主页服务留空则使用内置主页
 		</p>
 		<FieldError message={fieldErrors.caddyfile} />
 	</div>

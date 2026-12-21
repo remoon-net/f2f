@@ -204,6 +204,20 @@ func TestMigrationCreatesCollectionsAndDefaultSettings(t *testing.T) {
 	if f, ok := servicesCol.Fields.GetByName("do_action").(*core.SelectField); !ok || len(f.Values) != 1 || f.Values[0] != actionReload {
 		t.Errorf("services.do_action = %#v", f)
 	}
+	homeRec, err := app.FindFirstRecordByData(servicesCollection, "name", homeServiceName)
+	if err != nil {
+		t.Fatalf("preset @ service missing: %v", err)
+	}
+	if !homeRec.GetBool("enabled") || homeRec.GetString("upstream") != "" || homeRec.GetString("caddyfile") != "" {
+		t.Errorf("preset @ service = %+v", homeRec)
+	}
+	allowedField, ok := profilesCol.Fields.GetByName("allowed_services").(*core.RelationField)
+	if !ok || allowedField.CollectionId != servicesCol.Id || allowedField.MaxSelect <= 1 || allowedField.CascadeDelete {
+		t.Errorf("profiles.allowed_services = %#v", allowedField)
+	}
+	if got := defaultProfile.GetStringSlice("allowed_services"); len(got) != 1 || got[0] != homeRec.Id {
+		t.Errorf("default profile allowed_services = %v, want [%s]", got, homeRec.Id)
+	}
 	linkersCol, err := app.FindCollectionByNameOrId(linkersCollection)
 	if err != nil {
 		t.Fatal(err)
@@ -549,7 +563,20 @@ func TestFriendsAPIAndHooks(t *testing.T) {
 func TestProfilesAPIAndHooks(t *testing.T) {
 	env := newTestEnv(t)
 
-	status, raw := env.do(t, http.MethodGet, "/api/collections/profiles/records", nil)
+	homeRec, err := env.app.FindFirstRecordByData(servicesCollection, "name", homeServiceName)
+	if err != nil {
+		t.Fatalf("preset @ service missing: %v", err)
+	}
+	status, raw := env.do(t, http.MethodPost, "/api/collections/services/records", map[string]any{
+		"name":     "blog",
+		"upstream": "127.0.0.1:8080",
+	})
+	if status != http.StatusOK {
+		t.Fatalf("create blog service status = %d, body = %s", status, raw)
+	}
+	blogID, _ := decodeMap(t, raw)["id"].(string)
+
+	status, raw = env.do(t, http.MethodGet, "/api/collections/profiles/records", nil)
 	if status != http.StatusOK {
 		t.Fatalf("list profiles status = %d, body = %s", status, raw)
 	}
@@ -562,6 +589,10 @@ func TestProfilesAPIAndHooks(t *testing.T) {
 	defaultID, _ := defaultItem["id"].(string)
 	if defaultItem["is_default"] != true || defaultItem["direct_policy"] != DirectPolicyAuto {
 		t.Fatalf("default profile = %#v", defaultItem)
+	}
+	defaultAllowed, _ := defaultItem["allowed_services"].([]any)
+	if len(defaultAllowed) != 1 || defaultAllowed[0] != homeRec.Id {
+		t.Fatalf("default allowed_services = %#v, want [%s]", defaultItem["allowed_services"], homeRec.Id)
 	}
 
 	create := func(body map[string]any) map[string]any {
@@ -577,11 +608,20 @@ func TestProfilesAPIAndHooks(t *testing.T) {
 	if autoProfile["direct_policy"] != DirectPolicyAuto {
 		t.Errorf("default direct_policy = %#v, want %q", autoProfile["direct_policy"], DirectPolicyAuto)
 	}
+	if allowed, _ := autoProfile["allowed_services"].([]any); len(allowed) != 0 {
+		t.Errorf("new profile allowed_services = %#v, want empty", autoProfile["allowed_services"])
+	}
 	workProfile := create(map[string]any{"name": "仅中继", "direct_policy": DirectPolicyRelayOnly})
 	workID, _ := workProfile["id"].(string)
 	if workID == "" {
 		t.Fatalf("work profile id missing: %#v", workProfile)
 	}
+
+	status, raw = env.do(t, http.MethodPost, "/api/collections/profiles/records", map[string]any{
+		"name":             "bad-services",
+		"allowed_services": []string{"missing-service"},
+	})
+	assertValidationField(t, status, raw, "allowed_services")
 
 	status, raw = env.do(t, http.MethodPost, "/api/collections/profiles/records", map[string]any{
 		"name":          "bad-policy",
@@ -605,8 +645,9 @@ func TestProfilesAPIAndHooks(t *testing.T) {
 	assertValidationField(t, status, raw, "is_default")
 
 	status, raw = env.do(t, http.MethodPatch, "/api/collections/profiles/records/"+workID, map[string]any{
-		"name":          "仅 WS 中继",
-		"direct_policy": DirectPolicyDirectOnly,
+		"name":             "仅 WS 中继",
+		"direct_policy":    DirectPolicyDirectOnly,
+		"allowed_services": []string{homeRec.Id, blogID},
 	})
 	if status != http.StatusOK {
 		t.Fatalf("patch profile status = %d, body = %s", status, raw)
@@ -614,6 +655,27 @@ func TestProfilesAPIAndHooks(t *testing.T) {
 	updated := decodeMap(t, raw)
 	if updated["name"] != "仅 WS 中继" || updated["direct_policy"] != DirectPolicyDirectOnly {
 		t.Errorf("updated profile = %#v", updated)
+	}
+	if allowed, _ := updated["allowed_services"].([]any); len(allowed) != 2 || allowed[0] != homeRec.Id || allowed[1] != blogID {
+		t.Errorf("updated allowed_services = %#v", updated["allowed_services"])
+	}
+
+	status, raw = env.do(t, http.MethodDelete, "/api/collections/services/records/"+blogID, nil)
+	if status != http.StatusNoContent {
+		t.Fatalf("delete blog service status = %d, body = %s", status, raw)
+	}
+	workRec, err := env.app.FindRecordById(profilesCollection, workID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := workRec.GetStringSlice("allowed_services"); len(got) != 1 || got[0] != homeRec.Id {
+		t.Errorf("allowed_services after service delete = %v, want [%s]", got, homeRec.Id)
+	}
+	status, raw = env.do(t, http.MethodPatch, "/api/collections/profiles/records/"+workID, map[string]any{
+		"allowed_services": []string{homeRec.Id},
+	})
+	if status != http.StatusOK {
+		t.Fatalf("restore work profile allowed_services status = %d, body = %s", status, raw)
 	}
 
 	status, raw = env.do(t, http.MethodPost, "/api/collections/friends/records", map[string]any{
@@ -731,16 +793,23 @@ func TestServicesAPIAndHooks(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(enabled) != 2 || enabled[0].Name != "blog" || enabled[1].Name != "unix-svc" {
+	if len(enabled) != 3 || enabled[0].Name != homeServiceName || enabled[1].Name != "blog" || enabled[2].Name != "unix-svc" {
 		t.Fatalf("ListEnabledServices = %+v", enabled)
 	}
 
-	home := create(map[string]any{
-		"name":     homeServiceName,
+	homeRec, err := env.app.FindFirstRecordByData(servicesCollection, "name", homeServiceName)
+	if err != nil {
+		t.Fatalf("preset @ service missing: %v", err)
+	}
+	status, raw = env.do(t, http.MethodPatch, "/api/collections/services/records/"+homeRec.Id, map[string]any{
 		"title":    "主页",
 		"upstream": "http://127.0.0.1:9000/",
 	})
-	if home["name"] != homeServiceName || home["enabled"] != true {
+	if status != http.StatusOK {
+		t.Fatalf("patch home service status = %d, body = %s", status, raw)
+	}
+	home := decodeMap(t, raw)
+	if home["name"] != homeServiceName || home["enabled"] != true || home["upstream"] != "http://127.0.0.1:9000/" {
 		t.Errorf("home service = %#v", home)
 	}
 	status, raw = env.do(t, http.MethodPost, "/api/collections/services/records", map[string]any{
@@ -748,6 +817,15 @@ func TestServicesAPIAndHooks(t *testing.T) {
 		"upstream": "127.0.0.1:9001",
 	})
 	assertValidationField(t, status, raw, "name")
+
+	status, raw = env.do(t, http.MethodPatch, "/api/collections/services/records/"+homeRec.Id, map[string]any{
+		"title":     "主页",
+		"upstream":  "",
+		"caddyfile": "",
+	})
+	if status != http.StatusOK {
+		t.Fatalf("clear home service config status = %d, body = %s", status, raw)
+	}
 
 	apiID, _ := api["id"].(string)
 	status, raw = env.do(t, http.MethodPatch, "/api/collections/services/records/"+apiID, map[string]any{
@@ -1039,7 +1117,8 @@ func TestServicesCaddyfileField(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(enabled) != 1 || enabled[0].Caddyfile != "file_server /srv/static" || enabled[0].Upstream != "" {
+	if len(enabled) != 2 || enabled[0].Name != homeServiceName ||
+		enabled[1].Name != "static" || enabled[1].Caddyfile != "file_server /srv/static" || enabled[1].Upstream != "" {
 		t.Fatalf("ListEnabledServices = %+v", enabled)
 	}
 

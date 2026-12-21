@@ -18,6 +18,41 @@ import (
 	"remoon.net/we/internal/store"
 )
 
+func defaultProfileID(t *testing.T, app core.App) string {
+	t.Helper()
+	records, err := app.FindAllRecords(store.CollectionProfiles)
+	if err != nil {
+		t.Fatalf("find profiles: %v", err)
+	}
+	for _, rec := range records {
+		if rec.GetBool("is_default") {
+			return rec.Id
+		}
+	}
+	t.Fatal("default profile not found")
+	return ""
+}
+
+func allowProfileServices(t *testing.T, app core.App, profileID string, serviceNames ...string) {
+	t.Helper()
+	ids := make([]string, 0, len(serviceNames))
+	for _, name := range serviceNames {
+		rec, err := app.FindFirstRecordByData(store.CollectionServices, "name", name)
+		if err != nil {
+			t.Fatalf("find service %q: %v", name, err)
+		}
+		ids = append(ids, rec.Id)
+	}
+	rec, err := app.FindRecordById(store.CollectionProfiles, profileID)
+	if err != nil {
+		t.Fatalf("find profile %q: %v", profileID, err)
+	}
+	rec.Set("allowed_services", ids)
+	if err := app.Save(rec); err != nil {
+		t.Fatalf("save profile %q allowed_services: %v", profileID, err)
+	}
+}
+
 func newStoreTestEnv(t *testing.T) (*pocketbase.PocketBase, *store.Store, http.Handler, string) {
 	t.Helper()
 	app := pocketbase.NewWithConfig(pocketbase.Config{

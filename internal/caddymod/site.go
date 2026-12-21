@@ -56,7 +56,7 @@ func BuildCaddyfile(base []byte, services []ServiceRoute, port int) ([]byte, err
 	if port != defaultPort {
 		text = strings.ReplaceAll(text, fmt.Sprintf(":%d", defaultPort), fmt.Sprintf(":%d", port))
 	}
-	if hasHome {
+	if hasHome && (homeRoute.Upstream != "" || homeRoute.Caddyfile != "") {
 		var err error
 		text, err = applyHomeRoute(text, homeRoute, port)
 		if err != nil {
@@ -82,7 +82,7 @@ func normalizeServiceRoute(svc ServiceRoute) (ServiceRoute, error) {
 	}
 	upstream := strings.TrimSpace(svc.Upstream)
 	caddyfile := normalizeCaddyfile(svc.Caddyfile)
-	if upstream == "" && caddyfile == "" {
+	if upstream == "" && caddyfile == "" && name != homeServiceName {
 		return ServiceRoute{}, fmt.Errorf("service %q upstream 与 caddyfile 至少填写一个", name)
 	}
 	if strings.ContainsAny(upstream, "\r\n") {

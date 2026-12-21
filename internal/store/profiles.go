@@ -7,13 +7,17 @@ import (
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
 )
 
-const defaultProfileName = "默认"
+const (
+	defaultProfileName        = "默认"
+	profileAllowedServicesMax = 200
+)
 
 type PolicyProfile struct {
-	ID           string
-	Name         string
-	DirectPolicy string
-	IsDefault    bool
+	ID              string
+	Name            string
+	DirectPolicy    string
+	AllowedServices []string
+	IsDefault       bool
 }
 
 func (s *Store) ListProfiles() ([]PolicyProfile, error) {
@@ -21,13 +25,29 @@ func (s *Store) ListProfiles() ([]PolicyProfile, error) {
 	if err != nil {
 		return nil, err
 	}
+	serviceRecords, err := s.app.FindAllRecords(servicesCollection)
+	if err != nil {
+		return nil, err
+	}
+	serviceNames := make(map[string]string, len(serviceRecords))
+	for _, rec := range serviceRecords {
+		serviceNames[rec.Id] = rec.GetString("name")
+	}
 	profiles := make([]PolicyProfile, 0, len(records))
 	for _, rec := range records {
+		allowed := make([]string, 0)
+		for _, id := range rec.GetStringSlice("allowed_services") {
+			if name, ok := serviceNames[id]; ok {
+				allowed = append(allowed, name)
+			}
+		}
+		sort.Strings(allowed)
 		profiles = append(profiles, PolicyProfile{
-			ID:           rec.Id,
-			Name:         rec.GetString("name"),
-			DirectPolicy: rec.GetString("direct_policy"),
-			IsDefault:    rec.GetBool("is_default"),
+			ID:              rec.Id,
+			Name:            rec.GetString("name"),
+			DirectPolicy:    rec.GetString("direct_policy"),
+			AllowedServices: allowed,
+			IsDefault:       rec.GetBool("is_default"),
 		})
 	}
 	sort.Slice(profiles, func(i, j int) bool { return profiles[i].Name < profiles[j].Name })
@@ -101,6 +121,11 @@ func ensureDefaultProfile(app core.App) (*core.Record, error) {
 	rec.Set("name", uniqueProfileName(records, defaultProfileName))
 	rec.Set("direct_policy", DirectPolicyAuto)
 	rec.Set("is_default", true)
+	if col.Fields.GetByName("allowed_services") != nil {
+		if home, err := app.FindFirstRecordByData(servicesCollection, "name", homeServiceName); err == nil {
+			rec.Set("allowed_services", []string{home.Id})
+		}
+	}
 	if err := app.Save(rec); err != nil {
 		return nil, err
 	}

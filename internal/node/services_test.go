@@ -150,7 +150,14 @@ func TestCoordinatorSetLocalPortRetargetsServices(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	fs := &fakeStore{services: []store.Service{{Name: "blog", Enabled: true}}}
+	fs := &fakeStore{
+		friends: []store.Friend{testFriend("f-alice", "alice")},
+		profiles: []store.PolicyProfile{{
+			ID: "p-default", Name: "默认", DirectPolicy: store.DirectPolicyAuto,
+			AllowedServices: []string{"blog"}, IsDefault: true,
+		}},
+		services: []store.Service{{Name: "blog", Enabled: true}},
+	}
 	fn := &fakeNode{}
 	c := New(fn, fs)
 	if err := c.Sync(); err != nil {
@@ -165,6 +172,7 @@ func TestCoordinatorSetLocalPortRetargetsServices(t *testing.T) {
 		t.Fatalf("service sets = %d, want 1", len(sets))
 	}
 	req := httptest.NewRequest(http.MethodGet, "http://blog.alice.we.localhost/", nil)
+	req.RemoteAddr = peerIPsByFriend(fs.friends)["f-alice"] + ":0"
 	rec := httptest.NewRecorder()
 	sets[0]["blog"].ServeHTTP(rec, req)
 	if rec.Code != http.StatusOK {

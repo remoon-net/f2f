@@ -21,7 +21,7 @@
 		<ButtonLink href="/services/">返回服务列表</ButtonLink>
 	</header>
 
-	<Card title="服务信息" description="服务名创建后不可修改；@ 表示主页服务。">
+	<Card title="服务信息" description="服务名创建后不可修改；@ 表示主页服务，可留空配置使用内置主页。">
 		<ServiceForm
 			onSaved={() => void goto('/services/')}
 			onCancel={() => void goto('/services/')}

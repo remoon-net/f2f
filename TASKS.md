@@ -176,6 +176,14 @@
       - 依赖：T21、T22、T23
       - 验证：`go test ./...`、`go build ./...`、`go vet ./...`、`gofmt -l .`、`pnpm -C web check`、`pnpm -C web build` 通过
 
+## 阶段 7：策略方案服务访问控制（profiles.allowed_services）
+- [x] T26 profile 允许访问服务列表、预置 @ 主页服务与入站鉴权
+      - 对应：AC-7
+      - 范围：`profiles` 新增多选 relation `allowed_services`（关联 `services`，删除服务自动移除）；迁移预置 `@` 主页服务（空 upstream/caddyfile 表示内置主页）并给默认 profile 预设 `@`，存量非默认 profile 保持为空；Caddyfile 生成支持空 `@`；协调器分配唯一 loopback peer IP 并按 profile `allowed_services` 对入站服务鉴权（`home` ↔ `@`，空拒绝，403 `service_forbidden`，`_pair` 不受限）；前端 ProfileForm 多选服务、策略方案列表展示可访问服务；同步 SPEC/TASKS/AGENTS 与 e2e 脚本
+      - 验收：AC-7 全部满足；store/caddymod/node/main 测试与全量检查通过
+      - 依赖：T24
+      - 验证：`go test ./...`、`go build ./...`、`go vet ./...`、`gofmt -l .`、`pnpm -C web check`、`pnpm -C web build` 通过（新增 store 迁移/关系校验测试、访问控制单测与集成/e2e 权限配置；Svelte autofixer 无问题）
+
 ## 后续阶段（待细化）
 - 暂无（iOS 不考虑，见 SPEC.md「不做」）
 

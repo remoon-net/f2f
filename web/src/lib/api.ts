@@ -228,6 +228,13 @@ export function runLinkerAction(
 	return updateLinker(id, { do_action: action });
 }
 
+function normalizePolicyProfile(record: PolicyProfileRecord): PolicyProfileRecord {
+	return {
+		...record,
+		allowed_services: parseStringArray(record.allowed_services)
+	};
+}
+
 export async function listProfiles(fetcher?: FetchLike): Promise<PolicyProfileRecord[]> {
 	const data = await request<ListResponse<PolicyProfileRecord>>(
 		'GET',
@@ -235,15 +242,21 @@ export async function listProfiles(fetcher?: FetchLike): Promise<PolicyProfileRe
 		undefined,
 		fetcher
 	);
-	return data.items;
+	return data.items.map(normalizePolicyProfile);
 }
 
-export function createProfile(input: PolicyProfileInput): Promise<PolicyProfileRecord> {
-	return request<PolicyProfileRecord>('POST', PROFILES_URL, input);
+export async function createProfile(input: PolicyProfileInput): Promise<PolicyProfileRecord> {
+	const record = await request<PolicyProfileRecord>('POST', PROFILES_URL, input);
+	return normalizePolicyProfile(record);
 }
 
-export function updateProfile(id: string, patch: PolicyProfilePatch): Promise<PolicyProfileRecord> {
-	return request<PolicyProfileRecord>('PATCH', `${PROFILES_URL}/${encodeURIComponent(id)}`, patch);
+export async function updateProfile(id: string, patch: PolicyProfilePatch): Promise<PolicyProfileRecord> {
+	const record = await request<PolicyProfileRecord>(
+		'PATCH',
+		`${PROFILES_URL}/${encodeURIComponent(id)}`,
+		patch
+	);
+	return normalizePolicyProfile(record);
 }
 
 export function deleteProfile(id: string): Promise<void> {

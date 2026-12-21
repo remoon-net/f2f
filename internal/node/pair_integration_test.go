@@ -170,6 +170,7 @@ func TestPairingFlowAndTunnelInterop(t *testing.T) {
 	if status != http.StatusOK {
 		t.Fatalf("create A service status = %d, body = %s", status, raw)
 	}
+	allowProfileServices(t, a.store.App(), defaultProfileID(t, a.store.App()), "@", "blog")
 
 	inv, err := a.pair.CreateInvite()
 	if err != nil {

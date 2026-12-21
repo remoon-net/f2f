@@ -521,6 +521,24 @@ async function main() {
       },
     });
     if (svc.status !== 200) throw new Error(`create service blog failed: ${svc.text}`);
+    const servicesList = await apiJSON(hostPort, '/api/collections/services/records?perPage=200', {
+      headers: adminHeaders,
+    });
+    const allServices = servicesList.data?.items ?? [];
+    const homeService = allServices.find((item) => item.name === '@');
+    const blogService = allServices.find((item) => item.name === 'blog');
+    if (!homeService || !blogService) throw new Error('preset @ or blog service missing');
+    const allowedServices = [homeService.id, blogService.id];
+    for (const profileID of Object.values(profileIds)) {
+      const patched = await apiJSON(hostPort, `/api/collections/profiles/records/${profileID}`, {
+        method: 'PATCH',
+        headers: adminHeaders,
+        body: { allowed_services: allowedServices },
+      });
+      if (patched.status !== 200) {
+        throw new Error(`allow services for profile ${profileID} failed: ${patched.text}`);
+      }
+    }
     await waitFor(
       async () => {
         const res = await httpRequest({

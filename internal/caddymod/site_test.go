@@ -94,6 +94,31 @@ func TestBuildCaddyfileWithServices(t *testing.T) {
 	}
 }
 
+func TestBuildCaddyfilePresetEmptyHomeService(t *testing.T) {
+	base := loadBaseCaddyfile(t)
+	content, err := BuildCaddyfile(base, []ServiceRoute{
+		{Name: "@"},
+		{Name: "blog", Upstream: "127.0.0.1:8080"},
+	}, 7799)
+	if err != nil {
+		t.Fatalf("BuildCaddyfile: %v", err)
+	}
+	text := string(content)
+	if !strings.Contains(text, "\troute {\n\t\twelocal_home\n\t}") {
+		t.Errorf("empty @ service should keep built-in homepage route:\n%s", text)
+	}
+	if strings.Contains(text, "handle /.well-known/we-local.json") {
+		t.Errorf("empty @ service should not replace homepage route:\n%s", text)
+	}
+	if !strings.Contains(text, "http://blog.we-net.localhost:7799") {
+		t.Errorf("generated Caddyfile missing blog route:\n%s", text)
+	}
+	adapted := adaptCaddyfile(t, content)
+	if !strings.Contains(adapted, "welocal_home") || !strings.Contains(adapted, "blog.we-net.localhost") {
+		t.Errorf("adapted config missing expected handlers")
+	}
+}
+
 func TestBuildCaddyfileWithoutHomeService(t *testing.T) {
 	base := loadBaseCaddyfile(t)
 	content, err := BuildCaddyfile(base, []ServiceRoute{

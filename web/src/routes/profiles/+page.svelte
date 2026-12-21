@@ -9,9 +9,30 @@
 	import Card from '#lib/components/Card.svelte';
 	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
+	import { HOME_SERVICE_NAME } from '#lib/types.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
+
+	const servicesByID = $derived(new Map(data.services.map((service) => [service.id, service])));
+
+	function allowedServicesLabel(profile: PolicyProfileRecord): string {
+		if (profile.allowed_services.length === 0) {
+			return '无（禁止访问所有服务）';
+		}
+		if (data.servicesError) {
+			return `${profile.allowed_services.length} 项服务`;
+		}
+		return profile.allowed_services
+			.map((id) => {
+				const service = servicesByID.get(id);
+				if (!service) {
+					return '未知服务';
+				}
+				return service.name === HOME_SERVICE_NAME ? '@' : service.name;
+			})
+			.join('、');
+	}
 
 	let deleteTarget = $state<PolicyProfileRecord | null>(null);
 	let deleteDialogOpen = $state(false);
@@ -61,7 +82,7 @@
 			<p class="text-xs font-medium uppercase tracking-widest text-brand-600 dark:text-brand-400">we-local</p>
 			<h1 class="text-2xl font-semibold tracking-tight sm:text-3xl">策略方案</h1>
 			<p class="text-sm text-slate-600 dark:text-slate-400">
-				管理直连策略方案；好友引用一个策略方案，未指定时使用默认策略方案。
+				管理直连策略与可访问服务；好友引用一个策略方案，未指定时使用默认策略方案。
 			</p>
 		</div>
 		<ButtonLink variant="primary" href="/profiles/new/">添加策略方案</ButtonLink>
@@ -70,7 +91,7 @@
 	<div
 		class="rounded-lg border border-brand-200 bg-brand-50 px-4 py-3 text-xs text-brand-800 dark:border-brand-500/25 dark:bg-brand-500/5 dark:text-brand-200/80"
 	>
-		默认策略方案不可删除；仍被好友引用的策略方案需先解除引用后才能删除。
+		默认策略方案不可删除；仍被好友引用的策略方案需先解除引用后才能删除。未选择任何服务的策略方案将禁止好友访问所有服务。
 	</div>
 
 	{#if data.profilesError}
@@ -115,6 +136,9 @@
 									</div>
 									<p class="text-xs text-slate-500">
 										直连策略：{directPolicyLabel(profile.direct_policy)}
+									</p>
+									<p class="text-xs text-slate-500">
+										可访问服务：{allowedServicesLabel(profile)}
 									</p>
 								</div>
 								<div class="flex flex-wrap items-center gap-2">

@@ -109,7 +109,7 @@
 			<p class="text-xs font-medium uppercase tracking-widest text-brand-600 dark:text-brand-400">we-local</p>
 			<h1 class="text-2xl font-semibold tracking-tight sm:text-3xl">服务</h1>
 			<p class="text-sm text-slate-600 dark:text-slate-400">
-				配置对外暴露的本机服务与主页反代，变更后自动热重载 Caddy 路由。
+				配置对外暴露的本机服务与主页反代，变更后自动热重载 Caddy 路由；好友访问权限由策略方案控制。
 			</p>
 		</div>
 		<ButtonLink variant="primary" href="/services/new/">添加服务</ButtonLink>
@@ -118,9 +118,9 @@
 	<div
 		class="rounded-lg border border-brand-200 bg-brand-50 px-4 py-3 text-xs text-brand-800 dark:border-brand-500/25 dark:bg-brand-500/5 dark:text-brand-200/80"
 	>
-		特殊服务名 <code class="rounded bg-brand-500/10 px-1 font-mono">@</code> 表示主页服务，会将
+		特殊服务名 <code class="rounded bg-brand-500/10 px-1 font-mono">@</code> 表示主页服务：可留空使用内置主页，或将
 		<code class="rounded bg-brand-500/10 px-1 font-mono">we.localhost</code>
-		反代到该 upstream 或执行其 Caddyfile 配置；well-known 仍由内置处理。
+		反代到该 upstream / 执行其 Caddyfile 配置；well-known 仍由内置处理。好友可访问的服务由策略方案的「允许访问的服务」控制。
 	</div>
 
 	{#if data.servicesError}

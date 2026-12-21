@@ -92,6 +92,8 @@ func TestDualInstanceTunnelInterop(t *testing.T) {
 	if err := json.Unmarshal(docsRaw, &docsResp); err != nil {
 		t.Fatalf("decode docs service: %v", err)
 	}
+	allowProfileServices(t, stA.App(), defaultProfileID(t, stA.App()), "@", "blog")
+	allowProfileServices(t, stB.App(), defaultProfileID(t, stB.App()), "@", "docs")
 
 	pskHex := strings.Repeat("cd", 32)
 	decodeFriend := func(raw []byte) (id, identityPublic string) {
@@ -188,6 +190,7 @@ func TestDualInstanceTunnelInterop(t *testing.T) {
 		"name":     "wiki",
 		"upstream": "127.0.0.1:18082",
 	})
+	allowProfileServices(t, stA.App(), defaultProfileID(t, stA.App()), "@", "blog", "wiki")
 	if body := doGet(nodeB, "wiki.a.we.localhost", "/w", http.StatusOK); body != "A|wiki.we-net.localhost|/w" {
 		t.Errorf("B->A dynamic wiki body = %q", body)
 	}

@@ -33,6 +33,7 @@ export interface PolicyProfileRecord {
 	id: string;
 	name: string;
 	direct_policy: DirectPolicy;
+	allowed_services: string[];
 	is_default: boolean;
 	created?: string;
 	updated?: string;
@@ -41,6 +42,7 @@ export interface PolicyProfileRecord {
 export interface PolicyProfileInput {
 	name: string;
 	direct_policy?: DirectPolicy;
+	allowed_services?: string[];
 }
 
 export type PolicyProfilePatch = Partial<PolicyProfileInput>;

@@ -415,7 +415,17 @@ func TestHomeDiscoveryReflectsStoreChanges(t *testing.T) {
 	}
 	createService(map[string]any{"name": "blog", "title": "博客", "description": "文章", "upstream": "127.0.0.1:8080"})
 	createService(map[string]any{"name": "docs", "upstream": "127.0.0.1:8081", "enabled": false})
-	createService(map[string]any{"name": "@", "title": "主页", "upstream": "127.0.0.1:9000"})
+	homeRec, err := app.FindFirstRecordByData("services", "name", "@")
+	if err != nil {
+		t.Fatalf("find preset @ service: %v", err)
+	}
+	status, raw = doPBRequest(t, mux, http.MethodPatch, "/api/collections/services/records/"+homeRec.Id, loopback, map[string]any{
+		"title":    "主页",
+		"upstream": "127.0.0.1:9000",
+	})
+	if status != http.StatusOK {
+		t.Fatalf("patch @ service status = %d, body = %s", status, raw)
+	}
 
 	got, text := getDiscovery()
 	if len(got.Services) != 1 || got.Services[0].Name != "blog" || got.Services[0].Title != "博客" || got.Services[0].Description != "文章" {
@@ -596,7 +606,7 @@ func TestServiceCaddyfileValidatedBeforeSave(t *testing.T) {
 		t.Fatalf("validation error missing data.caddyfile: %s", raw)
 	}
 	status, raw = doPBRequest(t, mux, http.MethodGet, "/api/collections/services/records", loopback, nil)
-	if status != http.StatusOK || !strings.Contains(string(raw), `"totalItems":0`) {
+	if status != http.StatusOK || !strings.Contains(string(raw), `"totalItems":1`) || strings.Contains(string(raw), `"bad-config"`) {
 		t.Fatalf("invalid service should not be saved: status = %d, body = %s", status, raw)
 	}
 

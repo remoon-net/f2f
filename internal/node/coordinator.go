@@ -84,6 +84,8 @@ type Coordinator struct {
 	disconnectedLinkers   map[string]bool
 	forceReconnectLinkers map[string]bool
 	appliedLinkerStatus   map[string]string
+
+	peerAccess map[string]map[string]struct{}
 }
 
 func New(n SDKNode, st ConfigStore) *Coordinator {
@@ -125,6 +127,7 @@ func newCoordinator(n SDKNode, st ConfigStore, forwarder *ServiceForwarder) *Coo
 		disconnectedLinkers:   make(map[string]bool),
 		forceReconnectLinkers: make(map[string]bool),
 		appliedLinkerStatus:   make(map[string]string),
+		peerAccess:            make(map[string]map[string]struct{}),
 	}
 }
 
@@ -262,7 +265,7 @@ func (c *Coordinator) syncServicesLocked() error {
 		if key != homeInboundService {
 			targetHost = key + ".we-net.localhost"
 		}
-		handlers[key] = c.forwarder.Handler(targetHost)
+		handlers[key] = c.withServiceAccess(key, c.forwarder.Handler(targetHost))
 	}
 	for name, handler := range c.internalServices {
 		handlers[name] = handler
@@ -284,11 +287,23 @@ func (c *Coordinator) syncPeersLocked(direct relay.DirectConfig) error {
 	if err != nil {
 		return err
 	}
-	profilePolicies := make(map[string]string, len(profiles))
+
+	type profileAccess struct {
+		directPolicy string
+		allowed      map[string]struct{}
+	}
+	profileConfigs := make(map[string]profileAccess, len(profiles))
+	defaultProfile := profileAccess{allowed: make(map[string]struct{})}
 	defaultPolicy := ""
 	for _, p := range profiles {
-		profilePolicies[p.ID] = p.DirectPolicy
+		allowed := make(map[string]struct{}, len(p.AllowedServices))
+		for _, name := range p.AllowedServices {
+			allowed[name] = struct{}{}
+		}
+		pa := profileAccess{directPolicy: p.DirectPolicy, allowed: allowed}
+		profileConfigs[p.ID] = pa
 		if p.IsDefault {
+			defaultProfile = pa
 			defaultPolicy = p.DirectPolicy
 		}
 	}
@@ -296,6 +311,8 @@ func (c *Coordinator) syncPeersLocked(direct relay.DirectConfig) error {
 		defaultPolicy = store.DirectPolicyAuto
 	}
 
+	ips := peerIPsByFriend(friends)
+	peerAccess := make(map[string]map[string]struct{}, len(friends))
 	existingIDs := make(map[string]struct{}, len(friends))
 	desired := make(map[string]sdk.PeerConfig, len(friends))
 	for _, f := range friends {
@@ -310,9 +327,13 @@ func (c *Coordinator) syncPeersLocked(direct relay.DirectConfig) error {
 			continue
 		}
 		policy := defaultPolicy
+		allowed := defaultProfile.allowed
 		if f.Profile != "" {
-			if p, ok := profilePolicies[f.Profile]; ok && p != "" {
-				policy = p
+			if p, ok := profileConfigs[f.Profile]; ok {
+				if p.directPolicy != "" {
+					policy = p.directPolicy
+				}
+				allowed = p.allowed
 			}
 		}
 		peerDirect := direct
@@ -321,7 +342,10 @@ func (c *Coordinator) syncPeersLocked(direct relay.DirectConfig) error {
 		if err != nil {
 			return err
 		}
+		ip := ips[f.ID]
+		cfg.IP = ip
 		desired[f.Alias] = cfg
+		peerAccess[ip] = allowed
 	}
 	for id := range c.disconnectedFriends {
 		if _, ok := existingIDs[id]; !ok {
@@ -384,6 +408,7 @@ func (c *Coordinator) syncPeersLocked(direct relay.DirectConfig) error {
 		}
 		c.appliedPeers[alias] = want
 	}
+	c.peerAccess = peerAccess
 	return nil
 }
 
