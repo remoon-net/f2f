@@ -40,6 +40,30 @@ pnpm -C web build && go run .
 
 启动后会显示托盘图标，点击即可打开管理面板。本地数据保存在 `./pb_data`（桌面端）或 MyGo 用户数据目录下的 `pb_data`（Android）。
 
+### 无 GUI 服务器运行（headless）
+
+服务器等没有桌面环境时使用 `--headless`：不初始化 MyGo 托盘/窗口（无需 GTK/WebKitGTK 与显示服务器），只运行 PocketBase、Caddy 与隧道服务，并始终启动本机服务（忽略 `userprefs` 中的「随应用启动」开关）。收到 `SIGINT`/`SIGTERM` 后退出。
+
+```sh
+./we-local --headless
+```
+
+数据保存在工作目录下的 `pb_data`（systemd 需设置可写 `WorkingDirectory`）；端口来自 `$XDG_CONFIG_HOME/we-local/preferences.json`（默认 `7799`），可在其中写入 `{"port": 7799}` 修改。systemd 示例：
+
+```ini
+[Unit]
+Description=we-local
+After=network-online.target
+
+[Service]
+WorkingDirectory=/var/lib/we-local
+ExecStart=/usr/local/bin/we-local --headless
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
+```
+
 ## 构建安装包
 
 应用显示名为 `we local`，包标识 `net.remoon.we`（由网址 `we.remoon.net` 反向生成）。

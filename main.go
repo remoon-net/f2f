@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"database/sql"
 	_ "embed"
 	"errors"
@@ -12,9 +13,11 @@ import (
 	"net/http"
 	"net/netip"
 	"os"
+	"os/signal"
 	"path"
 	"strings"
 	"sync"
+	"syscall"
 	"time"
 
 	"ganigeorgiev.com/pocketbase/pocketbase"
@@ -57,8 +60,31 @@ func main() {
 	}
 }
 
+// parseHeadlessArgs strips the --headless flag, leaving the arguments to hand
+// to PocketBase's CLI.
+func parseHeadlessArgs(args []string) (bool, []string) {
+	headless := false
+	rest := make([]string, 0, len(args))
+	for _, arg := range args {
+		switch arg {
+		case "--headless", "-headless":
+			headless = true
+		default:
+			rest = append(rest, arg)
+		}
+	}
+	return headless, rest
+}
+
+func waitForShutdown(ctx context.Context) {
+	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	<-ctx.Done()
+}
+
 func run() error {
 	mygo.App.SetName("we-local")
+	headless, pbArgs := parseHeadlessArgs(os.Args[1:])
 	port := userprefs.Port()
 
 	dataDir, err := pocketBaseDataDir()
@@ -82,7 +108,7 @@ func run() error {
 	pairSvc := pair.NewService(st, sdkNode, coord)
 	friendInfoSvc := friendinfo.NewService(st, sdkNode, userprefs.Port)
 
-	pbHandler, err := startPocketBase(pb, pairSvc, friendInfoSvc, port)
+	pbHandler, err := startPocketBase(pb, pairSvc, friendInfoSvc, port, pbArgs)
 	if err != nil {
 		return err
 	}
@@ -124,6 +150,14 @@ func run() error {
 			log.Printf("停止 Caddy 失败: %v", err)
 		}
 	}()
+	if headless {
+		if err := service.Start(); err != nil {
+			return fmt.Errorf("启动本机服务失败（端口 %d 可能被占用）: %w", port, err)
+		}
+		log.Printf("无界面模式运行，管理页: %s", adminURL(port))
+		waitForShutdown(context.Background())
+		return nil
+	}
 	if userprefs.AutoStart() {
 		if err := service.Start(); err != nil {
 			log.Printf("启动本机服务失败（端口 %d 可能被占用）: %v", port, err)
@@ -359,7 +393,7 @@ func (s *appSettings) SetPort(port int) error {
 	return nil
 }
 
-func startPocketBase(pb *pocketbase.PocketBase, pairSvc *pair.Service, friendSvc *friendinfo.Service, port int) (http.Handler, error) {
+func startPocketBase(pb *pocketbase.PocketBase, pairSvc *pair.Service, friendSvc *friendinfo.Service, port int, args []string) (http.Handler, error) {
 	handlerCh := make(chan http.Handler, 1)
 	pb.OnServe().BindFunc(func(e *core.ServeEvent) error {
 		e.Server.Addr = adminHostPort(port)
@@ -378,9 +412,10 @@ func startPocketBase(pb *pocketbase.PocketBase, pairSvc *pair.Service, friendSvc
 		return nil
 	})
 
-	if len(os.Args) == 1 {
-		pb.RootCmd.SetArgs([]string{"serve"})
+	if len(args) == 0 {
+		args = []string{"serve"}
 	}
+	pb.RootCmd.SetArgs(args)
 
 	done := make(chan error, 1)
 	go func() {

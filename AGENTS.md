@@ -49,6 +49,7 @@
 - PocketBase cron 挂在 OnServe 钩子：必须走 `apis.Serve` 完整生命周期；用 memListener 注入 `ServeEvent.Listener` 实现零端口。
 - Caddy 模块 API 以官方文档为准，实现时先查再写。
 - MyGo 为 beta 版（v1.0.0-beta.14），API 以官方文档（mygo.run）为准。
+- MyGo Linux 桌面后端要求显示服务器（`gtk_init_check`，并动态加载 `libgtk-4` / `libwebkitgtk-6.0` / `libjavascriptcoregtk-6.0`）；无 GUI 服务器用 `we-local --headless`，跳过 MyGo UI 与事件循环，只跑 PocketBase/Caddy/隧道服务。
 - Caddy host 通配符只匹配一层 label：`*.we.localhost` 不匹配 `blog.alice.we.localhost`，需在 Caddyfile 另写 `*.*.we.localhost`。
 - PocketBase 模块路径已迁移到 `ganigeorgiev.com/pocketbase/pocketbase`（当前 v0.43.3），import 与 ozzo validation 均换用 `ganigeorgiev.com/pocketbase/...`；对应 modernc.org/sqlite v1.64.0 / libc v1.80.1，与 Caddy 2.11.9 无版本冲突。
 - PocketBase superuser 的 API 响应会自动 unhide `hidden` 字段（Admin UI 可直接看到 `identity_private`/`psk`）；不要在 `OnRecordEnrich` 里 `Record.Hide(...)`，否则 Admin UI 里必填的 `identity_private` 会显示为空造成误解。

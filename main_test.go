@@ -2,14 +2,17 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"ganigeorgiev.com/pocketbase/pocketbase"
 	"ganigeorgiev.com/pocketbase/pocketbase/apis"
@@ -615,5 +618,56 @@ func TestServiceCaddyfileValidatedBeforeSave(t *testing.T) {
 	})
 	if status != http.StatusBadRequest || !strings.Contains(string(raw), `"caddyfile"`) {
 		t.Fatalf("invalid patch status = %d, body = %s", status, raw)
+	}
+}
+
+func TestParseHeadlessArgs(t *testing.T) {
+	tests := []struct {
+		name         string
+		args         []string
+		wantHeadless bool
+		wantRest     []string
+	}{
+		{name: "no args", args: nil, wantHeadless: false, wantRest: []string{}},
+		{name: "long flag", args: []string{"--headless"}, wantHeadless: true, wantRest: []string{}},
+		{name: "short flag", args: []string{"-headless"}, wantHeadless: true, wantRest: []string{}},
+		{
+			name:         "keeps pocketbase args",
+			args:         []string{"serve", "--http=127.0.0.1:8090", "--headless"},
+			wantHeadless: true,
+			wantRest:     []string{"serve", "--http=127.0.0.1:8090"},
+		},
+		{
+			name:         "does not touch other args",
+			args:         []string{"serve", "--dir=/tmp/pb"},
+			wantHeadless: false,
+			wantRest:     []string{"serve", "--dir=/tmp/pb"},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			headless, rest := parseHeadlessArgs(tt.args)
+			if headless != tt.wantHeadless {
+				t.Fatalf("headless = %v, want %v", headless, tt.wantHeadless)
+			}
+			if !slices.Equal(rest, tt.wantRest) {
+				t.Fatalf("rest = %q, want %q", rest, tt.wantRest)
+			}
+		})
+	}
+}
+
+func TestWaitForShutdownReturnsOnContextCancel(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	done := make(chan struct{})
+	go func() {
+		waitForShutdown(ctx)
+		close(done)
+	}()
+	cancel()
+	select {
+	case <-done:
+	case <-time.After(time.Second):
+		t.Fatal("waitForShutdown did not return after context cancellation")
 	}
 }
