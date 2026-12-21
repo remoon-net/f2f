@@ -74,7 +74,7 @@
 		<div class="space-y-2">
 			<p class="text-xs font-medium uppercase tracking-widest text-brand-600 dark:text-brand-400">we-local</p>
 			<h1 class="text-2xl font-semibold tracking-tight sm:text-3xl">好友管理</h1>
-			<p class="text-sm text-slate-600 dark:text-slate-400">点击好友弹窗编辑信息；在列表直接启用、重连或断开。</p>
+			<p class="text-sm text-slate-600 dark:text-slate-400">通过管理按钮弹窗编辑信息；在列表直接启用、重连或断开。</p>
 		</div>
 		<div class="flex flex-wrap items-center gap-2">
 			<ButtonLink href="/">返回主页</ButtonLink>
@@ -108,11 +108,7 @@
 						<li
 							class="flex flex-wrap items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 dark:border-slate-800 dark:bg-slate-950/40"
 						>
-							<button
-								type="button"
-								onclick={() => (selectedFriendID = friend.id)}
-								class="flex min-w-0 flex-1 items-center gap-3 text-left focus-visible:outline-none"
-							>
+							<div class="flex min-w-0 flex-1 items-center gap-3 text-left">
 								<span class="min-w-0">
 									<span class="block truncate font-mono text-sm font-semibold text-slate-900 dark:text-slate-100">
 										{friend.alias}
@@ -123,7 +119,7 @@
 										</span>
 									{/if}
 								</span>
-							</button>
+							</div>
 							<div
 								class="flex flex-wrap items-center gap-2"
 							>

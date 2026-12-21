@@ -254,6 +254,21 @@
 
 		<div class="space-y-1.5">
 			<label
+				for={`friend-manage-profile-${friend.id}`}
+				class="block text-sm font-medium text-slate-800 dark:text-slate-200"
+			>
+				策略方案
+			</label>
+			<Select
+				id={`friend-manage-profile-${friend.id}`}
+				bind:value={selectedProfile}
+				options={profileOptions}
+				disabled={pending}
+			/>
+		</div>
+
+		<div class="space-y-1.5">
+			<label
 				for={`friend-manage-identity-public-${friend.id}`}
 				class="block text-sm font-medium text-slate-800 dark:text-slate-200"
 			>
@@ -270,17 +285,19 @@
 
 		<div class="space-y-1.5">
 			<label
-				for={`friend-manage-profile-${friend.id}`}
+				for={`friend-manage-peer-public-${friend.id}`}
 				class="block text-sm font-medium text-slate-800 dark:text-slate-200"
 			>
-				策略方案
+				好友公钥
 			</label>
-			<Select
-				id={`friend-manage-profile-${friend.id}`}
-				bind:value={selectedProfile}
-				options={profileOptions}
-				disabled={pending}
+			<Input
+				id={`friend-manage-peer-public-${friend.id}`}
+				value={friend.peer_public}
+				placeholder="尚未配对"
+				readonly
+				class="font-mono text-xs"
 			/>
+			<p class="text-xs text-slate-500">对方在该关系中的 X25519 公钥，只读</p>
 		</div>
 
 		<div class="space-y-1.5">
