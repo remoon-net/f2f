@@ -78,6 +78,23 @@ export type FriendPatch = Partial<FriendInput> & {
 	do_action?: 'reconnect' | 'disconnect';
 };
 
+export type FriendConnectionState = 'disconnected' | 'connecting' | 'relay' | 'direct';
+
+export interface FriendStatusItem {
+	id: string;
+	alias: string;
+	state: FriendConnectionState;
+	connected: boolean;
+	transport: '' | 'relay' | 'direct';
+	inbound: boolean;
+	outbound: boolean;
+	session_id?: string;
+}
+
+export interface FriendStatusesResponse {
+	items: FriendStatusItem[];
+}
+
 export interface FriendServiceInfo {
 	name: string;
 	title: string;

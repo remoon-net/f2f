@@ -3,6 +3,7 @@ import type {
 	FriendPatch,
 	FriendRecord,
 	FriendServicesResponse,
+	FriendStatusesResponse,
 	LinkerInput,
 	LinkerPatch,
 	LinkerRecord,
@@ -154,6 +155,10 @@ export function runFriendAction(
 	action: 'reconnect' | 'disconnect'
 ): Promise<FriendRecord> {
 	return updateFriend(id, { do_action: action });
+}
+
+export function getFriendStatuses(fetcher?: FetchLike): Promise<FriendStatusesResponse> {
+	return request<FriendStatusesResponse>('GET', '/api/welocal/friends/status', undefined, fetcher);
 }
 
 export function getFriendServices(id: string, fetcher?: FetchLike): Promise<FriendServicesResponse> {

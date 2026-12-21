@@ -453,6 +453,10 @@ func registerFriendRoutes(r *router.Router[*core.RequestEvent], svc *friendinfo.
 	if svc == nil {
 		return
 	}
+	r.GET("/api/welocal/friends/status", func(e *core.RequestEvent) error {
+		svc.ServeStatuses(e.Response, e.Request)
+		return nil
+	})
 	r.GET("/api/welocal/friends/{id}/services", func(e *core.RequestEvent) error {
 		svc.ServeServices(e.Response, e.Request)
 		return nil

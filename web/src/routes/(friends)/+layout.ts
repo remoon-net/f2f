@@ -1,5 +1,5 @@
-import { errorMessage, listFriends } from '#lib/api.js';
-import type { FriendRecord } from '#lib/types.js';
+import { errorMessage, getFriendStatuses, listFriends } from '#lib/api.js';
+import type { FriendRecord, FriendStatusItem } from '#lib/types.js';
 
 export async function load({ fetch, depends }) {
 	depends('app:friends');
@@ -10,5 +10,11 @@ export async function load({ fetch, depends }) {
 	} catch (error) {
 		friendsError = errorMessage(error);
 	}
-	return { friends, friendsError };
+	let friendStatuses: FriendStatusItem[] = [];
+	try {
+		friendStatuses = (await getFriendStatuses(fetch)).items;
+	} catch {
+		// 状态刷新失败时保留默认未连接展示
+	}
+	return { friends, friendsError, friendStatuses };
 }

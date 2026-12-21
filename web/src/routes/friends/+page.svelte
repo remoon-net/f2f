@@ -1,13 +1,15 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { invalidate } from '$app/navigation';
-	import { errorMessage, runFriendAction, updateFriend } from '#lib/api.js';
+	import { errorMessage, getFriendStatuses, runFriendAction, updateFriend } from '#lib/api.js';
 	import { notifications } from '#lib/notifications.svelte.js';
-	import type { FriendRecord } from '#lib/types.js';
+	import type { FriendRecord, FriendStatusItem } from '#lib/types.js';
 	import Button from '#lib/components/Button.svelte';
 	import ButtonLink from '#lib/components/ButtonLink.svelte';
 	import Card from '#lib/components/Card.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import FriendManageDialog from '#lib/components/FriendManageDialog.svelte';
+	import FriendStatusBadge from '#lib/components/FriendStatusBadge.svelte';
 	import Switch from '#lib/components/Switch.svelte';
 	import type { PageProps } from './$types';
 
@@ -15,6 +17,31 @@
 
 	let selectedFriendID = $state<string | null>(null);
 	let busyFriendID = $state<string | null>(null);
+	let liveStatuses = $state<FriendStatusItem[] | null>(null);
+
+	const statusByID = $derived(
+		new Map((liveStatuses ?? data.friendStatuses ?? []).map((item) => [item.id, item.state]))
+	);
+
+	onMount(() => {
+		let active = true;
+		async function refreshStatuses() {
+			try {
+				const result = await getFriendStatuses();
+				if (active) {
+					liveStatuses = result.items;
+				}
+			} catch {
+				// 保留上一次状态展示
+			}
+		}
+		void refreshStatuses();
+		const timer = setInterval(() => void refreshStatuses(), 3000);
+		return () => {
+			active = false;
+			clearInterval(timer);
+		};
+	});
 
 	const pairingAliasPattern = /^pair-[0-9a-f]{16}$/;
 
@@ -110,8 +137,11 @@
 						>
 							<div class="flex min-w-0 flex-1 items-center gap-3 text-left">
 								<span class="min-w-0">
-									<span class="block truncate font-mono text-sm font-semibold text-slate-900 dark:text-slate-100">
-										{friend.alias}
+									<span class="flex items-center gap-2">
+										<span class="truncate font-mono text-sm font-semibold text-slate-900 dark:text-slate-100">
+											{friend.alias}
+										</span>
+										<FriendStatusBadge state={statusByID.get(friend.id)} />
 									</span>
 									{#if friend.display_name}
 										<span class="block truncate text-xs text-slate-500">
