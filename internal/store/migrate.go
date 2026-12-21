@@ -13,11 +13,13 @@ const (
 	friendsCollection  = "friends"
 	servicesCollection = "services"
 	linkersCollection  = "linkers"
+	profilesCollection = "profiles"
 
 	CollectionSettings = settingsCollection
 	CollectionFriends  = friendsCollection
 	CollectionServices = servicesCollection
 	CollectionLinkers  = linkersCollection
+	CollectionProfiles = profilesCollection
 
 	labelPattern       = `^[a-z0-9-]{1,32}$`
 	serviceNamePattern = `^(@|[a-z0-9-]{1,32})$`
@@ -110,7 +112,7 @@ func createSettingsKVCollection(app core.App) error {
 }
 
 func migrateDown(app core.App) error {
-	for _, name := range []string{servicesCollection, friendsCollection, settingsCollection, linkersCollection} {
+	for _, name := range []string{servicesCollection, friendsCollection, settingsCollection, linkersCollection, profilesCollection} {
 		col, err := app.FindCollectionByNameOrId(name)
 		if err != nil {
 			if errors.Is(err, sql.ErrNoRows) {

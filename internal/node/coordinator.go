@@ -49,6 +49,7 @@ type ConfigStore interface {
 	GetSettings() (store.Settings, error)
 	ListFriends() ([]store.Friend, error)
 	ListLinkers() ([]store.Linker, error)
+	ListProfiles() ([]store.PolicyProfile, error)
 	ListEnabledServices() ([]store.Service, error)
 	SetLinkerStatus(id, status string) error
 }
@@ -130,7 +131,7 @@ func newCoordinator(n SDKNode, st ConfigStore, forwarder *ServiceForwarder) *Coo
 // HandleEvent applies store mutations and do_action requests to the node.
 func (c *Coordinator) HandleEvent(ev store.Event) error {
 	switch ev.Collection {
-	case store.CollectionSettings, store.CollectionFriends, store.CollectionLinkers, store.CollectionServices:
+	case store.CollectionSettings, store.CollectionFriends, store.CollectionLinkers, store.CollectionServices, store.CollectionProfiles:
 	default:
 		return nil
 	}
@@ -279,6 +280,21 @@ func (c *Coordinator) syncPeersLocked(direct relay.DirectConfig) error {
 	if err != nil {
 		return err
 	}
+	profiles, err := c.store.ListProfiles()
+	if err != nil {
+		return err
+	}
+	profilePolicies := make(map[string]string, len(profiles))
+	defaultPolicy := ""
+	for _, p := range profiles {
+		profilePolicies[p.ID] = p.DirectPolicy
+		if p.IsDefault {
+			defaultPolicy = p.DirectPolicy
+		}
+	}
+	if defaultPolicy == "" {
+		defaultPolicy = store.DirectPolicyAuto
+	}
 
 	existingIDs := make(map[string]struct{}, len(friends))
 	desired := make(map[string]sdk.PeerConfig, len(friends))
@@ -293,7 +309,15 @@ func (c *Coordinator) syncPeersLocked(direct relay.DirectConfig) error {
 			delete(c.forceReconnectFriends, f.ID)
 			continue
 		}
-		cfg, err := peerConfigFromFriend(f, direct)
+		policy := defaultPolicy
+		if f.Profile != "" {
+			if p, ok := profilePolicies[f.Profile]; ok && p != "" {
+				policy = p
+			}
+		}
+		peerDirect := direct
+		peerDirect.Policy = relay.Policy(policy)
+		cfg, err := peerConfigFromFriend(f, peerDirect)
 		if err != nil {
 			return err
 		}
@@ -466,9 +490,6 @@ func peerConfigFromFriend(f store.Friend, direct relay.DirectConfig) (sdk.PeerCo
 		return sdk.PeerConfig{}, err
 	}
 	pairing := f.PairingCode != "" && f.PeerPublic == ""
-	if f.DirectPolicy != "" {
-		direct.Policy = relay.Policy(f.DirectPolicy)
-	}
 	return sdk.PeerConfig{
 		Name:          f.Alias,
 		Pairing:       pairing,

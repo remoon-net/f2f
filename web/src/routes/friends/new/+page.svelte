@@ -1,9 +1,8 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { ApiError, createFriend, errorMessage } from '#lib/api.js';
-	import { DIRECT_POLICY_OPTIONS } from '#lib/directPolicy.js';
+	import { directPolicyLabel } from '#lib/directPolicy.js';
 	import { notifications } from '#lib/notifications.svelte.js';
-	import type { DirectPolicy } from '#lib/types.js';
 	import Button from '#lib/components/Button.svelte';
 	import ButtonLink from '#lib/components/ButtonLink.svelte';
 	import Card from '#lib/components/Card.svelte';
@@ -12,6 +11,9 @@
 	import Select from '#lib/components/Select.svelte';
 	import Switch from '#lib/components/Switch.svelte';
 	import Textarea from '#lib/components/Textarea.svelte';
+	import type { PageProps } from './$types';
+
+	let { data }: PageProps = $props();
 
 	let submitting = $state(false);
 	let formError = $state<string | null>(null);
@@ -23,9 +25,26 @@
 		psk: '',
 		pairing_code: '',
 		whip_urls: '',
-		direct_policy: 'auto' as DirectPolicy,
+		profile: '',
 		enabled: true
 	});
+
+	const defaultProfile = $derived(data.profiles.find((profile) => profile.is_default) ?? null);
+
+	const profileOptions = $derived([
+		{
+			value: '',
+			label: defaultProfile
+				? `默认（${defaultProfile.name} · ${directPolicyLabel(defaultProfile.direct_policy)}）`
+				: '默认'
+		},
+		...data.profiles
+			.filter((profile) => !profile.is_default)
+			.map((profile) => ({
+				value: profile.id,
+				label: `${profile.name}（${directPolicyLabel(profile.direct_policy)}）`
+			}))
+	]);
 
 	function parseWhipUrls(raw: string): string[] {
 		return raw
@@ -50,7 +69,7 @@
 				psk: form.psk.trim() || undefined,
 				pairing_code: form.pairing_code.trim() || undefined,
 				whip_urls: parseWhipUrls(form.whip_urls),
-				direct_policy: form.direct_policy,
+				profile: form.profile || undefined,
 				enabled: form.enabled
 			});
 			notifications.success(`已添加好友 ${created.alias}`);
@@ -220,22 +239,28 @@
 
 			<div class="space-y-1.5">
 				<label
-					for="friend-direct-policy"
+					for="friend-profile"
 					class="block text-sm font-medium text-slate-800 dark:text-slate-200"
 				>
-					直连策略
+					策略方案
 				</label>
 				<Select
-					id="friend-direct-policy"
-					bind:value={form.direct_policy}
-					options={DIRECT_POLICY_OPTIONS}
+					id="friend-profile"
+					bind:value={form.profile}
+					options={profileOptions}
 					disabled={submitting}
-					invalid={Boolean(fieldErrors.direct_policy)}
+					invalid={Boolean(fieldErrors.profile)}
 				/>
 				<p class="text-xs text-slate-500">
-					auto：优先 WebRTC 直连并回退 WS 中继；relay_only：仅 WS 中继；direct_only：仅 WebRTC 直连
+					选择好友的出站直连策略方案，可在 <a
+						href="/profiles/"
+						class="text-brand-700 underline-offset-2 hover:underline dark:text-brand-300">策略方案</a
+					> 中管理
 				</p>
-				<FieldError message={fieldErrors.direct_policy} />
+				{#if data.profilesError}
+					<p class="text-xs text-rose-600 dark:text-rose-300">{data.profilesError}</p>
+				{/if}
+				<FieldError message={fieldErrors.profile} />
 			</div>
 
 			<div class="flex flex-wrap items-center justify-between gap-4">

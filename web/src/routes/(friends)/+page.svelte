@@ -1,13 +1,9 @@
 <script lang="ts">
 	import { invalidate } from '$app/navigation';
 	import { deleteFriend, errorMessage, runFriendAction, updateFriend } from '#lib/api.js';
-	import {
-		DIRECT_POLICY_OPTIONS,
-		directPolicyLabel,
-		normalizeDirectPolicy
-	} from '#lib/directPolicy.js';
+	import { directPolicyLabel } from '#lib/directPolicy.js';
 	import { notifications } from '#lib/notifications.svelte.js';
-	import type { DirectPolicy, FriendRecord } from '#lib/types.js';
+	import type { FriendRecord } from '#lib/types.js';
 	import Button from '#lib/components/Button.svelte';
 	import ButtonLink from '#lib/components/ButtonLink.svelte';
 	import Card from '#lib/components/Card.svelte';
@@ -33,6 +29,48 @@
 
 	const visibleFriends = $derived(data.friends.filter((friend) => !isPendingPairingFriend(friend)));
 
+	const defaultProfile = $derived(data.profiles.find((profile) => profile.is_default) ?? null);
+
+	const profileOptions = $derived([
+		{
+			value: '',
+			label: defaultProfile
+				? `默认（${defaultProfile.name} · ${directPolicyLabel(defaultProfile.direct_policy)}）`
+				: '默认'
+		},
+		...data.profiles
+			.filter((profile) => !profile.is_default)
+			.map((profile) => ({
+				value: profile.id,
+				label: `${profile.name}（${directPolicyLabel(profile.direct_policy)}）`
+			}))
+	]);
+
+	function profileValue(friend: FriendRecord): string {
+		if (!friend.profile || friend.profile === defaultProfile?.id) {
+			return '';
+		}
+		return friend.profile;
+	}
+
+	function profileFor(friend: FriendRecord) {
+		if (friend.profile) {
+			const found = data.profiles.find((profile) => profile.id === friend.profile);
+			if (found) {
+				return found;
+			}
+		}
+		return defaultProfile;
+	}
+
+	function profileDisplay(friend: FriendRecord): string {
+		const profile = profileFor(friend);
+		if (!profile) {
+			return '默认';
+		}
+		return `${profile.name} · ${directPolicyLabel(profile.direct_policy)}`;
+	}
+
 	async function withPending(id: string, task: () => Promise<void>) {
 		pending[id] = true;
 		try {
@@ -55,12 +93,13 @@
 		});
 	}
 
-	async function setDirectPolicy(friend: FriendRecord, direct_policy: DirectPolicy) {
+	async function setProfile(friend: FriendRecord, profile: string) {
 		await withPending(friend.id, async () => {
 			try {
-				await updateFriend(friend.id, { direct_policy });
+				await updateFriend(friend.id, { profile });
+				const selected = data.profiles.find((item) => item.id === profile) ?? defaultProfile;
 				notifications.success(
-					`已更新 ${friend.alias} 的直连策略为 ${directPolicyLabel(direct_policy)}`
+					`已更新 ${friend.alias} 的策略方案为 ${selected ? selected.name : '默认'}`
 				);
 			} catch (error) {
 				notifications.error(errorMessage(error));
@@ -185,7 +224,7 @@
 											<span
 												class="rounded-full border border-slate-300 bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-400"
 											>
-												直连：{directPolicyLabel(friend.direct_policy)}
+												策略方案：{profileDisplay(friend)}
 											</span>
 										</span>
 										{#if friend.display_name}
@@ -249,16 +288,16 @@
 								</div>
 								<div class="space-y-1">
 									<dt class="text-slate-500">
-										<label for={`friend-direct-policy-${friend.id}`}>直连策略</label>
+										<label for={`friend-profile-${friend.id}`}>策略方案</label>
 									</dt>
 									<dd class="text-slate-700 dark:text-slate-300">
 										<Select
-											id={`friend-direct-policy-${friend.id}`}
+											id={`friend-profile-${friend.id}`}
 											class="max-w-xs"
-											value={normalizeDirectPolicy(friend.direct_policy)}
-											options={DIRECT_POLICY_OPTIONS}
+											value={profileValue(friend)}
+											options={profileOptions}
 											disabled={Boolean(pending[friend.id])}
-											onchange={(next) => void setDirectPolicy(friend, normalizeDirectPolicy(next))}
+											onchange={(next) => void setProfile(friend, next)}
 										/>
 									</dd>
 								</div>

@@ -29,6 +29,22 @@ export interface SiteSettings {
 
 export type DirectPolicy = 'auto' | 'relay_only' | 'direct_only';
 
+export interface PolicyProfileRecord {
+	id: string;
+	name: string;
+	direct_policy: DirectPolicy;
+	is_default: boolean;
+	created?: string;
+	updated?: string;
+}
+
+export interface PolicyProfileInput {
+	name: string;
+	direct_policy?: DirectPolicy;
+}
+
+export type PolicyProfilePatch = Partial<PolicyProfileInput>;
+
 export interface FriendRecord {
 	id: string;
 	alias: string;
@@ -37,7 +53,7 @@ export interface FriendRecord {
 	peer_public: string;
 	pairing_code: string;
 	has_psk: boolean;
-	direct_policy?: DirectPolicy | '';
+	profile?: string;
 	whip_urls: string[] | null;
 	enabled: boolean;
 	do_action?: string;
@@ -51,7 +67,7 @@ export interface FriendInput {
 	peer_public: string;
 	psk?: string;
 	pairing_code?: string;
-	direct_policy?: DirectPolicy;
+	profile?: string;
 	whip_urls?: string[];
 	enabled?: boolean;
 }

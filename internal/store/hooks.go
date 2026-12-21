@@ -41,6 +41,7 @@ func (s *Store) registerHooks() {
 	app.OnRecordValidate(settingsCollection).BindFunc(s.validateSettingsRecord)
 	app.OnRecordValidate(friendsCollection).BindFunc(s.validateFriendRecord)
 	app.OnRecordValidate(servicesCollection).BindFunc(s.validateServiceRecord)
+	app.OnRecordValidate(profilesCollection).BindFunc(s.validateProfileRecord)
 	app.OnRecordValidate(linkersCollection).BindFunc(func(e *core.RecordEvent) error {
 		if err := validateLinkerRecord(e.Record); err != nil {
 			return err
@@ -50,8 +51,11 @@ func (s *Store) registerHooks() {
 
 	app.OnRecordCreate(friendsCollection).BindFunc(s.syncFriendBeforeSave)
 	app.OnRecordUpdate(friendsCollection).BindFunc(s.syncFriendBeforeSave)
+	app.OnRecordCreate(profilesCollection).BindFunc(s.syncProfileBeforeSave)
+	app.OnRecordUpdate(profilesCollection).BindFunc(s.syncProfileBeforeSave)
+	app.OnRecordDeleteRequest(profilesCollection).BindFunc(s.handleProfileDeleteRequest)
 
-	for _, collection := range []string{settingsCollection, friendsCollection, servicesCollection, linkersCollection} {
+	for _, collection := range []string{settingsCollection, friendsCollection, servicesCollection, linkersCollection, profilesCollection} {
 		app.OnRecordAfterCreateSuccess(collection).BindFunc(s.handleRecordChanged)
 		app.OnRecordAfterUpdateSuccess(collection).BindFunc(s.handleRecordChanged)
 		app.OnRecordAfterDeleteSuccess(collection).BindFunc(s.handleRecordChanged)
@@ -135,8 +139,61 @@ func (s *Store) syncFriendBeforeSave(e *core.RecordEvent) error {
 		e.Record.Set("identity_public", pub)
 	}
 	e.Record.Set("has_psk", e.Record.GetString("psk") != "")
+	return e.Next()
+}
+
+func (s *Store) syncProfileBeforeSave(e *core.RecordEvent) error {
 	if e.Record.GetString("direct_policy") == "" {
 		e.Record.Set("direct_policy", DirectPolicyAuto)
+	}
+	return e.Next()
+}
+
+func (s *Store) validateProfileRecord(e *core.RecordEvent) error {
+	rec := e.Record
+	isDefault := rec.GetBool("is_default")
+	if isDefault {
+		if !rec.IsNew() && !rec.Original().GetBool("is_default") {
+			return validation.Errors{
+				"is_default": validation.NewError("validation_default_readonly", "不能将其他 profile 设为默认"),
+			}
+		}
+		existing, err := e.App.FindAllRecords(profilesCollection)
+		if err != nil {
+			return err
+		}
+		for _, other := range existing {
+			if other.Id != rec.Id && other.GetBool("is_default") {
+				return validation.Errors{
+					"is_default": validation.NewError("validation_default_exists", "默认 profile 已存在"),
+				}
+			}
+		}
+	} else if !rec.IsNew() && rec.Original().GetBool("is_default") {
+		return validation.Errors{
+			"is_default": validation.NewError("validation_default_readonly", "默认 profile 不可取消默认"),
+		}
+	}
+	return e.Next()
+}
+
+func (s *Store) handleProfileDeleteRequest(e *core.RecordRequestEvent) error {
+	rec := e.Record
+	if rec.GetBool("is_default") {
+		return e.BadRequestError("默认 profile 不可删除", nil)
+	}
+	friends, err := e.App.FindAllRecords(friendsCollection)
+	if err != nil {
+		return err
+	}
+	count := 0
+	for _, friend := range friends {
+		if friend.GetString("profile") == rec.Id {
+			count++
+		}
+	}
+	if count > 0 {
+		return e.BadRequestError(fmt.Sprintf("profile 仍被 %d 位好友引用，无法删除", count), nil)
 	}
 	return e.Next()
 }

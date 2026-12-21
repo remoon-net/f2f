@@ -64,7 +64,10 @@ func (s *Store) App() core.App {
 }
 
 func (s *Store) EnsureDefaults() error {
-	_, err := ensureSettingsRecords(s.app)
+	if _, err := ensureSettingsRecords(s.app); err != nil {
+		return err
+	}
+	_, err := ensureDefaultProfile(s.app)
 	return err
 }
 
@@ -181,7 +184,7 @@ type Friend struct {
 	PeerPublic      string
 	PSK             string
 	PairingCode     string
-	DirectPolicy    string
+	Profile         string
 	WhipURLs        []string
 	Enabled         bool
 }

@@ -1,7 +1,7 @@
 # we 规格书
 
 - 状态：done
-- 更新：2026-12-19
+- 更新：2026-12-21
 - 相关：AGENTS.md、TASKS.md、docs/design.md（待建）
 
 ## 1. 目标
@@ -32,8 +32,8 @@ well-f2f 的桌面 GUI 前端：Go 单程序。内嵌 Caddy 作唯一路由前�
 
 ### 阶段 3：管理面板（已完成）
 - `web/` 改为 SvelteKit SPA 模式（`prerender = true` + `ssr = false`，保持 `trailingSlash = 'always'`），客户端通过同源 `/api/collections/...` 走 PocketBase 内置 REST API；好友服务发现走只读接口 `GET /api/welocal/friends/{id}/services`（服务端经隧道读取好友 well-known）
-- 自研基础组件（按钮、输入、卡片、开关、确认对话框、字段错误、空态、加载、通知），响应式、键盘可操作；导航：好友 `/`、服务 `/services/`、连接器 `/linkers/`、主页设置 `/home/`
-- 好友管理：列表展示 alias、display_name、has_psk、enabled、whip_urls、identity_public（不展示 `identity_private`/`psk`）；点击好友进入 `/friends/<alias>/services/` 查看其提供的服务（含加载/空/错误态，展示服务名/标题/描述与访问地址 `http://<service>.<alias>.we.localhost:<端口>`）；添加好友表单（`/friends/new/`，alias、display_name、peer_public、psk/pairing_code 至少一个、whip_urls、enabled）；配对（`/friends/pair/invite/`、`/friends/pair/join/`）；启停、`do_action=reconnect/disconnect`、删除（确认）；PB 字段校验错误按字段展示
+- 自研基础组件（按钮、输入、卡片、开关、确认对话框、字段错误、空态、加载、通知），响应式、键盘可操作；导航：好友 `/`、策略方案 `/profiles/`、服务 `/services/`、连接器 `/linkers/`、主页设置 `/home/`
+- 好友管理：列表展示 alias、display_name、has_psk、enabled、whip_urls、identity_public、策略方案（profile 名称与直连策略，不展示 `identity_private`/`psk`）；点击好友进入 `/friends/<alias>/services/` 查看其提供的服务（含加载/空/错误态，展示服务名/标题/描述与访问地址 `http://<service>.<alias>.we.localhost:<端口>`）；添加好友表单（`/friends/new/`，alias、display_name、peer_public、psk/pairing_code 至少一个、profile、whip_urls、enabled）；策略方案管理（`/profiles/`、`/profiles/new/`、`/profiles/[id]/edit/`：列表/新增/编辑/删除，默认 profile 不可删）；配对（`/friends/pair/invite/`、`/friends/pair/join/`）；启停、`do_action=reconnect/disconnect`、删除（确认）；PB 字段校验错误按字段展示
 - 页面内选项与子视图各有独立子路径（添加、配对邀请/加入、好友服务、服务新增/编辑、Linker 新增/编辑），支持刷新与浏览器后退/前进
 - 主页设置：settings 的 `name` 与 `profile`（title/bio/avatar）表单，PATCH KV 行
 - 服务管理：列表/新增/编辑/删除/启停；特殊 `@` 主页服务标注说明；显示访问地址 `http://<name>.we-net.localhost:7799`；支持 `do_action=reload`；支持 `caddyfile` 自定义配置声明（留空时默认 `reverse_proxy upstream`）
@@ -56,6 +56,13 @@ well-f2f 的桌面 GUI 前端：Go 单程序。内嵌 Caddy 作唯一路由前�
 - 移动端主页为 MyGo 原生 UI 入口列表，数据实时来自本机 store：管理页 `http://we-net.localhost:7799`、我的主页 `http://we.localhost:7799`、启用的好友主页 `http://<alias>.we.localhost:7799`、启用的服务 `http://<name>.we-net.localhost:7799`；点击用系统浏览器打开（`mygo.Shell.OpenExternal`）
 - 后台常驻：新增 Kotlin 原生模块 `modules/androidbg/` 启动 `specialUse` 类型前台服务（常驻通知），App 启动即持有，切到后台/系统浏览器后本地服务持续可用（不用 MyGo `Power.KeepRunning`，其仅约 3 分钟）
 - 新增 `mygo.json` 与 `resources/icon.png`；Go 模块以 tool 方式加入 `github.com/egoist/mygo/cmd/mygo`（v1.0.0-beta.14），用 `go tool mygo build -platform android` 构建
+
+### 阶段 6：策略方案（profiles，已完成）
+- 新增 `profiles` 集合（`name` 唯一、`direct_policy` select、`is_default` bool）；迁移创建默认 profile（`默认`，`direct_policy=auto`）
+- `friends` 增加单值 relation `profile`（可选，空 = 默认 profile），移除 `friends.direct_policy`；已有好友的 `direct_policy` 取值迁移为对应 profile 关联（`auto` 留空回落默认，`relay_only`/`direct_only` 生成对应 profile）
+- 默认 profile 不可删除、不可取消默认，其他 profile 不可设为默认；被好友引用的 profile 拒绝删除；协调器按 `friend.profile` 解析生效直连策略并在 profile 变更时重建成员 peer
+- 管理面板新增 `/profiles/` 策略方案管理（列表/新增/编辑/删除），好友列表与添加好友改为选择策略方案
+
 ### 不做（Non-goals）
 - 不做 iOS 移动端
 - 不做 VPN / TUN / 整网 IP
@@ -104,7 +111,12 @@ well-f2f 的桌面 GUI 前端：Go 单程序。内嵌 Caddy 作唯一路由前�
   - 切到后台/系统浏览器后进程保持运行：前台服务（常驻通知）存在，经 `adb forward` 访问 127.0.0.1:7799 的管理页与 `/.well-known/we-local.json` 仍正常响应
   - 入口列表构建与原生 UI 视图有自动化测试（无需 Android 设备即可跑）；模拟器（AVD）上完成安装与上述验证
   - iOS 不考虑
-- AC-6 及以后：进入对应阶段再定
+- AC-6（阶段 6，策略方案）：
+  - 全新数据目录启动后存在 `profiles` 集合与默认 profile（`is_default=true`、`direct_policy=auto`）；`friends` 含单值 `profile` relation（指向 `profiles`，空 = 默认）且不再有 `direct_policy` 字段；已有好友的 `direct_policy` 迁移为对应 profile 关联
+  - 默认 profile 不可删除且不可取消默认；被好友引用的 profile 删除返回 400；未被引用的 profile 可删除
+  - 协调器按 `friend.profile` 解析直连策略（空或缺失回落默认 profile，默认缺失按 `auto`）；profile 或好友变更后 peer 按新策略重建
+  - `/profiles/` 可列表、新增、编辑、删除策略方案；好友页与 `/friends/new/` 可选择策略方案并正确展示当前策略方案
+  - `go test ./...` 与 `pnpm -C web check`、`pnpm -C web build` 通过
 
 ## 5. 约束
 - 技术栈：Golang 1.27 + PocketBase v0.43.x（`ganigeorgiev.com/pocketbase/pocketbase`）+ 内嵌 Caddy v2 + well-f2f sdk + MyGo（beta）+ pnpm + TypeScript + SvelteKit（adapter-static）
@@ -149,6 +161,10 @@ well-f2f 的桌面 GUI 前端：Go 单程序。内嵌 Caddy 作唯一路由前�
   - `linker`（URL，必填，`ws://` 或 `wss://`）：设备入站 linker link URL（well-f2f `device.linkURLs`）
   - `whip`（URL，可选）：对应 whip 地址
   - `do_action`（select，可选，枚举 `reconnect`/`disconnect`）：执行类操作入口，见「do_action 机制」；阶段 2 生效
+- `profiles`（策略方案，阶段 6）
+  - `name`（text，必填，≤100，唯一）：策略方案名称
+  - `direct_policy`（select，可选，枚举 `auto`/`relay_only`/`direct_only`，默认 `auto`）：该方案的直连策略
+  - `is_default`（bool）：默认策略方案标记；初始迁移创建一条（`默认`，`auto`）；默认 profile 不可删除、不可取消默认，其他 profile 不可设为默认
 - `friends`
   - `alias`（唯一，`^[a-z0-9-]{1,32}$`，对应 `<friend>.we.localhost`）
   - `display_name`
@@ -156,7 +172,7 @@ well-f2f 的桌面 GUI 前端：Go 单程序。内嵌 Caddy 作唯一路由前�
   - `peer_public`：对方在该关系中的公钥（hex，32 字节；可选，配对模式期间为空，配对成功由 sdk 握手回写）
   - `psk`：关系 PSK（hex，32 字节，可选）；`pairing_code`（可选）；两者至少一个非空
   - `has_psk`（bool，由 hook 根据 `psk` 是否非空自动维护，供面板展示）
-  - `direct_policy`（select，可选，枚举 `auto`/`relay_only`/`direct_only`，默认 `auto`）：出站连接（我方拨号对方）的直连策略
+  - `profile`（relation 单值，可选，指向 `profiles`）：好友使用的策略方案；为空或指向不存在记录时使用默认 profile（阶段 6；原 `direct_policy` 已迁移移除）
   - `whip_urls` JSON 字符串数组（可选，出站拨号）
   - `enabled`（默认 true）
   - `identity_private` 与 `psk` 字段 `hidden`：内置 API 响应不返回，仅 superuser 可写入
@@ -178,9 +194,13 @@ POST   /api/collections/settings/records          {key, value}（写入新增/�
 PATCH  /api/collections/settings/records/{id}     {value}（按行 id 更新 value；key 不可修改）
 DELETE /api/collections/settings/records/{id}
 GET    /api/collections/friends/records
-POST   /api/collections/friends/records           {alias, display_name?, peer_public?, psk?, pairing_code?, direct_policy?, whip_urls?, enabled?}
-PATCH  /api/collections/friends/records/{id}      {display_name?, peer_public?, psk?, pairing_code?, direct_policy?, whip_urls?, enabled?}
+POST   /api/collections/friends/records           {alias, display_name?, peer_public?, psk?, pairing_code?, profile?, whip_urls?, enabled?}
+PATCH  /api/collections/friends/records/{id}      {display_name?, peer_public?, psk?, pairing_code?, profile?, whip_urls?, enabled?}
 DELETE /api/collections/friends/records/{id}
+GET    /api/collections/profiles/records
+POST   /api/collections/profiles/records          {name, direct_policy?}
+PATCH  /api/collections/profiles/records/{id}     {name?, direct_policy?}
+DELETE /api/collections/profiles/records/{id}     （默认 profile 400；被好友引用 400）
 GET    /api/collections/services/records
 POST   /api/collections/services/records          {name, title?, description?, upstream?, caddyfile?, enabled?}（upstream 与 caddyfile 至少一个）
 PATCH  /api/collections/services/records/{id}     {title?, description?, upstream?, caddyfile?, enabled?}
@@ -199,7 +219,7 @@ DELETE /api/collections/linkers/records/{id}
 ### 配置生效（阶段 2）
 - sdk 映射：
   - `settings.stun_urls` → `relay.DirectConfig.STUN`（经 `sdk.SetDeviceOptions` 及节点默认 direct 生效）
-  - `friends`：`enabled=true` → `sdk.PeerConfig{Name: alias, Dial: tunnel.DialConfig{Identity: {Private, Public}, PeerPublic, PSK, PairingCode}, WhipURLs: whip_urls, Direct: {STUN: stun_urls, Policy: direct_policy}}`（hex 字段解码为字节；`psk` 为空则不设；`direct_policy` 映射 `relay.Policy`，空值按 `auto`；`enabled=false` 不加载并移除）
+  - `friends`：`enabled=true` → `sdk.PeerConfig{Name: alias, Dial: tunnel.DialConfig{Identity: {Private, Public}, PeerPublic, PSK, PairingCode}, WhipURLs: whip_urls, Direct: {STUN: stun_urls, Policy: profile.direct_policy}}`（hex 字段解码为字节；`psk` 为空则不设；`profile` 为空或缺失回落默认 profile，默认 profile 的 `direct_policy` 映射 `relay.Policy`，空值按 `auto`；`enabled=false` 不加载并移除；`profiles` 集合变更同样触发同步）
   - `linkers`：`disabled=false` → `sdk.SetLinkURLs`；`status` 写配置态（`connecting` / `stopped` / `disabled`；sdk 不暴露实时连接状态，阶段 2 不做实时回写）
   - `do_action`：`reconnect` 重建对应连接；`disconnect` 断开/移除对应连接；`services` 的 `reload` 重建路由并热重载；保存后字段清空
 - Caddy 路由生成（Caddyfile 唯一配置中心，变更走 `caddy.Load`）：
@@ -215,10 +235,10 @@ DELETE /api/collections/linkers/records/{id}
 - 阶段 1 只落字段与 hook 空框架；具体动作（services `reload`、friends/linkers `reconnect`/`disconnect`）在阶段 2 实现；settings 不保留 `do_action`，阶段 2 再定
 
 ### 管理面板（阶段 3）
-- 前端路由（静态构建，`trailingSlash='always'`）：`/` 好友管理（首页）、`/friends/new/` 添加好友、`/friends/pair/invite/` 生成邀请、`/friends/pair/join/` 加入邀请、`/friends/<alias>/services/` 好友服务、`/home/` 主页设置、`/services/` 服务管理、`/services/new/` 添加服务、`/services/<name>/edit/` 编辑服务、`/linkers/` 连接器管理、`/linkers/new/` 添加 Linker、`/linkers/<id>/edit/` 编辑 Linker；`/friends/` 与 `/friends/pair/` 分别跳转 `/` 与 `/friends/pair/invite/`
-- `+layout.ts` 使用 `prerender = true` 与 `ssr = false`，数据在客户端通过同源 `/api/collections/...` 获取；页面数据在 `+page.ts` 的 `load` 中获取，跨页面复用数据放 `+layout.ts` 的 `load`（`(friends)/+layout.ts` 好友列表、`services/+layout.ts` 服务列表、`linkers/+layout.ts` Linker 列表）；变更后用 `invalidate('app:friends' | 'app:services' | 'app:linkers' | 'app:settings' | 'app:friend-services')` 刷新；动态参数路由（`[alias]`、`[name]`、`[id]`）设置 `prerender = false`，`adapter-static` 配置 `fallback: '200.html'`，嵌入 Web Handler 对未命中的页面路径回退 `200.html`（静态资源缺失仍 404）；好友提供的服务通过 `GET /api/welocal/friends/{id}/services` 读取，沿用 loopback 自动 superuser
+- 前端路由（静态构建，`trailingSlash='always'`）：`/` 好友管理（首页）、`/friends/new/` 添加好友、`/friends/pair/invite/` 生成邀请、`/friends/pair/join/` 加入邀请、`/friends/<alias>/services/` 好友服务、`/profiles/` 策略方案列表、`/profiles/new/` 添加策略方案、`/profiles/<id>/edit/` 编辑策略方案、`/home/` 主页设置、`/services/` 服务管理、`/services/new/` 添加服务、`/services/<name>/edit/` 编辑服务、`/linkers/` 连接器管理、`/linkers/new/` 添加 Linker、`/linkers/<id>/edit/` 编辑 Linker；`/friends/` 与 `/friends/pair/` 分别跳转 `/` 与 `/friends/pair/invite/`
+- `+layout.ts` 使用 `prerender = true` 与 `ssr = false`，数据在客户端通过同源 `/api/collections/...` 获取；页面数据在 `+page.ts` 的 `load` 中获取，跨页面复用数据放 `+layout.ts` 的 `load`（`(friends)/+layout.ts` 好友列表与策略方案、`profiles/+layout.ts` 策略方案列表、`services/+layout.ts` 服务列表、`linkers/+layout.ts` Linker 列表；`/friends/new/` 在 `+page.ts` 加载策略方案）；变更后用 `invalidate('app:friends' | 'app:profiles' | 'app:services' | 'app:linkers' | 'app:settings' | 'app:friend-services')` 刷新；动态参数路由（`[alias]`、`[name]`、`[id]`）设置 `prerender = false`，`adapter-static` 配置 `fallback: '200.html'`，嵌入 Web Handler 对未命中的页面路径回退 `200.html`（静态资源缺失仍 404）；好友提供的服务通过 `GET /api/welocal/friends/{id}/services` 读取，沿用 loopback 自动 superuser
 - API 错误按 PB 默认结构 `{"status","message","data"}` 解析：`data` 中的字段错误映射到对应表单字段，`message` 作为整体错误提示
-- 好友列表只展示 API 可见字段（`identity_private`/`psk` 已 hidden），`has_psk` 用于展示是否已配置 PSK；创建好友的 `identity_private`/`identity_public` 由服务端 hook 生成
+- 好友列表只展示 API 可见字段（`identity_private`/`psk` 已 hidden），`has_psk` 用于展示是否已配置 PSK，`profile` 解析为策略方案名称与直连策略展示（空 = 默认 profile）；创建好友的 `identity_private`/`identity_public` 由服务端 hook 生成
 - 好友服务访问地址按 `http://<service>.<alias>.we.localhost:<端口>` 拼接（端口取接口返回的当前本机服务端口），`@` 主页反代配置不出现在 well-known 服务列表中
 - 服务访问地址按 `http://<name>.we-net.localhost:7799` 展示，`@` 表示主页服务并提示其反代 `we.localhost`
 

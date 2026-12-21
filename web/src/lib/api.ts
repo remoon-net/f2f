@@ -10,6 +10,9 @@ import type {
 	PairInviteResponse,
 	PairJoinInput,
 	PairJoinResponse,
+	PolicyProfileInput,
+	PolicyProfilePatch,
+	PolicyProfileRecord,
 	Profile,
 	ServiceInput,
 	ServicePatch,
@@ -21,6 +24,7 @@ import type {
 const FRIENDS_URL = '/api/collections/friends/records';
 const SERVICES_URL = '/api/collections/services/records';
 const LINKERS_URL = '/api/collections/linkers/records';
+const PROFILES_URL = '/api/collections/profiles/records';
 const SETTINGS_URL = '/api/collections/settings/records';
 const PAIR_INVITE_URL = '/api/welocal/pair/invite';
 const PAIR_JOIN_URL = '/api/welocal/pair/join';
@@ -222,6 +226,28 @@ export function runLinkerAction(
 	action: 'reconnect' | 'disconnect'
 ): Promise<LinkerRecord> {
 	return updateLinker(id, { do_action: action });
+}
+
+export async function listProfiles(fetcher?: FetchLike): Promise<PolicyProfileRecord[]> {
+	const data = await request<ListResponse<PolicyProfileRecord>>(
+		'GET',
+		`${PROFILES_URL}?perPage=200&sort=name`,
+		undefined,
+		fetcher
+	);
+	return data.items;
+}
+
+export function createProfile(input: PolicyProfileInput): Promise<PolicyProfileRecord> {
+	return request<PolicyProfileRecord>('POST', PROFILES_URL, input);
+}
+
+export function updateProfile(id: string, patch: PolicyProfilePatch): Promise<PolicyProfileRecord> {
+	return request<PolicyProfileRecord>('PATCH', `${PROFILES_URL}/${encodeURIComponent(id)}`, patch);
+}
+
+export function deleteProfile(id: string): Promise<void> {
+	return request<void>('DELETE', `${PROFILES_URL}/${encodeURIComponent(id)}`);
 }
 
 export async function listSettings(fetcher?: FetchLike): Promise<SettingRecord[]> {

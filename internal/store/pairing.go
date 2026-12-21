@@ -31,7 +31,7 @@ func friendFromRecord(rec *core.Record) Friend {
 		PeerPublic:      rec.GetString("peer_public"),
 		PSK:             rec.GetString("psk"),
 		PairingCode:     rec.GetString("pairing_code"),
-		DirectPolicy:    rec.GetString("direct_policy"),
+		Profile:         rec.GetString("profile"),
 		WhipURLs:        whipURLs,
 		Enabled:         rec.GetBool("enabled"),
 	}

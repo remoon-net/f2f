@@ -129,7 +129,7 @@ func assertValidationField(t *testing.T, status int, raw []byte, field string) {
 func TestMigrationCreatesCollectionsAndDefaultSettings(t *testing.T) {
 	app := bootstrapTestApp(t)
 
-	for _, name := range []string{settingsCollection, friendsCollection, servicesCollection, linkersCollection} {
+	for _, name := range []string{settingsCollection, friendsCollection, servicesCollection, linkersCollection, profilesCollection} {
 		if _, err := app.FindCollectionByNameOrId(name); err != nil {
 			t.Fatalf("collection %q missing: %v", name, err)
 		}
@@ -168,9 +168,34 @@ func TestMigrationCreatesCollectionsAndDefaultSettings(t *testing.T) {
 	if !ok || len(doAction.Values) != 2 || doAction.Values[0] != actionReconnect || doAction.Values[1] != actionDisconnect {
 		t.Errorf("friends.do_action = %#v", doAction)
 	}
-	directPolicy, ok := friendsCol.Fields.GetByName("direct_policy").(*core.SelectField)
+	profilesCol, err := app.FindCollectionByNameOrId(profilesCollection)
+	if err != nil {
+		t.Fatal(err)
+	}
+	directPolicy, ok := profilesCol.Fields.GetByName("direct_policy").(*core.SelectField)
 	if !ok || !strings.EqualFold(strings.Join(directPolicy.Values, ","), "auto,relay_only,direct_only") {
-		t.Errorf("friends.direct_policy = %#v", directPolicy)
+		t.Errorf("profiles.direct_policy = %#v", directPolicy)
+	}
+	if _, ok := profilesCol.Fields.GetByName("is_default").(*core.BoolField); !ok {
+		t.Errorf("profiles.is_default missing")
+	}
+	profileField, ok := friendsCol.Fields.GetByName("profile").(*core.RelationField)
+	if !ok || profileField.CollectionId != profilesCol.Id || profileField.MaxSelect != 1 || profileField.CascadeDelete {
+		t.Errorf("friends.profile = %#v", profileField)
+	}
+	if friendsCol.Fields.GetByName("direct_policy") != nil {
+		t.Errorf("friends.direct_policy should be removed")
+	}
+	profileRecords, err := app.FindAllRecords(profilesCollection)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(profileRecords) != 1 {
+		t.Fatalf("profiles count = %d, want 1", len(profileRecords))
+	}
+	defaultProfile := profileRecords[0]
+	if !defaultProfile.GetBool("is_default") || defaultProfile.GetString("direct_policy") != DirectPolicyAuto || defaultProfile.GetString("name") != defaultProfileName {
+		t.Errorf("default profile = %+v", defaultProfile)
 	}
 	servicesCol, err := app.FindCollectionByNameOrId(servicesCollection)
 	if err != nil {
@@ -222,6 +247,117 @@ func TestMigrationCreatesCollectionsAndDefaultSettings(t *testing.T) {
 	}
 }
 
+func TestMigrationsWithStoreHooksRegistered(t *testing.T) {
+	app := pocketbase.NewWithConfig(pocketbase.Config{
+		DefaultDataDir:  t.TempDir(),
+		HideStartBanner: true,
+	})
+	New(app)
+	if err := app.Bootstrap(); err != nil {
+		t.Fatalf("Bootstrap: %v", err)
+	}
+	if err := app.RunAllMigrations(); err != nil {
+		t.Fatalf("RunAllMigrations: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := app.ResetBootstrapState(); err != nil {
+			t.Errorf("ResetBootstrapState: %v", err)
+		}
+	})
+	records, err := app.FindAllRecords(profilesCollection)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(records) != 1 || !records[0].GetBool("is_default") {
+		t.Fatalf("profiles after migrations = %+v", records)
+	}
+}
+
+func TestMigrateProfilesFromFriendDirectPolicy(t *testing.T) {
+	app := bootstrapTestApp(t)
+	if err := migrateProfilesDown(app); err != nil {
+		t.Fatalf("migrateProfilesDown: %v", err)
+	}
+	friendsCol, err := app.FindCollectionByNameOrId(friendsCollection)
+	if err != nil {
+		t.Fatal(err)
+	}
+	createFriend := func(alias, policy string) {
+		t.Helper()
+		rec := core.NewRecord(friendsCol)
+		rec.Set("alias", alias)
+		rec.Set("identity_private", strings.Repeat("11", 32))
+		rec.Set("identity_public", strings.Repeat("22", 32))
+		rec.Set("peer_public", strings.Repeat("33", 32))
+		rec.Set("psk", strings.Repeat("44", 32))
+		rec.Set("direct_policy", policy)
+		rec.Set("enabled", true)
+		if err := app.Save(rec); err != nil {
+			t.Fatalf("create friend %s: %v", alias, err)
+		}
+	}
+	createFriend("auto", DirectPolicyAuto)
+	createFriend("relay", DirectPolicyRelayOnly)
+	createFriend("direct", DirectPolicyDirectOnly)
+
+	if err := migrateProfilesUp(app); err != nil {
+		t.Fatalf("migrateProfilesUp: %v", err)
+	}
+
+	friendsCol, err = app.FindCollectionByNameOrId(friendsCollection)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if friendsCol.Fields.GetByName("direct_policy") != nil {
+		t.Errorf("friends.direct_policy should be removed")
+	}
+	profileRecords, err := app.FindAllRecords(profilesCollection)
+	if err != nil {
+		t.Fatal(err)
+	}
+	policyByProfile := map[string]string{}
+	defaults := 0
+	for _, rec := range profileRecords {
+		policyByProfile[rec.Id] = rec.GetString("direct_policy")
+		if rec.GetBool("is_default") {
+			defaults++
+			if rec.GetString("direct_policy") != DirectPolicyAuto {
+				t.Errorf("default profile policy = %q", rec.GetString("direct_policy"))
+			}
+		}
+	}
+	if defaults != 1 {
+		t.Fatalf("default profiles = %d, want 1", defaults)
+	}
+	expectPolicy := map[string]string{
+		"auto":  "",
+		"relay": DirectPolicyRelayOnly,
+	}
+	for alias, want := range expectPolicy {
+		rec, err := app.FindFirstRecordByData(friendsCollection, "alias", alias)
+		if err != nil {
+			t.Fatal(err)
+		}
+		profileID := rec.GetString("profile")
+		if want == "" {
+			if profileID != "" {
+				t.Errorf("friend %s profile = %q, want empty", alias, profileID)
+			}
+			continue
+		}
+		if profileID == "" || policyByProfile[profileID] != want {
+			t.Errorf("friend %s profile = %q (policy %q), want %q", alias, profileID, policyByProfile[profileID], want)
+		}
+	}
+	directRec, err := app.FindFirstRecordByData(friendsCollection, "alias", "direct")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := policyByProfile[directRec.GetString("profile")]; got != DirectPolicyDirectOnly {
+		t.Errorf("friend direct profile policy = %q, want %q", got, DirectPolicyDirectOnly)
+	}
+}
+
 func TestFriendsAPIAndHooks(t *testing.T) {
 	env := newTestEnv(t)
 	peerPublic := strings.Repeat("ab", 32)
@@ -249,8 +385,8 @@ func TestFriendsAPIAndHooks(t *testing.T) {
 	if created["enabled"] != true {
 		t.Errorf("default enabled = %#v, want true", created["enabled"])
 	}
-	if created["direct_policy"] != DirectPolicyAuto {
-		t.Errorf("default direct_policy = %#v, want %q", created["direct_policy"], DirectPolicyAuto)
+	if created["profile"] != "" {
+		t.Errorf("default profile = %#v, want empty", created["profile"])
 	}
 
 	rec, err := env.app.FindFirstRecordByData(friendsCollection, "alias", "alice")
@@ -294,7 +430,7 @@ func TestFriendsAPIAndHooks(t *testing.T) {
 		{"missing secrets", map[string]any{"alias": "no-secret", "peer_public": peerPublic}, "psk"},
 		{"bad psk", map[string]any{"alias": "bad-psk", "peer_public": peerPublic, "psk": "1234"}, "psk"},
 		{"bad whip urls", map[string]any{"alias": "bad-whip", "peer_public": peerPublic, "psk": psk, "whip_urls": "bad"}, "whip_urls"},
-		{"bad direct policy", map[string]any{"alias": "bad-policy", "peer_public": peerPublic, "psk": psk, "direct_policy": "webrtc"}, "direct_policy"},
+		{"bad profile", map[string]any{"alias": "bad-profile", "peer_public": peerPublic, "psk": psk, "profile": "missing-profile"}, "profile"},
 	}
 	for _, tc := range invalidCreates {
 		status, raw := env.do(t, http.MethodPost, "/api/collections/friends/records", tc.body)
@@ -326,12 +462,25 @@ func TestFriendsAPIAndHooks(t *testing.T) {
 	})
 	assertValidationField(t, status, raw, "psk")
 
-	status, raw = env.do(t, http.MethodPatch, "/api/collections/friends/records/"+bobID, map[string]any{
-		"display_name":  "Bob",
-		"psk":           psk,
-		"pairing_code":  "",
-		"enabled":       true,
+	status, raw = env.do(t, http.MethodPost, "/api/collections/profiles/records", map[string]any{
+		"name":          "仅 WS 中继",
 		"direct_policy": DirectPolicyRelayOnly,
+	})
+	if status != http.StatusOK {
+		t.Fatalf("create profile status = %d, body = %s", status, raw)
+	}
+	relayProfile := decodeMap(t, raw)
+	relayProfileID, _ := relayProfile["id"].(string)
+	if relayProfileID == "" {
+		t.Fatalf("profile id missing: %s", raw)
+	}
+
+	status, raw = env.do(t, http.MethodPatch, "/api/collections/friends/records/"+bobID, map[string]any{
+		"display_name": "Bob",
+		"psk":          psk,
+		"pairing_code": "",
+		"enabled":      true,
+		"profile":      relayProfileID,
 	})
 	if status != http.StatusOK {
 		t.Fatalf("patch bob status = %d, body = %s", status, raw)
@@ -340,8 +489,8 @@ func TestFriendsAPIAndHooks(t *testing.T) {
 	if bobUpdated["has_psk"] != true || bobUpdated["enabled"] != true || bobUpdated["display_name"] != "Bob" {
 		t.Errorf("updated bob = %#v", bobUpdated)
 	}
-	if bobUpdated["direct_policy"] != DirectPolicyRelayOnly {
-		t.Errorf("updated bob direct_policy = %#v", bobUpdated["direct_policy"])
+	if bobUpdated["profile"] != relayProfileID {
+		t.Errorf("updated bob profile = %#v, want %q", bobUpdated["profile"], relayProfileID)
 	}
 	if strings.Contains(string(raw), `"psk"`) || strings.Contains(string(raw), `"identity_private"`) {
 		t.Errorf("patch response leaks hidden fields: %s", raw)
@@ -353,8 +502,8 @@ func TestFriendsAPIAndHooks(t *testing.T) {
 	if !bobRec.GetBool("has_psk") || bobRec.GetString("psk") != psk {
 		t.Errorf("stored bob psk/has_psk = %q/%v", bobRec.GetString("psk"), bobRec.GetBool("has_psk"))
 	}
-	if bobRec.GetString("direct_policy") != DirectPolicyRelayOnly {
-		t.Errorf("stored bob direct_policy = %q", bobRec.GetString("direct_policy"))
+	if bobRec.GetString("profile") != relayProfileID {
+		t.Errorf("stored bob profile = %q, want %q", bobRec.GetString("profile"), relayProfileID)
 	}
 
 	status, raw = env.do(t, http.MethodPatch, "/api/collections/friends/records/"+bobID, map[string]any{
@@ -397,6 +546,126 @@ func TestFriendsAPIAndHooks(t *testing.T) {
 	status, _ = env.do(t, http.MethodGet, "/api/collections/friends/records/"+bobID, nil)
 	if status != http.StatusNotFound {
 		t.Fatalf("get deleted bob status = %d, want 404", status)
+	}
+}
+
+func TestProfilesAPIAndHooks(t *testing.T) {
+	env := newTestEnv(t)
+
+	status, raw := env.do(t, http.MethodGet, "/api/collections/profiles/records", nil)
+	if status != http.StatusOK {
+		t.Fatalf("list profiles status = %d, body = %s", status, raw)
+	}
+	list := decodeMap(t, raw)
+	items, _ := list["items"].([]any)
+	if len(items) != 1 {
+		t.Fatalf("default profiles = %#v", items)
+	}
+	defaultItem, _ := items[0].(map[string]any)
+	defaultID, _ := defaultItem["id"].(string)
+	if defaultItem["is_default"] != true || defaultItem["direct_policy"] != DirectPolicyAuto {
+		t.Fatalf("default profile = %#v", defaultItem)
+	}
+
+	create := func(body map[string]any) map[string]any {
+		t.Helper()
+		status, raw := env.do(t, http.MethodPost, "/api/collections/profiles/records", body)
+		if status != http.StatusOK {
+			t.Fatalf("create profile %v status = %d, body = %s", body, status, raw)
+		}
+		return decodeMap(t, raw)
+	}
+
+	autoProfile := create(map[string]any{"name": "自动"})
+	if autoProfile["direct_policy"] != DirectPolicyAuto {
+		t.Errorf("default direct_policy = %#v, want %q", autoProfile["direct_policy"], DirectPolicyAuto)
+	}
+	workProfile := create(map[string]any{"name": "仅中继", "direct_policy": DirectPolicyRelayOnly})
+	workID, _ := workProfile["id"].(string)
+	if workID == "" {
+		t.Fatalf("work profile id missing: %#v", workProfile)
+	}
+
+	status, raw = env.do(t, http.MethodPost, "/api/collections/profiles/records", map[string]any{
+		"name":          "bad-policy",
+		"direct_policy": "webrtc",
+	})
+	assertValidationField(t, status, raw, "direct_policy")
+
+	status, raw = env.do(t, http.MethodPost, "/api/collections/profiles/records", map[string]any{
+		"name": "仅中继",
+	})
+	assertValidationField(t, status, raw, "name")
+
+	status, raw = env.do(t, http.MethodPatch, "/api/collections/profiles/records/"+workID, map[string]any{
+		"is_default": true,
+	})
+	assertValidationField(t, status, raw, "is_default")
+
+	status, raw = env.do(t, http.MethodPatch, "/api/collections/profiles/records/"+defaultID, map[string]any{
+		"is_default": false,
+	})
+	assertValidationField(t, status, raw, "is_default")
+
+	status, raw = env.do(t, http.MethodPatch, "/api/collections/profiles/records/"+workID, map[string]any{
+		"name":          "仅 WS 中继",
+		"direct_policy": DirectPolicyDirectOnly,
+	})
+	if status != http.StatusOK {
+		t.Fatalf("patch profile status = %d, body = %s", status, raw)
+	}
+	updated := decodeMap(t, raw)
+	if updated["name"] != "仅 WS 中继" || updated["direct_policy"] != DirectPolicyDirectOnly {
+		t.Errorf("updated profile = %#v", updated)
+	}
+
+	status, raw = env.do(t, http.MethodPost, "/api/collections/friends/records", map[string]any{
+		"alias":       "carol",
+		"peer_public": strings.Repeat("ab", 32),
+		"psk":         strings.Repeat("cd", 32),
+		"profile":     workID,
+	})
+	if status != http.StatusOK {
+		t.Fatalf("create carol status = %d, body = %s", status, raw)
+	}
+	carol := decodeMap(t, raw)
+	carolID, _ := carol["id"].(string)
+
+	status, raw = env.do(t, http.MethodDelete, "/api/collections/profiles/records/"+defaultID, nil)
+	if status != http.StatusBadRequest {
+		t.Fatalf("delete default profile status = %d, want 400; body = %s", status, raw)
+	}
+	if !strings.Contains(string(raw), "默认 profile 不可删除") {
+		t.Errorf("delete default profile body = %s", raw)
+	}
+
+	status, raw = env.do(t, http.MethodDelete, "/api/collections/profiles/records/"+workID, nil)
+	if status != http.StatusBadRequest {
+		t.Fatalf("delete referenced profile status = %d, want 400; body = %s", status, raw)
+	}
+	if !strings.Contains(string(raw), "引用") {
+		t.Errorf("delete referenced profile body = %s", raw)
+	}
+
+	status, raw = env.do(t, http.MethodPatch, "/api/collections/friends/records/"+carolID, map[string]any{
+		"profile": "",
+	})
+	if status != http.StatusOK {
+		t.Fatalf("clear carol profile status = %d, body = %s", status, raw)
+	}
+	if cleared := decodeMap(t, raw); cleared["profile"] != "" {
+		t.Errorf("cleared profile = %#v, want empty", cleared["profile"])
+	}
+
+	status, raw = env.do(t, http.MethodDelete, "/api/collections/profiles/records/"+workID, nil)
+	if status != http.StatusNoContent {
+		t.Fatalf("delete unreferenced profile status = %d, body = %s", status, raw)
+	}
+
+	autoID, _ := autoProfile["id"].(string)
+	status, raw = env.do(t, http.MethodDelete, "/api/collections/profiles/records/"+autoID, nil)
+	if status != http.StatusNoContent {
+		t.Fatalf("delete auto profile status = %d, body = %s", status, raw)
 	}
 }
 

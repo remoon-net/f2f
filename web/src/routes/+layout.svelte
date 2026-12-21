@@ -9,6 +9,7 @@
 
 	const nav = [
 		{ href: '/', label: '好友' },
+		{ href: '/profiles/', label: '策略方案' },
 		{ href: '/services/', label: '服务' },
 		{ href: '/linkers/', label: '连接器' },
 		{ href: '/home/', label: '主页设置' }

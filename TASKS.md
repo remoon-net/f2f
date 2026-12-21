@@ -144,6 +144,32 @@
       - 依赖：T17、T18、T19
       - 验证：`go test -count=1 ./...`、`go build ./...`、`go vet ./...`、`gofmt -l .`、`pnpm -C web check`、`pnpm -C web build` 通过；多 ABI APK 构建通过（`dist/android/we-local-0.1.0.apk`）；Waydroid x86_64（Android 13/API 33）安装并实测入口列表、系统浏览器打开、后台常驻、adb forward 访问 127.0.0.1:7799 正常
 
+## 阶段 6：策略方案（profiles）
+- [x] T21 profiles 数据模型、迁移与 hooks（internal/store/）
+      - 对应：AC-6
+      - 范围：新增 `profiles` 集合（`name` 唯一、`direct_policy` select、`is_default` bool）与 `friends.profile` 单值 relation；迁移创建默认 profile（`默认`/`auto`）并把现有 `friends.direct_policy` 迁移为 profile 关联后移除该字段；默认 profile 不可删除/不可取消默认、其他 profile 不可设为默认、被引用的 profile 拒绝删除；profiles 变更发事件；`ListProfiles` 读取
+      - 验收：store 测试通过（集合与默认 profile、friends 字段形态、旧数据迁移、CRUD/校验、删除保护）
+      - 依赖：T20
+      - 验证：`go test ./internal/store/...` 通过（新增 `TestMigrationsWithStoreHooksRegistered`、`TestMigrateProfilesFromFriendDirectPolicy`、`TestProfilesAPIAndHooks`，更新迁移与好友 API 测试）
+- [x] T22 协调器按好友 profile 解析直连策略（internal/node/）
+      - 对应：AC-6
+      - 范围：`ConfigStore` 增加 `ListProfiles`；`friends` 事件与 `profiles` 事件均触发同步；按 `friend.profile` 解析直连策略（空/缺失回落默认 profile，默认缺失按 `auto`），profile/好友变更后按新策略重建 peer
+      - 验收：coordinator 测试通过（profile 解析、默认回落、profile 变更触发重建）
+      - 依赖：T21
+      - 验证：`go test ./internal/node/...` 通过（更新 `TestCoordinatorMapsFriendDirectPolicy` 覆盖显式 profile、默认回落与 profile 变更重建）
+- [x] T23 策略方案管理页面与好友页 profile 选择（web/）
+      - 对应：AC-6
+      - 范围：新增 `/profiles/`、`/profiles/new/`、`/profiles/[id]/edit/` 与 `ProfileForm`；导航加入策略方案；好友页与 `/friends/new/` 改为选择 profile 并展示 profile 名称与直连策略；API 客户端与类型同步
+      - 验收：`pnpm -C web check` 与 `pnpm -C web build` 通过；页面覆盖常态/空/错误/禁用与默认 profile 不可删提示
+      - 依赖：T21、T22
+      - 验证：`pnpm -C web check` 通过（0 errors/0 warnings）；Svelte 自动修复检查全部无问题；`pnpm -C web build` 通过
+- [x] T24 阶段 6 验收
+      - 对应：AC-6
+      - 范围：测试与必要修复；不改验收标准
+      - 验收：AC-6 全部满足；仓库全量检查通过
+      - 依赖：T21、T22、T23
+      - 验证：`go test ./...`、`go build ./...`、`go vet ./...`、`gofmt -l .`、`pnpm -C web check`、`pnpm -C web build` 通过
+
 ## 后续阶段（待细化）
 - 暂无（iOS 不考虑，见 SPEC.md「不做」）
 

@@ -51,6 +51,7 @@
 - PocketBase 模块路径已迁移到 `ganigeorgiev.com/pocketbase/pocketbase`（当前 v0.43.3），import 与 ozzo validation 均换用 `ganigeorgiev.com/pocketbase/...`；对应 modernc.org/sqlite v1.64.0 / libc v1.80.1，与 Caddy 2.11.9 无版本冲突。
 - PocketBase superuser 的 API 响应会自动 unhide `hidden` 字段；敏感字段需在 `OnRecordEnrich` 里 `Record.Hide(...)` 脱敏。
 - PocketBase `ServeEvent.InstallerFunc` 仅在无真实 superuser 时触发；创建真实 superuser 后 PB 会自动删除 installer 占位 superuser（`__pbinstaller@example.com`）。
+- PocketBase relation 字段 `CascadeDelete=false` 删除被引用记录时会清空引用（unset）而不是拒绝删除；需要拒绝删除时在 `OnRecordDeleteRequest` hook 里检查引用并返回 `BadRequestError`（默认 profile 删除保护即用此方式）。
 - MyGo 自带 `Power.KeepRunning` 在 Android 14+ 仅约 3 分钟（shortService），常驻须自建 `specialUse` 前台服务；原生模块为 beta 特性。
 - Android 数据目录须用 MyGo `PathUserData`（默认 cwd 不可写）；`mygo.json` 需 `android.cleartextLocalhost`。
 - 验证 Android 后台常驻用 `adb forward tcp:17799 tcp:7799` + `curl -H 'Host: ...' http://127.0.0.1:17799/`，按 Host 路由验证。

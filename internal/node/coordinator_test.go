@@ -104,6 +104,7 @@ type fakeStore struct {
 	friends       []store.Friend
 	linkers       []store.Linker
 	services      []store.Service
+	profiles      []store.PolicyProfile
 	statusUpdates map[string]string
 }
 
@@ -117,6 +118,10 @@ func (s *fakeStore) ListFriends() ([]store.Friend, error) {
 
 func (s *fakeStore) ListLinkers() ([]store.Linker, error) {
 	return append([]store.Linker(nil), s.linkers...), nil
+}
+
+func (s *fakeStore) ListProfiles() ([]store.PolicyProfile, error) {
+	return append([]store.PolicyProfile(nil), s.profiles...), nil
 }
 
 func (s *fakeStore) ListEnabledServices() ([]store.Service, error) {
@@ -359,9 +364,15 @@ func TestCoordinatorActions(t *testing.T) {
 }
 
 func TestCoordinatorMapsFriendDirectPolicy(t *testing.T) {
+	profiles := []store.PolicyProfile{
+		{ID: "p-default", Name: "默认", DirectPolicy: store.DirectPolicyAuto, IsDefault: true},
+		{ID: "p-relay", Name: "仅 WS 中继", DirectPolicy: store.DirectPolicyRelayOnly},
+		{ID: "p-direct", Name: "仅 WebRTC 直连", DirectPolicy: store.DirectPolicyDirectOnly},
+	}
 	alice := testFriend("f-alice", "alice")
-	alice.DirectPolicy = store.DirectPolicyRelayOnly
-	fs := &fakeStore{friends: []store.Friend{alice}}
+	alice.Profile = "p-relay"
+	bob := testFriend("f-bob", "bob")
+	fs := &fakeStore{friends: []store.Friend{alice, bob}, profiles: profiles}
 	fn := &fakeNode{}
 	c := New(fn, fs)
 
@@ -369,8 +380,15 @@ func TestCoordinatorMapsFriendDirectPolicy(t *testing.T) {
 		t.Fatalf("Sync: %v", err)
 	}
 	adds, _, _, devices, _ := fn.snapshot()
-	if len(adds) != 1 || adds[0].Direct.Policy != relay.PolicyRelayOnly {
+	if len(adds) != 2 {
 		t.Fatalf("added peers = %+v", adds)
+	}
+	peerPolicies := map[string]relay.Policy{}
+	for _, p := range adds {
+		peerPolicies[p.Name] = p.Direct.Policy
+	}
+	if peerPolicies["alice"] != relay.PolicyRelayOnly || peerPolicies["bob"] != relay.PolicyAuto {
+		t.Fatalf("peer policies = %+v", peerPolicies)
 	}
 	if adds[0].TransportMode != transportMode {
 		t.Errorf("peer transport mode = %d, want %d", adds[0].TransportMode, transportMode)
@@ -379,16 +397,26 @@ func TestCoordinatorMapsFriendDirectPolicy(t *testing.T) {
 		t.Fatalf("device options = %+v", devices)
 	}
 
-	fs.friends[0].DirectPolicy = store.DirectPolicyDirectOnly
+	// Switching alice's profile and changing the default profile both trigger
+	// peer rebuilds with the new policies.
+	fs.friends[0].Profile = "p-direct"
+	fs.profiles[0].DirectPolicy = store.DirectPolicyRelayOnly
 	fn.reset()
 	if err := c.Sync(); err != nil {
 		t.Fatalf("Sync after policy change: %v", err)
 	}
 	adds, updates, removed, _, _ := fn.snapshot()
-	if len(updates) != 0 || len(adds) != 1 || adds[0].Direct.Policy != relay.PolicyDirectOnly {
+	if len(updates) != 0 || len(adds) != 2 {
 		t.Fatalf("policy change: adds=%+v updates=%+v", adds, updates)
 	}
-	if len(removed) != 1 || removed[0] != "alice" {
+	peerPolicies = map[string]relay.Policy{}
+	for _, p := range adds {
+		peerPolicies[p.Name] = p.Direct.Policy
+	}
+	if peerPolicies["alice"] != relay.PolicyDirectOnly || peerPolicies["bob"] != relay.PolicyRelayOnly {
+		t.Fatalf("peer policies after change = %+v", peerPolicies)
+	}
+	if len(removed) != 2 {
 		t.Fatalf("removed peers on policy change = %v", removed)
 	}
 }
