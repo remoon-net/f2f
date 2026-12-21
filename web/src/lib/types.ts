@@ -74,7 +74,7 @@ export interface FriendInput {
 	enabled?: boolean;
 }
 
-export type FriendPatch = Partial<Omit<FriendInput, 'alias'>> & {
+export type FriendPatch = Partial<FriendInput> & {
 	do_action?: 'reconnect' | 'disconnect';
 };
 
