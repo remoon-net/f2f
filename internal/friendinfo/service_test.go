@@ -116,8 +116,9 @@ func TestServeStatusesReturnsFriendStatuses(t *testing.T) {
 			SessionID: "s1",
 		},
 		"bob": {
-			Name:      "bob",
-			Connected: false,
+			Name:       "bob",
+			Connected:  false,
+			Connecting: true,
 		},
 	}}
 	svc := NewService(&fakeStore{friends: friends}, node, nil)

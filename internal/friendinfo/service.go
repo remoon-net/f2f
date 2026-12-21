@@ -130,20 +130,20 @@ func (s *Service) ServeStatuses(w http.ResponseWriter, r *http.Request) {
 			item.Outbound = status.Outbound
 			item.SessionID = status.SessionID
 		}
-		item.State = friendConnectionState(friend, status, ok)
+		item.State = friendConnectionState(status)
 		items = append(items, item)
 	}
 	writeJSON(w, http.StatusOK, statusesResponse{Items: items})
 }
 
-func friendConnectionState(friend store.Friend, status sdk.PeerStatus, hasStatus bool) string {
+func friendConnectionState(status sdk.PeerStatus) string {
 	if status.Connected {
 		if status.Transport == sdk.PeerTransportDirect {
 			return friendStateDirect
 		}
 		return friendStateRelay
 	}
-	if hasStatus && friend.Enabled && len(friend.WhipURLs) > 0 {
+	if status.Connecting {
 		return friendStateConnecting
 	}
 	return friendStateDisconnected

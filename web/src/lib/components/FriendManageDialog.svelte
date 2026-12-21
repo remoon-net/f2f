@@ -71,8 +71,16 @@
 		currentWhipURLs.length !== savedWhipURLs.length ||
 			currentWhipURLs.some((url, index) => url !== savedWhipURLs[index])
 	);
+
+	let pingInterval = $state(untrack(() => String(friend.ping_interval ?? 0)));
+	const currentPingInterval = $derived(parsePingInterval(pingInterval));
+	const pingIntervalChanged = $derived(currentPingInterval !== (friend.ping_interval ?? 0));
 	const hasChanges = $derived(
-		aliasChanged || displayNameChanged || profileChanged || whipUrlsChanged
+		aliasChanged ||
+			displayNameChanged ||
+			profileChanged ||
+			whipUrlsChanged ||
+			pingIntervalChanged
 	);
 
 	onMount(() => {
@@ -84,6 +92,13 @@
 			return '';
 		}
 		return target.profile;
+	}
+
+	function parsePingInterval(raw: string): number {
+		if (!/^\d+$/.test(raw.trim())) {
+			return 0;
+		}
+		return Math.min(Number.parseInt(raw.trim(), 10), 120);
 	}
 
 	function addWhipRow() {
@@ -147,7 +162,8 @@
 					alias: alias.trim(),
 					display_name: displayName.trim(),
 					profile: selectedProfile,
-					whip_urls: currentWhipURLs
+					whip_urls: currentWhipURLs,
+					ping_interval: currentPingInterval
 				});
 				notifications.success(`已保存好友 ${friend.alias} 的修改`);
 			} catch (error) {
@@ -374,6 +390,24 @@
 				{/each}
 			</ul>
 			<p class="text-xs text-slate-500">一行一个 Whip URL，左侧拖动可调整顺序</p>
+		</div>
+
+		<div class="space-y-1.5">
+			<label
+				for={`friend-manage-ping-interval-${friend.id}`}
+				class="block text-sm font-medium text-slate-800 dark:text-slate-200"
+			>
+				定时 Ping（秒）
+			</label>
+			<Input
+				id={`friend-manage-ping-interval-${friend.id}`}
+				bind:value={pingInterval}
+				placeholder="0-120（0 关闭）"
+				disabled={pending}
+				inputmode="numeric"
+				maxlength={3}
+			/>
+			<p class="text-xs text-slate-500">0-120 秒，0 关闭；启用后按间隔主动保活，断开时会触发按需连接</p>
 		</div>
 
 		<div class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-4 dark:border-slate-800">

@@ -186,6 +186,7 @@ type Friend struct {
 	PairingCode     string
 	Profile         string
 	WhipURLs        []string
+	PingInterval    int
 	Enabled         bool
 }
 

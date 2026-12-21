@@ -25,6 +25,7 @@
 		psk: '',
 		pairing_code: '',
 		whip_urls: '',
+		ping_interval: '0',
 		profile: '',
 		enabled: true
 	});
@@ -53,6 +54,13 @@
 			.filter(Boolean);
 	}
 
+	function parsePingInterval(raw: string): number {
+		if (!/^\d+$/.test(raw.trim())) {
+			return 0;
+		}
+		return Math.min(Number.parseInt(raw.trim(), 10), 120);
+	}
+
 	async function submit(event: SubmitEvent) {
 		event.preventDefault();
 		if (submitting) {
@@ -69,6 +77,7 @@
 				psk: form.psk.trim() || undefined,
 				pairing_code: form.pairing_code.trim() || undefined,
 				whip_urls: parseWhipUrls(form.whip_urls),
+				ping_interval: parsePingInterval(form.ping_interval),
 				profile: form.profile || undefined,
 				enabled: form.enabled
 			});
@@ -235,6 +244,26 @@
 				/>
 				<p class="text-xs text-slate-500">出站拨号地址，每行一个；留空表示只接受对方连接</p>
 				<FieldError message={fieldErrors.whip_urls} />
+			</div>
+
+			<div class="space-y-1.5">
+				<label
+					for="friend-ping-interval"
+					class="block text-sm font-medium text-slate-800 dark:text-slate-200"
+				>
+					定时 Ping（秒）
+				</label>
+				<Input
+					id="friend-ping-interval"
+					bind:value={form.ping_interval}
+					placeholder="0-120（0 关闭）"
+					disabled={submitting}
+					invalid={Boolean(fieldErrors.ping_interval)}
+					inputmode="numeric"
+					maxlength={3}
+				/>
+				<p class="text-xs text-slate-500">0-120 秒，0 关闭；启用后按间隔主动保活，断开时会触发按需连接</p>
+				<FieldError message={fieldErrors.ping_interval} />
 			</div>
 
 			<div class="space-y-1.5">

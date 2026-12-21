@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strconv"
 	"sync"
+	"time"
 
 	"remoon.net/we-local/relay"
 	"remoon.net/we-local/sdk"
@@ -28,6 +29,8 @@ const (
 	defaultLocalPort   = 7799
 
 	transportMode = tunnel.TransportRelay | tunnel.TransportDirect
+
+	sessionIdleTimeout = 120 * time.Second
 )
 
 func localCaddyAddr(port int) string {
@@ -195,7 +198,11 @@ func (c *Coordinator) syncLocked() ([]linkerStatusUpdate, error) {
 	stun := append([]string{}, settings.StunURLs...)
 	direct := relay.DirectConfig{STUN: stun}
 	if !c.stunApplied || !slices.Equal(c.lastSTUN, stun) {
-		if err := c.node.SetDeviceOptions(sdk.DeviceOptions{TransportMode: transportMode, Direct: direct}); err != nil {
+		if err := c.node.SetDeviceOptions(sdk.DeviceOptions{
+			TransportMode: transportMode,
+			Direct:        direct,
+			Session:       tunnel.SessionConfig{IdleTimeout: sessionIdleTimeout},
+		}); err != nil {
 			return nil, err
 		}
 		c.lastSTUN = stun
@@ -518,6 +525,7 @@ func peerConfigFromFriend(f store.Friend, direct relay.DirectConfig) (sdk.PeerCo
 	return sdk.PeerConfig{
 		Name:          f.Alias,
 		Pairing:       pairing,
+		PingInterval:  time.Duration(f.PingInterval) * time.Second,
 		TransportMode: transportMode,
 		ManagerConfig: relay.ManagerConfig{
 			WhipURLs: append([]string(nil), f.WhipURLs...),
@@ -526,9 +534,11 @@ func peerConfigFromFriend(f store.Friend, direct relay.DirectConfig) (sdk.PeerCo
 				PeerPublic:  peerPub,
 				PSK:         psk,
 				PairingCode: f.PairingCode,
+				Session:     tunnel.SessionConfig{IdleTimeout: sessionIdleTimeout},
 			},
-			Direct:  direct,
-			Offerer: true,
+			Direct:   direct,
+			Offerer:  true,
+			OnDemand: true,
 		},
 	}, nil
 }

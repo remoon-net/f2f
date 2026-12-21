@@ -7,6 +7,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"remoon.net/we-local/relay"
 	"remoon.net/we-local/sdk"
@@ -155,6 +156,21 @@ func testFriend(id, alias string) store.Friend {
 	}
 }
 
+func TestCoordinatorMapsPingInterval(t *testing.T) {
+	friend := testFriend("f-alice", "alice")
+	friend.PingInterval = 25
+	fs := &fakeStore{friends: []store.Friend{friend}}
+	fn := &fakeNode{}
+	c := New(fn, fs)
+	if err := c.Sync(); err != nil {
+		t.Fatalf("Sync: %v", err)
+	}
+	adds, _, _, _, _ := fn.snapshot()
+	if len(adds) != 1 || adds[0].PingInterval != 25*time.Second {
+		t.Fatalf("added peers = %+v, want PingInterval 25s", adds)
+	}
+}
+
 func TestCoordinatorSyncMappingAndDiff(t *testing.T) {
 	fs := &fakeStore{
 		settings: store.Settings{StunURLs: []string{"stun:a:3478"}},
@@ -188,6 +204,9 @@ func TestCoordinatorSyncMappingAndDiff(t *testing.T) {
 	if len(devices) != 1 || !reflect.DeepEqual(devices[0].Direct.STUN, []string{"stun:a:3478"}) {
 		t.Fatalf("device options = %+v", devices)
 	}
+	if devices[0].Session.IdleTimeout != sessionIdleTimeout {
+		t.Fatalf("device idle timeout = %v, want %v", devices[0].Session.IdleTimeout, sessionIdleTimeout)
+	}
 	if len(adds) != 2 || adds[0].Name != "alice" || adds[1].Name != "carol" {
 		t.Fatalf("added peers = %+v", adds)
 	}
@@ -202,7 +221,9 @@ func TestCoordinatorSyncMappingAndDiff(t *testing.T) {
 	if !reflect.DeepEqual(alice.Dial.Identity.Private, priv) ||
 		!reflect.DeepEqual(alice.Dial.Identity.Public, pub) ||
 		!reflect.DeepEqual(alice.Dial.PeerPublic, peerPub) ||
-		!reflect.DeepEqual(alice.Dial.PSK, psk) {
+		!reflect.DeepEqual(alice.Dial.PSK, psk) ||
+		alice.Dial.Session.IdleTimeout != sessionIdleTimeout ||
+		!alice.OnDemand {
 		t.Errorf("alice dial keys mismatch: %+v", alice.Dial)
 	}
 	if !reflect.DeepEqual(alice.WhipURLs, []string{"wss://whip/alice"}) || !alice.Offerer {
