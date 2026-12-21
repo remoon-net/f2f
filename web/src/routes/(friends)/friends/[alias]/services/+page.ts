@@ -2,6 +2,10 @@ import { errorMessage, getFriendServices } from '#lib/api.js';
 
 export const prerender = false;
 
+function emptyServices() {
+	return Promise.resolve({ services: null, port: 0, error: null });
+}
+
 export async function load({ fetch, params, parent, depends }) {
 	depends('app:friends');
 	depends('app:friend-services');
@@ -12,9 +16,7 @@ export async function load({ fetch, params, parent, depends }) {
 			alias,
 			friend: null,
 			loadError: parentData.friendsError,
-			services: null,
-			servicesError: null,
-			port: 0
+			services: emptyServices()
 		};
 	}
 	const friend = parentData.friends.find((item) => item.alias === alias) ?? null;
@@ -23,29 +25,17 @@ export async function load({ fetch, params, parent, depends }) {
 			alias,
 			friend: null,
 			loadError: `好友 ${alias} 不存在`,
-			services: null,
-			servicesError: null,
-			port: 0
+			services: emptyServices()
 		};
 	}
-	try {
-		const result = await getFriendServices(friend.id, fetch);
-		return {
-			alias,
-			friend,
-			loadError: null,
-			services: result.services,
-			servicesError: null,
-			port: result.port
-		};
-	} catch (error) {
-		return {
-			alias,
-			friend,
-			loadError: null,
-			services: null,
-			servicesError: errorMessage(error),
-			port: 0
-		};
-	}
+	const services = getFriendServices(friend.id, fetch).then(
+		(result) => ({ services: result.services, port: result.port, error: null }),
+		(error) => ({ services: null, port: 0, error: errorMessage(error) })
+	);
+	return {
+		alias,
+		friend,
+		loadError: null,
+		services
+	};
 }

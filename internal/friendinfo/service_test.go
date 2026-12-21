@@ -9,6 +9,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"remoon.net/we/internal/store"
 )
@@ -49,6 +50,13 @@ func (f *fakeNode) Do(req *http.Request) (*http.Response, error) {
 		Header:     http.Header{"Content-Type": []string{"application/json"}},
 		Body:       io.NopCloser(strings.NewReader(f.body)),
 	}, nil
+}
+
+type blockingNode struct{}
+
+func (blockingNode) Do(req *http.Request) (*http.Response, error) {
+	<-req.Context().Done()
+	return nil, req.Context().Err()
 }
 
 func serve(t *testing.T, svc *Service, id string) (int, map[string]any) {
@@ -113,6 +121,24 @@ func TestServeServicesNormalizesEmptyServices(t *testing.T) {
 	}
 	if payload["port"] != float64(0) {
 		t.Fatalf("port = %#v, want 0", payload["port"])
+	}
+}
+
+func TestServeServicesTimeout(t *testing.T) {
+	svc := NewService(
+		&fakeStore{friend: &store.Friend{ID: "f1", Alias: "alice", Enabled: true}},
+		blockingNode{},
+		func() int { return 7799 },
+	)
+	svc.timeout = 20 * time.Millisecond
+
+	started := time.Now()
+	status, payload := serve(t, svc, "f1")
+	if status != http.StatusBadGateway {
+		t.Fatalf("status = %d, want 502; payload = %#v", status, payload)
+	}
+	if elapsed := time.Since(started); elapsed > time.Second {
+		t.Fatalf("timeout took %v, want <= 1s", elapsed)
 	}
 }
 

@@ -1,21 +1,16 @@
 <script lang="ts">
 	import { invalidate } from '$app/navigation';
+	import { errorMessage } from '#lib/api.js';
 	import Button from '#lib/components/Button.svelte';
 	import ButtonLink from '#lib/components/ButtonLink.svelte';
 	import Card from '#lib/components/Card.svelte';
+	import LoadingState from '#lib/components/LoadingState.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 
-	let refreshing = $state(false);
-
 	async function refresh() {
-		refreshing = true;
-		try {
-			await invalidate('app:friend-services');
-		} finally {
-			refreshing = false;
-		}
+		await invalidate('app:friend-services');
 	}
 
 	async function retry() {
@@ -58,44 +53,53 @@
 			description={`好友别名 ${friend.alias}`}
 		>
 			{#snippet actions()}
-				<Button size="sm" variant="ghost" loading={refreshing} onclick={() => void refresh()}>
-					刷新
-				</Button>
+				<Button size="sm" variant="ghost" onclick={() => void refresh()}>刷新</Button>
 			{/snippet}
 
-			{#if data.servicesError}
+			{#await data.services}
+				<LoadingState label="正在读取好友服务…" />
+			{:then result}
+				{#if result.error}
+					<div class="flex flex-wrap items-center justify-between gap-2">
+						<p class="text-sm text-rose-600 dark:text-rose-300" role="alert">{result.error}</p>
+						<Button size="sm" onclick={() => void refresh()}>重试</Button>
+					</div>
+				{:else if !result.services || result.services.length === 0}
+					<p class="text-sm text-slate-500">该好友暂未提供任何服务</p>
+				{:else}
+					<ul class="space-y-2">
+						{#each result.services as service (service.name)}
+							<li>
+								<a
+									href={friendServiceURL(friend.alias, service.name, result.port)}
+									target="_blank"
+									rel="noreferrer"
+									class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-200 px-3 py-2 text-sm transition hover:border-brand-400 hover:bg-brand-500/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 dark:border-slate-800"
+								>
+									<span class="min-w-0">
+										<span class="block font-medium text-slate-900 dark:text-slate-100">
+											{service.title || service.name}
+										</span>
+										<span class="block text-xs text-slate-500">
+											<span class="font-mono">{service.name}</span>{#if service.description}<span>
+													· {service.description}</span
+												>{/if}
+										</span>
+									</span>
+									<span class="text-xs text-brand-600 dark:text-brand-300">访问 ↗</span>
+								</a>
+							</li>
+						{/each}
+					</ul>
+				{/if}
+			{:catch error}
 				<div class="flex flex-wrap items-center justify-between gap-2">
-					<p class="text-sm text-rose-600 dark:text-rose-300" role="alert">{data.servicesError}</p>
+					<p class="text-sm text-rose-600 dark:text-rose-300" role="alert">
+						{errorMessage(error)}
+					</p>
 					<Button size="sm" onclick={() => void refresh()}>重试</Button>
 				</div>
-			{:else if !data.services || data.services.length === 0}
-				<p class="text-sm text-slate-500">该好友暂未提供任何服务</p>
-			{:else}
-				<ul class="space-y-2">
-					{#each data.services as service (service.name)}
-						<li>
-							<a
-								href={friendServiceURL(friend.alias, service.name, data.port)}
-								target="_blank"
-								rel="noreferrer"
-								class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-slate-200 px-3 py-2 text-sm transition hover:border-brand-400 hover:bg-brand-500/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 dark:border-slate-800"
-							>
-								<span class="min-w-0">
-									<span class="block font-medium text-slate-900 dark:text-slate-100">
-										{service.title || service.name}
-									</span>
-									<span class="block text-xs text-slate-500">
-										<span class="font-mono">{service.name}</span>{#if service.description}<span>
-												· {service.description}</span
-											>{/if}
-									</span>
-								</span>
-								<span class="text-xs text-brand-600 dark:text-brand-300">访问 ↗</span>
-							</a>
-						</li>
-					{/each}
-				</ul>
-			{/if}
+			{/await}
 		</Card>
 	{/if}
 </div>

@@ -15,9 +15,9 @@ import (
 )
 
 const (
-	friendWellKnownPath = "/.well-known/we-local.json"
-	requestTimeout      = 8 * time.Second
-	maxResponseBytes    = 1 << 20
+	friendWellKnownPath   = "/.well-known/we-local.json"
+	defaultRequestTimeout = 3 * time.Second
+	maxResponseBytes      = 1 << 20
 )
 
 // Store is the subset of *store.Store needed to look up a friend.
@@ -33,13 +33,14 @@ type TunnelNode interface {
 // Service reads a friend's discovery document through the tunnel so the admin
 // panel can show which services the friend exposes.
 type Service struct {
-	store Store
-	node  TunnelNode
-	port  func() int
+	store   Store
+	node    TunnelNode
+	port    func() int
+	timeout time.Duration
 }
 
 func NewService(store Store, node TunnelNode, port func() int) *Service {
-	return &Service{store: store, node: node, port: port}
+	return &Service{store: store, node: node, port: port, timeout: defaultRequestTimeout}
 }
 
 type Profile struct {
@@ -112,7 +113,11 @@ func (s *Service) ServeServices(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Service) fetch(ctx context.Context, alias string) (wellKnown, int, string) {
-	ctx, cancel := context.WithTimeout(ctx, requestTimeout)
+	timeout := s.timeout
+	if timeout <= 0 {
+		timeout = defaultRequestTimeout
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://home."+alias+".we.localhost"+friendWellKnownPath, nil)
