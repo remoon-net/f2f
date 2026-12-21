@@ -166,8 +166,8 @@ function generateBrowserKeys() {
 }
 
 function writeBrowserAssets(wwwDir) {
-  const wasmPath = path.join(wwwDir, 'wellnet.wasm');
-  run('go', ['build', '-o', wasmPath, './sdk/cmd/wellnet-wasm'], {
+  const wasmPath = path.join(wwwDir, 'welocal.wasm');
+  run('go', ['build', '-o', wasmPath, './sdk/cmd/welocal-wasm'], {
     cwd: weLocalRepo,
     env: { ...process.env, GOOS: 'js', GOARCH: 'wasm' },
   });
