@@ -8,7 +8,7 @@
 
 ## 阶段 0：准备
 - [x] T0 初始化项目骨架（Go + SvelteKit 双目录）
-      - 范围：`go.mod`（well-f2f replace + PocketBase + 内嵌 Caddy + MyGo）、`main.go`（PB memListener 零端口 + Caddy 前层 + sdk 节点 + MyGo 托盘）、4 个 Caddy 自定义模块骨架、`web/`（SvelteKit + adapter-static + Tailwind + trailingSlash）
+      - 范围：`go.mod`（we-local replace + PocketBase + 内嵌 Caddy + MyGo）、`main.go`（PB memListener 零端口 + Caddy 前层 + sdk 节点 + MyGo 托盘）、4 个 Caddy 自定义模块骨架、`web/`（SvelteKit + adapter-static + Tailwind + trailingSlash）
       - 验收：`go build ./...` 与 `pnpm -C web build` 通过；程序启动后 Caddy 监听 7799、PB 零端口（cron 正常）、托盘可点击打开管理页
       - 依赖：无
       - 验证：全量检查通过；启动后仅 127.0.0.1:7799 监听，四类 host 路由均命中（管理页 200、`/api/health` 200、we.localhost 主页与 we-local.json 200、服务子域 404、好友域经隧道 502）。
@@ -86,13 +86,13 @@
       - 验证：`pnpm -C web check` 通过；`pnpm -C web dev` 下浏览器验证三个页面渲染与交互（列表、表单校验/保存、启停、do_action、删除、通知）；Go 测试 `go test ./...` 通过
 
 ## 阶段 4：好友配对
-- [x] T12 well-f2f sdk 配对模式（修改 well-f2f，需确认）
+- [x] T12 we-local sdk 配对模式（修改 we-local，需确认）
       - 对应：AC-4
-      - 范围：只改 `../well-f2f` 的 `sdk/` 及测试；`PeerConfig` 增加 `Pairing` 标志；配对模式 `Dial.PeerPublic` 可为空、`Dial.PairingCode` 必填；`acceptConfigFor` 的 verify 在配对模式跳过 `PeerPublic` 比对、校验配对码并记录对端 static；`Node` 握手成功后回写该 peer 的 `PeerPublic` 并触发 `OnPaired(name, peerPublic)` 回调；非配对模式行为不变；改动与提交在 well-f2f 仓库
-      - 验收：well-f2f 测试通过（配对模式握手 + 回写 + 非配对模式不变）；we-local 更新 replace 后 `go test ./...` 通过
+      - 范围：只改 `../we-local` 的 `sdk/` 及测试；`PeerConfig` 增加 `Pairing` 标志；配对模式 `Dial.PeerPublic` 可为空、`Dial.PairingCode` 必填；`acceptConfigFor` 的 verify 在配对模式跳过 `PeerPublic` 比对、校验配对码并记录对端 static；`Node` 握手成功后回写该 peer 的 `PeerPublic` 并触发 `OnPaired(name, peerPublic)` 回调；非配对模式行为不变；改动与提交在 we-local 仓库
+      - 验收：we-local 仓库测试通过（配对模式握手 + 回写 + 非配对模式不变）；本仓库更新 replace 后 `go test ./...` 通过
       - 依赖：T11
-      - 备注：已确认可修改 well-f2f；实施前向用户汇报具体改动再动手
-      - 验证：`go test ./sdk/...` 通过（新增配对模式 verify 与端到端握手回写/OnPaired 测试）；`go test ./...`（well-f2f）与 `go test ./...`（we-local）通过
+      - 备注：已确认可修改 we-local；实施前向用户汇报具体改动再动手
+      - 验证：`go test ./sdk/...` 通过（新增配对模式 verify 与端到端握手回写/OnPaired 测试）；`go test ./...`（we-local 仓库）与 `go test ./...`（本仓库）通过
 - [x] T13 配对核心与 store 变更（internal/pair/ + internal/store/）
       - 对应：AC-4
       - 范围：新增 `internal/pair/` 及测试；邀请状态内存管理（invite_id、secret、6 位码、5 分钟过期、3 次尝试）；邀请链接编解码；`friends.peer_public` 改为可选（新增迁移）；store 配对创建/回写好友方法（显式身份 + 空 peer_public + pairing_code；配对成功写 peer_public/psk/alias/display_name/whip_urls 并清 pairing_code）
@@ -116,7 +116,7 @@
       - 范围：测试与必要修复；`go test ./...`、`pnpm -C web check` 与 dev 验证；不改验收标准
       - 验收：AC-4 全部满足；双实例从零配对后可互访，二维码/6 位码/过期/错误场景正常
       - 依赖：T12、T13、T14、T15
-      - 验证：`go test -count=1 ./...`、`go build ./...`、`go vet ./...`、`gofmt -l .`、`pnpm -C web check` 通过；`../well-f2f` `go test ./sdk/...` 通过；`pnpm -C web dev` 浏览器验证二维码/6 位码/倒计时/过期态/复制/加入错误与成功流程；双实例集成测试覆盖配对互访与失败场景
+      - 验证：`go test -count=1 ./...`、`go build ./...`、`go vet ./...`、`gofmt -l .`、`pnpm -C web check` 通过；`../we-local` `go test ./sdk/...` 通过；`pnpm -C web dev` 浏览器验证二维码/6 位码/倒计时/过期态/复制/加入错误与成功流程；双实例集成测试覆盖配对互访与失败场景
 
 ## 阶段 5：Android 移动端
 - [x] T17 Android 构建基础与平台分层

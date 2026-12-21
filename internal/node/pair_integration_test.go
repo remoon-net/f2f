@@ -14,7 +14,7 @@ import (
 
 	"ganigeorgiev.com/pocketbase/pocketbase"
 
-	"remoon.net/well-f2f/sdk"
+	"remoon.net/we-local/sdk"
 
 	"remoon.net/we/internal/pair"
 	"remoon.net/we/internal/store"

@@ -11,9 +11,9 @@ import (
 	"strconv"
 	"sync"
 
-	"remoon.net/well-f2f/relay"
-	"remoon.net/well-f2f/sdk"
-	"remoon.net/well-f2f/tunnel"
+	"remoon.net/we-local/relay"
+	"remoon.net/we-local/sdk"
+	"remoon.net/we-local/tunnel"
 
 	"remoon.net/we/internal/store"
 )

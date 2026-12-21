@@ -8,8 +8,8 @@ import (
 	"sync"
 	"testing"
 
-	"remoon.net/well-f2f/relay"
-	"remoon.net/well-f2f/sdk"
+	"remoon.net/we-local/relay"
+	"remoon.net/we-local/sdk"
 
 	"remoon.net/we/internal/store"
 )

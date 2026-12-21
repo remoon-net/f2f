@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	"remoon.net/well-f2f/sdk"
+	"remoon.net/we-local/sdk"
 
 	"remoon.net/we/internal/store"
 )

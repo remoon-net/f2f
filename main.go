@@ -23,6 +23,8 @@ import (
 	"ganigeorgiev.com/pocketbase/pocketbase/tools/router"
 	"github.com/egoist/mygo"
 
+	"remoon.net/we-local/relay"
+	"remoon.net/we-local/sdk"
 	"remoon.net/we/internal/caddymod"
 	"remoon.net/we/internal/friendinfo"
 	"remoon.net/we/internal/node"
@@ -30,8 +32,6 @@ import (
 	"remoon.net/we/internal/store"
 	"remoon.net/we/internal/userprefs"
 	"remoon.net/we/web"
-	"remoon.net/well-f2f/relay"
-	"remoon.net/well-f2f/sdk"
 )
 
 const (

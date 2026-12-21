@@ -1,6 +1,6 @@
 # we
 
-well-f2f 的桌面/移动 GUI 前端：单个 Go 程序内嵌 Caddy（唯一路由前层）、PocketBase（零端口存储与管理 API）、well-f2f sdk 隧道引擎，以及 SvelteKit 管理面板；桌面端由 MyGo 提供系统托盘，Android 端提供原生入口列表与常驻前台服务。
+we-local 的桌面/移动 GUI 前端：单个 Go 程序内嵌 Caddy（唯一路由前层）、PocketBase（零端口存储与管理 API）、we-local sdk 隧道引擎，以及 SvelteKit 管理面板；桌面端由 MyGo 提供系统托盘，Android 端提供原生入口列表与常驻前台服务。
 
 ## 功能概览
 
@@ -31,7 +31,7 @@ well-f2f 的桌面/移动 GUI 前端：单个 Go 程序内嵌 Caddy（唯一路�
 
 - Go 1.27+
 - Node.js + pnpm
-- well-f2f 仓库位于本仓库同级目录 `../well-f2f`（`go.mod` 中有 `replace remoon.net/well-f2f => ../well-f2f`）
+- we-local 仓库位于本仓库同级目录 `../we-local`（`go.mod` 中有 `replace remoon.net/we-local => ../we-local`）
 
 ```sh
 pnpm -C web install
@@ -67,7 +67,7 @@ curl -H 'Host: we-net.localhost:7799' http://127.0.0.1:17799/
 ├── internal/
 │   ├── caddymod/           # Caddy 自定义模块（welocal_pb / welocal_web / welocal_home / welocal_tunnel）
 │   ├── mobileui/           # Android 原生入口列表
-│   ├── node/               # store 配置 → well-f2f sdk 节点同步
+│   ├── node/               # store 配置 → we-local sdk 节点同步
 │   ├── pair/               # 好友配对服务
 │   ├── store/              # PocketBase 集合、迁移与钩子
 │   └── userprefs/          # MyGo 用户偏好（端口、自启动）
@@ -99,4 +99,4 @@ curl -H 'Host: we-net.localhost:7799' http://127.0.0.1:17799/
 
 ## 技术栈
 
-Golang 1.27 · PocketBase v0.43（SQLite）· 内嵌 Caddy v2 · well-f2f sdk · MyGo · pnpm · TypeScript · SvelteKit（adapter-static）· Tailwind CSS
+Golang 1.27 · PocketBase v0.43（SQLite）· 内嵌 Caddy v2 · we-local sdk · MyGo · pnpm · TypeScript · SvelteKit（adapter-static）· Tailwind CSS

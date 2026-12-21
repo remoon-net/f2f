@@ -11,7 +11,7 @@ require (
 	github.com/hashicorp/yamux v0.1.2
 	github.com/mattn/go-sqlite3 v1.14.55
 	github.com/shynome/websocket v1.9.1
-	remoon.net/well-f2f v0.0.0
+	remoon.net/we-local v0.0.0
 )
 
 require (
@@ -224,6 +224,6 @@ require (
 	modernc.org/sqlite v1.64.0 // indirect
 )
 
-replace remoon.net/well-f2f => ../well-f2f
+replace remoon.net/we-local => ../we-local
 
 tool github.com/egoist/mygo/cmd/mygo

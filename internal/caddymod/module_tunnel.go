@@ -14,7 +14,7 @@ func init() {
 	httpcaddyfile.RegisterDirectiveOrder("welocal_tunnel", httpcaddyfile.Before, "reverse_proxy")
 }
 
-// Tunnel forwards requests for friend hosts through the well-f2f tunnel node.
+// Tunnel forwards requests for friend hosts through the we-local tunnel node.
 type Tunnel struct{}
 
 func (Tunnel) CaddyModule() caddy.ModuleInfo {

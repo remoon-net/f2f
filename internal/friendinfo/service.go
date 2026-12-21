@@ -25,7 +25,7 @@ type Store interface {
 	FindFriend(id string) (*store.Friend, error)
 }
 
-// TunnelNode dials through the well-f2f tunnel node.
+// TunnelNode dials through the we-local tunnel node.
 type TunnelNode interface {
 	Do(*http.Request) (*http.Response, error)
 }

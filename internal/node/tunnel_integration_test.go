@@ -18,9 +18,9 @@ import (
 	"github.com/hashicorp/yamux"
 	"github.com/shynome/websocket"
 
-	"remoon.net/well-f2f/relay"
-	"remoon.net/well-f2f/sdk"
-	"remoon.net/well-f2f/tunnel"
+	"remoon.net/we-local/relay"
+	"remoon.net/we-local/sdk"
+	"remoon.net/we-local/tunnel"
 )
 
 type testSDKConfig struct{}
@@ -30,7 +30,7 @@ func (testSDKConfig) Direct() relay.DirectConfig        { return relay.DirectCon
 func (testSDKConfig) Peers() []sdk.PeerConfig           { return nil }
 func (testSDKConfig) Device() (*sdk.DeviceConfig, bool) { return nil, false }
 
-// mockLinker mirrors the salt-linker surface well-f2f relies on: device links
+// mockLinker mirrors the salt-linker surface we-local relies on: device links
 // are yamux sessions over WebSocket and whip requests proxy to the device.
 type mockLinker struct {
 	mu    sync.Mutex

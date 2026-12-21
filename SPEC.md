@@ -5,12 +5,12 @@
 - 相关：AGENTS.md、TASKS.md、docs/design.md（待建）
 
 ## 1. 目标
-well-f2f 的桌面 GUI 前端：Go 单程序。内嵌 Caddy 作唯一路由前层（Caddyfile 配置 + 热重载），PocketBase 存储（零端口），SvelteKit 管理面板，well-f2f sdk 隧道引擎，MyGo 系统托盘（桌面）与移动端入口（Android）。本机 7799 端口提供全部 HTTP 能力。
+we-local 的桌面 GUI 前端：Go 单程序。内嵌 Caddy 作唯一路由前层（Caddyfile 配置 + 热重载），PocketBase 存储（零端口），SvelteKit 管理面板，we-local sdk 隧道引擎，MyGo 系统托盘（桌面）与移动端入口（Android）。本机 7799 端口提供全部 HTTP 能力。
 
 ## 2. 范围
 ### 已完成（阶段 0：骨架）
 - Go + SvelteKit 双目录骨架，`go build ./...` 与 `pnpm -C web build` 通过
-- go.mod 引用 well-f2f（`replace remoon.net/well-f2f => ../well-f2f`）、PocketBase、内嵌 Caddy、MyGo
+- go.mod 引用 we-local（`replace remoon.net/we-local => ../we-local`）、PocketBase、内嵌 Caddy、MyGo
 - 内嵌 Caddy 前层 + 4 个自定义模块骨架（welocal_pb / welocal_web / welocal_home / welocal_tunnel）
 - PocketBase 经 memListener 零端口启动（`apis.Serve` 完整生命周期，cron 正常）
 - MyGo 托盘骨架（App.Run + tray 图标 + 点击打开 `http://we-net.localhost:7799`）
@@ -41,7 +41,7 @@ well-f2f 的桌面 GUI 前端：Go 单程序。内嵌 Caddy 作唯一路由前�
 - 所有变更成功后刷新数据并反馈结果
 
 ### 阶段 4：好友配对（已完成）
-- 修改 well-f2f sdk 增加配对模式（已确认，改动与提交在 `../well-f2f`）：`PeerConfig` 增加 `Pairing` 标志；配对模式下 `Dial.PeerPublic` 可为空、`Dial.PairingCode` 非空；入站握手在配对模式下跳过公钥预比对，配对码通过后把对端 static 回写为该 peer 的 `PeerPublic` 并通过回调通知上层
+- 修改 we-local sdk 增加配对模式（已确认，改动与提交在 `../we-local`）：`PeerConfig` 增加 `Pairing` 标志；配对模式下 `Dial.PeerPublic` 可为空、`Dial.PairingCode` 非空；入站握手在配对模式下跳过公钥预比对，配对码通过后把对端 static 回写为该 peer 的 `PeerPublic` 并通过回调通知上层
 - A 生成邀请（邀请链接 + 二维码 + 6 位确认码，5 分钟过期，最多 3 次尝试）时即创建 `friends` 记录（非临时：A 长期身份、`peer_public` 空、`pairing_code=secret`、占位 alias），协调器以配对模式 `AddPeer` 并注册内部 `_pair` service
 - B 生成自己的长期 X25519 身份并 `AddPeer`（B 长期身份 + A 公钥 + `secret` + 邀请中的 A whip_urls），通过隧道调用 A 的 `_pair` service 发送 6 位码与自身信息
 - A 校验 6 位码/过期/尝试次数后生成 PSK，把握手回写的 B 公钥写入 `friends.peer_public` 并写入 `psk`/alias/`display_name`/`whip_urls`、清空 `pairing_code`，返回 PSK；B 写入本机 friends（B 长期身份 + A 公钥 + PSK）
@@ -51,7 +51,7 @@ well-f2f 的桌面 GUI 前端：Go 单程序。内嵌 Caddy 作唯一路由前�
 - 双方 `whip_urls` 取自已启用 `linkers` 的 `whip` 字段；无法获取时给出明确错误
 
 ### 阶段 5：移动端（Android，已完成）
-- 同一主程序支持 Android（Go 构建标签区分桌面/移动）：手机上同样运行 PocketBase（零端口）、内嵌 Caddy（127.0.0.1:7799）与 well-f2f sdk；Android 数据目录使用 MyGo 用户数据目录（`PathUserData` 下 `pb_data`），桌面仍用 `./pb_data`
+- 同一主程序支持 Android（Go 构建标签区分桌面/移动）：手机上同样运行 PocketBase（零端口）、内嵌 Caddy（127.0.0.1:7799）与 we-local sdk；Android 数据目录使用 MyGo 用户数据目录（`PathUserData` 下 `pb_data`），桌面仍用 `./pb_data`
 - Android 上 PocketBase 的 SQLite 驱动改用 `github.com/mattn/go-sqlite3`（cgo，`no_default_driver` 构建标签 + `pocketbase.Config.DBConnect`）：PocketBase 默认的纯 Go 驱动 `modernc.org/libc v1.80.1` 在 linux/amd64 上直接调用 `SYS_lstat`/`SYS_stat`，被 Android seccomp 拦截导致启动崩溃（Waydroid x86_64 实测）；桌面端保持默认纯 Go 驱动
 - 移动端主页为 MyGo 原生 UI 入口列表，数据实时来自本机 store：管理页 `http://we-net.localhost:7799`、我的主页 `http://we.localhost:7799`、启用的好友主页 `http://<alias>.we.localhost:7799`、启用的服务 `http://<name>.we-net.localhost:7799`；点击用系统浏览器打开（`mygo.Shell.OpenExternal`）
 - 后台常驻：新增 Kotlin 原生模块 `modules/androidbg/` 启动 `specialUse` 类型前台服务（常驻通知），App 启动即持有，切到后台/系统浏览器后本地服务持续可用（不用 MyGo `Power.KeepRunning`，其仅约 3 分钟）
@@ -66,8 +66,8 @@ well-f2f 的桌面 GUI 前端：Go 单程序。内嵌 Caddy 作唯一路由前�
 ### 不做（Non-goals）
 - 不做 iOS 移动端
 - 不做 VPN / TUN / 整网 IP
-- well-f2f 为独立仓库，仅通过 sdk / gateway 集成；修改 well-f2f 前先征得确认（阶段 4 配对模式已确认需修改）
-- 永不使用 TLS（本地 loopback，隧道加密在 well-f2f 层）
+- we-local 为独立仓库，仅通过 sdk / gateway 集成；修改 we-local 前先征得确认（阶段 4 配对模式已确认需修改）
+- 永不使用 TLS（本地 loopback，隧道加密在 we-local 层）
 
 ## 3. 行为 / 用户场景
 - 场景 1（管理）：托盘点击打开 `http://we-net.localhost:7799`，看到好友列表，可添加好友、配置暴露服务与主页
@@ -98,7 +98,7 @@ well-f2f 的桌面 GUI 前端：Go 单程序。内嵌 Caddy 作唯一路由前�
   - `/linkers/` 可列表、启停、删除、触发 `reconnect`/`disconnect`；`/linkers/new/` 新增与 `/linkers/<id>/edit/` 编辑（name、linker、whip、disabled）；校验错误按字段展示，status 展示配置态
   - 覆盖常态/空/加载/错误/禁用状态，响应式且键盘可操作；`pnpm -C web check`、`pnpm -C web build` 与仓库全量检查通过；启动后手动验证页面与 API 交互正常
 - AC-4（阶段 4）：
-  - well-f2f sdk 配对模式可用：配对模式 peer 可携带空 `PeerPublic` 完成首次握手，握手成功后 `PeerPublic` 回写为对端真实公钥；非配对模式行为不变（well-f2f 仓库测试通过）
+  - we-local sdk 配对模式可用：配对模式 peer 可携带空 `PeerPublic` 完成首次握手，握手成功后 `PeerPublic` 回写为对端真实公钥；非配对模式行为不变（we-local 仓库测试通过）
   - A 通过界面/接口生成邀请，得到邀请链接、二维码、6 位码与过期信息；邀请 5 分钟过期且最多 3 次尝试，过期或错误码后加入失败并给出明确错误
   - B 粘贴邀请链接并输入正确 6 位码后，A 与 B 的 `friends` 记录各自就绪：per-peer X25519 密钥匹配（B 公钥由 B 生成、握手回写为 `peer_public`）、PSK 一致且 `has_psk=true`、`pairing_code` 清空、`whip_urls` 与别名已写入；内部 `_pair` service 清理完成，邀请不可重复使用
   - 配对完成后双方无需手动配置即可经隧道互访主页与启用服务；重复使用、错误邀请、错误码、尝试超限不能再次配对
@@ -119,10 +119,10 @@ well-f2f 的桌面 GUI 前端：Go 单程序。内嵌 Caddy 作唯一路由前�
   - `go test ./...` 与 `pnpm -C web check`、`pnpm -C web build` 通过
 
 ## 5. 约束
-- 技术栈：Golang 1.27 + PocketBase v0.43.x（`ganigeorgiev.com/pocketbase/pocketbase`）+ 内嵌 Caddy v2 + well-f2f sdk + MyGo（beta）+ pnpm + TypeScript + SvelteKit（adapter-static）
+- 技术栈：Golang 1.27 + PocketBase v0.43.x（`ganigeorgiev.com/pocketbase/pocketbase`）+ 内嵌 Caddy v2 + we-local sdk + MyGo（beta）+ pnpm + TypeScript + SvelteKit（adapter-static）
 - 监听：唯一 TCP 127.0.0.1:7799；PocketBase / 隧道 / 静态均零端口（进程内）
-- 安全：默认只监听本机 loopback；隧道加密沿用 well-f2f（Noise IK）
-- 依赖限制：不新增 Web 框架 / ORM；隧道只用 well-f2f sdk
+- 安全：默认只监听本机 loopback；隧道加密沿用 we-local（Noise IK）
+- 依赖限制：不新增 Web 框架 / ORM；隧道只用 we-local sdk
 - 移动端：阶段 5 仅 Android；Android 常驻使用 specialUse 前台服务（Play 上架需申报）
 - 操作尽量走 PocketBase 后台（内置 CRUD / Admin UI），SvelteKit 只是简化；执行类操作统一用 `do_action` 字段触发（PATCH 设置，PB `OnRecordUpdateRequest` hook 读取后清空并执行，参考 go-onebots）
 
@@ -158,7 +158,7 @@ well-f2f 的桌面 GUI 前端：Go 单程序。内嵌 Caddy 作唯一路由前�
   - `name`：可选名称（≤100）
   - `disabled`（bool，默认 false）：禁用该 linker
   - `status`（text，可选）：运行时状态（阶段 2 写入）
-  - `linker`（URL，必填，`ws://` 或 `wss://`）：设备入站 linker link URL（well-f2f `device.linkURLs`）
+  - `linker`（URL，必填，`ws://` 或 `wss://`）：设备入站 linker link URL（we-local `device.linkURLs`）
   - `whip`（URL，可选）：对应 whip 地址
   - `do_action`（select，可选，枚举 `reconnect`/`disconnect`）：执行类操作入口，见「do_action 机制」；阶段 2 生效
 - `profiles`（策略方案，阶段 6）
@@ -243,7 +243,7 @@ DELETE /api/collections/linkers/records/{id}
 - 服务访问地址按 `http://<name>.we-net.localhost:7799` 展示，`@` 表示主页服务并提示其反代 `we.localhost`
 
 ### 好友配对（阶段 4）
-- well-f2f sdk 配对模式（修改在 `../well-f2f`）：
+- we-local sdk 配对模式（修改在 `../we-local`）：
   - `PeerConfig` 增加 `Pairing bool`；`Pairing=true` 时 `Dial.PeerPublic` 可为空、`Dial.PairingCode` 必填
   - 入站握手（`acceptConfigFor` 的 verify）在配对模式下跳过 `PeerPublic` 比对，仅校验配对码；通过后记录对端 static
   - `Node` 在握手成功后把对端 static 回写为该 peer 的 `PeerPublic`，并触发 `OnPaired(name, peerPublic)` 回调；非配对模式路径不变
@@ -256,6 +256,6 @@ DELETE /api/collections/linkers/records/{id}
 
 ## 7. 未决问题
 - [x] PocketBase 版本确认：v0.43.3（模块路径 `ganigeorgiev.com/pocketbase/pocketbase`）
-- [x] well-f2f 依赖方式：保留本地 replace `../well-f2f`，与 well-f2f 同步开发，暂不发布模块版本（阶段 4 配对模式已提交 `../well-f2f` `c27c34b`）
+- [x] we-local 依赖方式：保留本地 replace `../we-local`，与 we-local 同步开发，暂不发布模块版本（阶段 4 配对模式已提交 `../we-local` `c27c34b`）
 - [x] 主页服务使用特殊 service 名 `@`（替代 `home_upstream` 配置）
 - [x] 好友配对流程（阶段 4 细化，采用 sdk 配对模式）
