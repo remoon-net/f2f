@@ -33,7 +33,6 @@ func friendFromRecord(rec *core.Record) Friend {
 		PairingCode:     rec.GetString("pairing_code"),
 		Profile:         rec.GetString("profile"),
 		WhipURLs:        whipURLs,
-		PingInterval:    int(rec.GetFloat("ping_interval")),
 		Enabled:         rec.GetBool("enabled"),
 	}
 }

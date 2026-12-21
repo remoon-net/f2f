@@ -57,7 +57,6 @@ export interface FriendRecord {
 	has_psk: boolean;
 	profile?: string;
 	whip_urls: string[] | null;
-	ping_interval: number;
 	enabled: boolean;
 	do_action?: string;
 	created?: string;
@@ -72,7 +71,6 @@ export interface FriendInput {
 	pairing_code?: string;
 	profile?: string;
 	whip_urls?: string[];
-	ping_interval?: number;
 	enabled?: boolean;
 }
 

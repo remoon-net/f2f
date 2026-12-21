@@ -525,7 +525,6 @@ func peerConfigFromFriend(f store.Friend, direct relay.DirectConfig) (sdk.PeerCo
 	return sdk.PeerConfig{
 		Name:          f.Alias,
 		Pairing:       pairing,
-		PingInterval:  time.Duration(f.PingInterval) * time.Second,
 		TransportMode: transportMode,
 		ManagerConfig: relay.ManagerConfig{
 			WhipURLs: append([]string(nil), f.WhipURLs...),

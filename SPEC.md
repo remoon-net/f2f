@@ -33,7 +33,7 @@ we-local 的桌面 GUI 前端：Go 单程序。内嵌 Caddy 作唯一路由前�
 ### 阶段 3：管理面板（已完成）
 - `web/` 改为 SvelteKit SPA 模式（`prerender = true` + `ssr = false`，保持 `trailingSlash = 'always'`），客户端通过同源 `/api/collections/...` 走 PocketBase 内置 REST API；好友服务发现走只读接口 `GET /api/welocal/friends/{id}/services`（服务端经隧道读取好友 well-known）
 - 自研基础组件（按钮、输入、卡片、开关、确认对话框、字段错误、空态、加载、通知），响应式、键盘可操作；导航：主页 `/`（精简好友列表与弹窗服务）、好友 `/friends/`、策略方案 `/profiles/`、服务 `/services/`、连接器 `/linkers/`、设置 `/settings/`
-- 好友管理：首页 `/` 好友列表只展示已启用好友条目（alias/display_name，不展示完整密钥/连接详情）；点击好友弹出对话框加载其提供的服务（含加载/空/错误态，展示服务名/标题/描述与访问地址 `http://<service>.<alias>.we.localhost:<端口>`）；独立页面 `/friends/` 展示好友条目（列表内展示连接状态徽标并直接启用开关、`do_action=reconnect/disconnect`；首页 `/` 同样展示连接状态徽标，每 3 秒轮询刷新），点击好友弹出 `FriendManageDialog` 管理（可编辑 alias、display_name、Whip URLs、策略方案、定时 Ping 间隔，只读 identity_public，删除确认），不提供查看好友服务入口；`/friends/<alias>/services/` 保留为直达路由；添加好友表单（`/friends/new/`，alias、display_name、peer_public、psk/pairing_code 至少一个、profile、whip_urls、ping_interval、enabled）；策略方案管理（`/profiles/`、`/profiles/new/`、`/profiles/[id]/edit/`：列表/新增/编辑/删除，默认 profile 不可删）；配对（`/friends/pair/invite/`、`/friends/pair/join/`）；PB 字段校验错误按字段展示
+- 好友管理：首页 `/` 好友列表只展示已启用好友条目（alias/display_name，不展示完整密钥/连接详情）；点击好友弹出对话框加载其提供的服务（含加载/空/错误态，展示服务名/标题/描述与访问地址 `http://<service>.<alias>.we.localhost:<端口>`）；独立页面 `/friends/` 展示好友条目（列表内展示连接状态徽标并直接启用开关、`do_action=reconnect/disconnect`；首页 `/` 同样展示连接状态徽标，每 3 秒轮询刷新），点击好友弹出 `FriendManageDialog` 管理（可编辑 alias、display_name、Whip URLs、策略方案，只读 identity_public，删除确认），不提供查看好友服务入口；`/friends/<alias>/services/` 保留为直达路由；添加好友表单（`/friends/new/`，alias、display_name、peer_public、psk/pairing_code 至少一个、profile、whip_urls、enabled）；策略方案管理（`/profiles/`、`/profiles/new/`、`/profiles/[id]/edit/`：列表/新增/编辑/删除，默认 profile 不可删）；配对（`/friends/pair/invite/`、`/friends/pair/join/`）；PB 字段校验错误按字段展示
 - 页面内选项与子视图各有独立子路径（添加、配对邀请/加入、好友服务、服务新增/编辑、Linker 新增/编辑），支持刷新与浏览器后退/前进
 - 主页设置：settings 的 `name` 与 `profile`（title/bio/avatar）表单，PATCH KV 行
 - 服务管理：列表/新增/编辑/删除/启停；特殊 `@` 主页服务标注说明；显示访问地址 `http://<name>.we-net.localhost:7799`；支持 `do_action=reload`；支持 `caddyfile` 自定义配置声明（留空时默认 `reverse_proxy upstream`）
@@ -185,7 +185,6 @@ we-local 的桌面 GUI 前端：Go 单程序。内嵌 Caddy 作唯一路由前�
   - `has_psk`（bool，由 hook 根据 `psk` 是否非空自动维护，供面板展示）
   - `profile`（relation 单值，可选，指向 `profiles`）：好友使用的策略方案；为空或指向不存在记录时使用默认 profile（阶段 6；原 `direct_policy` 已迁移移除）
   - `whip_urls` JSON 字符串数组（可选，出站拨号）
-  - `ping_interval`（number，0-120，单位秒，默认 0 关闭）：定时 ping 间隔；启用后按间隔确保会话并发送隧道级 yamux ping，主动保活并触发按需连接，会话空闲不会断开
   - `enabled`（默认 true）
   - `identity_private` 与 `psk` 字段 `hidden`：非 superuser 响应不返回；本地 loopback 自动 superuser（含 Admin UI）可见可写，不做额外隐藏
   - `do_action`（select，可选，枚举 `reconnect`/`disconnect`）：执行类操作入口，见「do_action 机制」；阶段 2 生效
@@ -206,8 +205,8 @@ POST   /api/collections/settings/records          {key, value}（写入新增/�
 PATCH  /api/collections/settings/records/{id}     {value}（按行 id 更新 value；key 不可修改）
 DELETE /api/collections/settings/records/{id}
 GET    /api/collections/friends/records
-POST   /api/collections/friends/records           {alias, display_name?, peer_public?, psk?, pairing_code?, profile?, whip_urls?, ping_interval?, enabled?}
-PATCH  /api/collections/friends/records/{id}      {alias?, display_name?, peer_public?, psk?, pairing_code?, profile?, whip_urls?, ping_interval?, enabled?}
+POST   /api/collections/friends/records           {alias, display_name?, peer_public?, psk?, pairing_code?, profile?, whip_urls?, enabled?}
+PATCH  /api/collections/friends/records/{id}      {alias?, display_name?, peer_public?, psk?, pairing_code?, profile?, whip_urls?, enabled?}
 DELETE /api/collections/friends/records/{id}
 GET    /api/collections/profiles/records
 POST   /api/collections/profiles/records          {name, direct_policy?, allowed_services?}（allowed_services 为 services 记录 ID 数组）
@@ -232,7 +231,7 @@ DELETE /api/collections/linkers/records/{id}
 ### 配置生效（阶段 2）
 - sdk 映射：
   - `settings.stun_urls` → `relay.DirectConfig.STUN`（经 `sdk.SetDeviceOptions` 及节点默认 direct 生效）
-  - `friends`：`enabled=true` → `sdk.PeerConfig{Name: alias, IP: 稳定唯一 loopback IP, Dial: tunnel.DialConfig{Identity: {Private, Public}, PeerPublic, PSK, PairingCode}, WhipURLs: whip_urls, Direct: {STUN: stun_urls, Policy: profile.direct_policy}, OnDemand: true}`（hex 字段解码为字节；`psk` 为空则不设；`profile` 为空或缺失回落默认 profile，默认 profile 的 `direct_policy` 映射 `relay.Policy`，空值按 `auto`；`enabled=false` 不加载并移除；`profiles` 集合变更同样触发同步；`OnDemand=true` 时仅在访问好友时拨号，会话 `IdleTimeout=120s`，空闲 120s 后自动断开且不后台重连，再次访问时重新按需连接；`ping_interval>0` 映射为 `PeerConfig.PingInterval`，由 we-local sdk 按间隔调用会话并发送隧道级 ping（yamux ping 帧），未连接也会触发按需连接，已连接时刷新空闲计时）
+  - `friends`：`enabled=true` → `sdk.PeerConfig{Name: alias, IP: 稳定唯一 loopback IP, Dial: tunnel.DialConfig{Identity: {Private, Public}, PeerPublic, PSK, PairingCode}, WhipURLs: whip_urls, Direct: {STUN: stun_urls, Policy: profile.direct_policy}, OnDemand: true}`（hex 字段解码为字节；`psk` 为空则不设；`profile` 为空或缺失回落默认 profile，默认 profile 的 `direct_policy` 映射 `relay.Policy`，空值按 `auto`；`enabled=false` 不加载并移除；`profiles` 集合变更同样触发同步；`OnDemand=true` 时仅在访问好友时拨号，会话 `IdleTimeout=120s`，空闲 120s 后自动断开且不后台重连，再次访问时重新按需连接）
   - `linkers`：`disabled=false` → `sdk.SetLinkURLs`；`status` 写配置态（`connecting` / `stopped` / `disabled`；sdk 不暴露实时连接状态，阶段 2 不做实时回写）
   - `do_action`：`reconnect` 重建对应连接；`disconnect` 断开/移除对应连接；`services` 的 `reload` 重建路由并热重载；保存后字段清空
 - Caddy 路由生成（Caddyfile 唯一配置中心，变更走 `caddy.Load`）：

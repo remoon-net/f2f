@@ -7,7 +7,6 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"remoon.net/we-local/relay"
 	"remoon.net/we-local/sdk"
@@ -153,21 +152,6 @@ func testFriend(id, alias string) store.Friend {
 		PSK:             strings.Repeat("44", 32),
 		WhipURLs:        []string{"wss://whip/" + alias},
 		Enabled:         true,
-	}
-}
-
-func TestCoordinatorMapsPingInterval(t *testing.T) {
-	friend := testFriend("f-alice", "alice")
-	friend.PingInterval = 25
-	fs := &fakeStore{friends: []store.Friend{friend}}
-	fn := &fakeNode{}
-	c := New(fn, fs)
-	if err := c.Sync(); err != nil {
-		t.Fatalf("Sync: %v", err)
-	}
-	adds, _, _, _, _ := fn.snapshot()
-	if len(adds) != 1 || adds[0].PingInterval != 25*time.Second {
-		t.Fatalf("added peers = %+v, want PingInterval 25s", adds)
 	}
 }
 
