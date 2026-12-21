@@ -60,16 +60,6 @@ func (s *Store) registerHooks() {
 		app.OnRecordAfterUpdateSuccess(collection).BindFunc(s.handleRecordChanged)
 		app.OnRecordAfterDeleteSuccess(collection).BindFunc(s.handleRecordChanged)
 	}
-
-	// PocketBase unhides hidden fields for superuser responses; loopback
-	// requests run as superuser, so enforce the friend secret redaction here.
-	app.OnRecordEnrich(friendsCollection).BindFunc(func(e *core.RecordEnrichEvent) error {
-		if err := e.Next(); err != nil {
-			return err
-		}
-		e.Record.Hide("identity_private", "psk")
-		return nil
-	})
 }
 
 func (s *Store) handleFriendCreateRequest(e *core.RecordRequestEvent) error {

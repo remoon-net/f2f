@@ -372,13 +372,13 @@ func TestFriendsAPIAndHooks(t *testing.T) {
 	if status != http.StatusOK {
 		t.Fatalf("create alice status = %d, body = %s", status, raw)
 	}
-	text := string(raw)
-	for _, forbidden := range []string{`"identity_private"`, `"psk"`, psk} {
-		if strings.Contains(text, forbidden) {
-			t.Errorf("friend response leaks %q: %s", forbidden, text)
-		}
-	}
 	created := decodeMap(t, raw)
+	if got, _ := created["psk"].(string); got != psk {
+		t.Errorf("superuser create response psk = %#v, want %q", created["psk"], psk)
+	}
+	if got, _ := created["identity_private"].(string); len(got) != 64 {
+		t.Errorf("superuser create response identity_private = %#v, want 64 hex chars", created["identity_private"])
+	}
 	if created["has_psk"] != true {
 		t.Errorf("has_psk = %#v, want true", created["has_psk"])
 	}
@@ -492,9 +492,6 @@ func TestFriendsAPIAndHooks(t *testing.T) {
 	if bobUpdated["profile"] != relayProfileID {
 		t.Errorf("updated bob profile = %#v, want %q", bobUpdated["profile"], relayProfileID)
 	}
-	if strings.Contains(string(raw), `"psk"`) || strings.Contains(string(raw), `"identity_private"`) {
-		t.Errorf("patch response leaks hidden fields: %s", raw)
-	}
 	bobRec, err := env.app.FindRecordById(friendsCollection, bobID)
 	if err != nil {
 		t.Fatal(err)
@@ -533,9 +530,9 @@ func TestFriendsAPIAndHooks(t *testing.T) {
 		t.Fatalf("list friends status = %d, body = %s", status, raw)
 	}
 	listText := string(raw)
-	for _, forbidden := range []string{`"identity_private"`, `"psk"`, psk, privateHex} {
-		if strings.Contains(listText, forbidden) {
-			t.Errorf("friends list leaks %q: %s", forbidden, listText)
+	for _, expected := range []string{privateHex, psk} {
+		if !strings.Contains(listText, expected) {
+			t.Errorf("friends list missing superuser-visible secret %q: %s", expected, listText)
 		}
 	}
 

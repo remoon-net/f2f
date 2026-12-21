@@ -299,20 +299,19 @@ func TestLoopbackSuperuserMiddleware(t *testing.T) {
 		t.Fatalf("create friend status = %d, body = %s", status, raw)
 	}
 	text := string(raw)
-	if strings.Contains(text, `"identity_private"`) || strings.Contains(text, `"psk"`) || strings.Contains(text, psk) {
-		t.Errorf("friend response leaks secrets: %s", text)
-	}
 	if !strings.Contains(text, `"has_psk":true`) {
 		t.Errorf("friend response missing has_psk: %s", text)
+	}
+	if !strings.Contains(text, psk) {
+		t.Errorf("superuser friend response missing psk: %s", text)
 	}
 
 	status, raw = doPBRequest(t, mux, http.MethodGet, "/api/collections/friends/records", loopback, nil)
 	if status != http.StatusOK {
 		t.Fatalf("list friends status = %d, body = %s", status, raw)
 	}
-	listText := string(raw)
-	if strings.Contains(listText, `"identity_private"`) || strings.Contains(listText, `"psk"`) || strings.Contains(listText, psk) {
-		t.Errorf("friends list leaks secrets: %s", listText)
+	if !strings.Contains(string(raw), psk) {
+		t.Errorf("superuser friends list missing psk: %s", raw)
 	}
 }
 

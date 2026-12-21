@@ -80,7 +80,7 @@ well-f2f 的桌面 GUI 前端：Go 单程序。内嵌 Caddy 作唯一路由前�
 - AC-0（阶段 0，已完成）：`go build ./...` 与 `pnpm -C web build` 通过；程序启动后 Caddy 监听 7799、PocketBase 零端口且 cron 正常、托盘可点击打开管理页、四个 host 路由命中
 - AC-1（阶段 1）：
   - 全新数据目录启动后自动创建 `settings` / `friends` / `services` / `linkers` 集合与默认 settings 键（`name`/`profile`/`stun_urls`）
-  - PocketBase 内置 CRUD（`/api/collections/{collection}/records`）可完成规定的 CRUD；本地 loopback 请求经中间件自动以 superuser 身份执行（`InstallFunc` 创建初始 superuser `admin@we-net.localhost` / `admin@we-net.localhost`）；错误响应沿用 PB 默认结构 `{"status","message","data"}`；好友接口不泄露 `identity_private` 与 `psk`（字段 `hidden` + `OnRecordEnrich` 脱敏）
+  - PocketBase 内置 CRUD（`/api/collections/{collection}/records`）可完成规定的 CRUD；本地 loopback 请求经中间件自动以 superuser 身份执行（`InstallFunc` 创建初始 superuser `admin@we-net.localhost` / `admin@we-net.localhost`）；错误响应沿用 PB 默认结构 `{"status","message","data"}`；`identity_private` 与 `psk` 为 `hidden` 字段（PB 默认对 superuser 可见，本地 loopback 自动 superuser 可读写，不做额外脱敏）
   - `GET http://we.localhost:7799/.well-known/we-local.json` 与 `http://we.localhost:7799/` 实时反映 settings 与启用的 services；services 只含 `name`/`title`/`description`，不含绝对 URL
   - `go test ./internal/...` 与仓库全量检查通过
 - AC-2（阶段 2）：
@@ -91,7 +91,7 @@ well-f2f 的桌面 GUI 前端：Go 单程序。内嵌 Caddy 作唯一路由前�
   - 双实例（或本地 relay 集成测试）互访主页与服务通过；`go test ./...` 与仓库全量检查通过
 - AC-3（阶段 3）：
   - `pnpm -C web build` 产物可在 `we-net.localhost:7799` 根路径（非 `/api`）访问，`trailingSlash='always'`，页面为 SPA 模式
-  - `/`（进入管理面板的首页）展示好友列表（alias、display_name、has_psk、enabled、whip_urls、identity_public），响应不含 `identity_private`/`psk`；可启停、删除、触发 `reconnect`/`disconnect`；点击好友进入 `/friends/<alias>/services/` 查看其提供的服务（服务名/标题/描述与访问地址，含加载/空/错误态）；添加好友与配对有独立路径并支持刷新/后退；唯一冲突、格式错误、`psk`/`pairing_code` 至少一个等 PB 校验错误按字段展示
+  - `/`（进入管理面板的首页）展示好友列表（alias、display_name、has_psk、enabled、whip_urls、identity_public，页面不展示 `identity_private`/`psk`）；可启停、删除、触发 `reconnect`/`disconnect`；点击好友进入 `/friends/<alias>/services/` 查看其提供的服务（服务名/标题/描述与访问地址，含加载/空/错误态）；添加好友与配对有独立路径并支持刷新/后退；唯一冲突、格式错误、`psk`/`pairing_code` 至少一个等 PB 校验错误按字段展示
   - `/friends/new/` 添加好友；`/friends/pair/invite/` 生成邀请、`/friends/pair/join/` 加入邀请（`/friends/` 跳转 `/`，`/friends/pair/` 跳转 `/friends/pair/invite/`）
   - `/home/` 可读取并 PATCH settings 的 `name`/`profile`，保存后 well-known 与主页立即反映变化
   - `/services/` 可列表、启停、删除、重载服务；`/services/new/` 新增与 `/services/<name>/edit/` 编辑（`@` 用 `%40` 编码）有独立路径；支持 upstream 与 Caddyfile 配置声明（留空 Caddyfile 时默认 `reverse_proxy upstream`，填写后替代默认路由）；`@` 特殊主页服务有标注，显示访问地址，`do_action=reload` 后字段清空且路由生效
@@ -175,7 +175,7 @@ well-f2f 的桌面 GUI 前端：Go 单程序。内嵌 Caddy 作唯一路由前�
   - `profile`（relation 单值，可选，指向 `profiles`）：好友使用的策略方案；为空或指向不存在记录时使用默认 profile（阶段 6；原 `direct_policy` 已迁移移除）
   - `whip_urls` JSON 字符串数组（可选，出站拨号）
   - `enabled`（默认 true）
-  - `identity_private` 与 `psk` 字段 `hidden`：内置 API 响应不返回，仅 superuser 可写入
+  - `identity_private` 与 `psk` 字段 `hidden`：非 superuser 响应不返回；本地 loopback 自动 superuser（含 Admin UI）可见可写，不做额外隐藏
   - `do_action`（select，可选，枚举 `reconnect`/`disconnect`）：执行类操作入口，见「do_action 机制」；阶段 2 生效
 - `services`（我暴露的服务）
   - `name`（唯一，`^(@|[a-z0-9-]{1,32})$`，对应 `<service>.we-net.localhost`；特殊名 `@` 表示主页服务，反代其 upstream 或执行其 Caddyfile 配置作为 `we.localhost` 主页）
@@ -212,7 +212,7 @@ DELETE /api/collections/linkers/records/{id}
 ```
 - 好友服务发现（管理面板用只读接口）：`GET /api/welocal/friends/{id}/services`，服务端经 sdk 隧道请求好友 `http://home.<alias>.we.localhost/.well-known/we-local.json`，返回 `{port, name, profile, services: [{name, title, description}]}`（`port` 为当前本机服务端口，供前端拼接服务访问地址）；好友不存在 404、好友禁用 409、隧道或好友响应异常 502，错误结构沿用 `{"status","message","data"}`
 - 鉴权：Go 中间件（PB `OnServe` 挂到 Router）识别本地 loopback 请求，自动注入首个 superuser 上下文以通过 collection API rules；`InstallFunc` 内创建初始 superuser（`admin@we-net.localhost` / `admin@we-net.localhost`）
-- 好友的 `identity_private` / `psk` 为 `hidden` 字段，内置 API 响应不返回；`has_psk` 供面板展示；POST 创建好友时经 PB `OnRecordCreateRequest` hook 服务端生成 per-peer X25519 密钥对（`identity_private` / `identity_public`）
+- 好友的 `identity_private` / `psk` 为 `hidden` 字段（非 superuser API 不返回；本地 loopback 自动 superuser 及 Admin UI 可见）；`has_psk` 供面板展示；POST 创建好友时经 PB `OnRecordCreateRequest` hook 服务端生成 per-peer X25519 密钥对（`identity_private` / `identity_public`）
 - 错误响应沿用 PB 默认结构 `{"status","message","data"}`：字段校验失败 400、记录未找到 404、唯一约束冲突 400（PB 行为）
 - `/.well-known/we-local.json` 每次请求从 store 读取 settings 与 `enabled=true` 的 services（按 `name` 排序）
 
@@ -238,7 +238,7 @@ DELETE /api/collections/linkers/records/{id}
 - 前端路由（静态构建，`trailingSlash='always'`）：`/` 好友管理（首页）、`/friends/new/` 添加好友、`/friends/pair/invite/` 生成邀请、`/friends/pair/join/` 加入邀请、`/friends/<alias>/services/` 好友服务、`/profiles/` 策略方案列表、`/profiles/new/` 添加策略方案、`/profiles/<id>/edit/` 编辑策略方案、`/home/` 主页设置、`/services/` 服务管理、`/services/new/` 添加服务、`/services/<name>/edit/` 编辑服务、`/linkers/` 连接器管理、`/linkers/new/` 添加 Linker、`/linkers/<id>/edit/` 编辑 Linker；`/friends/` 与 `/friends/pair/` 分别跳转 `/` 与 `/friends/pair/invite/`
 - `+layout.ts` 使用 `prerender = true` 与 `ssr = false`，数据在客户端通过同源 `/api/collections/...` 获取；页面数据在 `+page.ts` 的 `load` 中获取，跨页面复用数据放 `+layout.ts` 的 `load`（`(friends)/+layout.ts` 好友列表与策略方案、`profiles/+layout.ts` 策略方案列表、`services/+layout.ts` 服务列表、`linkers/+layout.ts` Linker 列表；`/friends/new/` 在 `+page.ts` 加载策略方案）；变更后用 `invalidate('app:friends' | 'app:profiles' | 'app:services' | 'app:linkers' | 'app:settings' | 'app:friend-services')` 刷新；动态参数路由（`[alias]`、`[name]`、`[id]`）设置 `prerender = false`，`adapter-static` 配置 `fallback: '200.html'`，嵌入 Web Handler 对未命中的页面路径回退 `200.html`（静态资源缺失仍 404）；好友提供的服务通过 `GET /api/welocal/friends/{id}/services` 读取，沿用 loopback 自动 superuser
 - API 错误按 PB 默认结构 `{"status","message","data"}` 解析：`data` 中的字段错误映射到对应表单字段，`message` 作为整体错误提示
-- 好友列表只展示 API 可见字段（`identity_private`/`psk` 已 hidden），`has_psk` 用于展示是否已配置 PSK，`profile` 解析为策略方案名称与直连策略展示（空 = 默认 profile）；创建好友的 `identity_private`/`identity_public` 由服务端 hook 生成
+- 好友列表只展示选定字段（不展示 `identity_private`/`psk`，即使 API 对本地 superuser 可见），`has_psk` 用于展示是否已配置 PSK，`profile` 解析为策略方案名称与直连策略展示（空 = 默认 profile）；创建好友的 `identity_private`/`identity_public` 由服务端 hook 生成
 - 好友服务访问地址按 `http://<service>.<alias>.we.localhost:<端口>` 拼接（端口取接口返回的当前本机服务端口），`@` 主页反代配置不出现在 well-known 服务列表中
 - 服务访问地址按 `http://<name>.we-net.localhost:7799` 展示，`@` 表示主页服务并提示其反代 `we.localhost`
 

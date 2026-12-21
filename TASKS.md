@@ -19,13 +19,13 @@
       - 范围：只改 `internal/store/`（含测试）与 `main.go` 启动初始化；建 `settings`（KV：key/value）/ `friends` / `services` / `linkers` 集合与迁移；settings 缺省 key（name、profile、stun_urls；已知 key 校验 value，未知 key 原样保存）；services `name` 允许特殊名 `@`（主页服务）；linkers 参考 ../well 表结构（name/disabled/status/linker/whip，linker 必填且为 ws/wss）；friends/services 字段校验与唯一约束；friends 的 `identity_private`/`psk` 设 hidden、`has_psk` 由 hook 维护；`OnRecordCreateRequest` 自动生成 per-peer X25519 密钥对；friends/services/linkers 加 `do_action` select 字段（services `reload`、friends/linkers `reconnect`/`disconnect`）与 `OnRecordUpdateRequest` 读 do_action 清空框架（动作阶段 2 实现；settings 不保留 do_action，阶段 2 再定）
       - 验收：`go test ./internal/store/...` 通过（首次迁移建表、settings 默认 key、字段校验、唯一冲突）
       - 依赖：T0
-      - 验证：`go test ./internal/store/...` 通过（迁移建表与默认 settings key、KV 已知 key 校验与未知 key 保留、services 特殊名 `@`、linkers CRUD/字段/校验、唯一冲突、X25519 生成、has_psk 维护、hidden 字段响应脱敏、do_action 清空）；全量检查通过；隔离目录启动后库中四表与默认 settings 行已创建。
+      - 验证：`go test ./internal/store/...` 通过（迁移建表与默认 settings key、KV 已知 key 校验与未知 key 保留、services 特殊名 `@`、linkers CRUD/字段/校验、唯一冲突、X25519 生成、has_psk 维护、hidden 字段语义（后由 T25 调整为 superuser 可见）、do_action 清空）；全量检查通过；隔离目录启动后库中四表与默认 settings 行已创建。
 - [x] T2 配置读写走 PB 内置 CRUD（本地 loopback 自动 superuser）
       - 对应：AC-1
       - 范围：不新增 `internal/api/`；在 `main.go` 注册 Go 中间件（PB `OnServe` 挂到 Router）：本地 loopback 请求自动注入首个 superuser 上下文以通过 collection API rules；`InstallFunc` 创建初始 superuser（`admin@we-net.localhost` / `admin@we-net.localhost`）；CRUD 全部走 PB 内置 REST API（`/api/collections/{collection}/records`），错误结构沿用 PB 默认 `{"status","message","data"}`（校验 400 / 未找到 404 / 唯一冲突 400）
-      - 验收：启动后 curl 验证三个集合的 CRUD、唯一冲突、hidden 字段（`identity_private`/`psk`）不返回
+      - 验收：启动后 curl 验证三个集合的 CRUD、唯一冲突、hidden 字段（`identity_private`/`psk`）语义正确（后由 T25 调整为 superuser 可见）
       - 依赖：T1
-      - 验证：`go test ./...` 通过（新增 InstallFunc 幂等创建 admin、loopback 自动 superuser、非 loopback 403、hidden 脱敏、PB 错误结构）；全量检查通过；启动后 curl 验证三集合 CRUD、唯一冲突 400、未找到 404、好友响应不含 `identity_private`/`psk` 且 `has_psk` 正确、admin 账号可登录。
+      - 验证：`go test ./...` 通过（新增 InstallFunc 幂等创建 admin、loopback 自动 superuser、非 loopback 403、hidden 字段语义（后由 T25 调整）、PB 错误结构）；全量检查通过；启动后 curl 验证三集合 CRUD、唯一冲突 400、未找到 404、has_psk 正确（密钥字段后由 T25 改为 superuser 可见）、admin 账号可登录。
 - [x] T3 well-known 与主页数据动态化
       - 对应：AC-1
       - 范围：只改 `internal/caddymod/`、`main.go` 及测试；`welocal_home` 实时读取 store 的 settings 与启用 services；well-known 输出 name/profile/services（无绝对 URL）；主页显示 title/bio
@@ -151,6 +151,12 @@
       - 验收：store 测试通过（集合与默认 profile、friends 字段形态、旧数据迁移、CRUD/校验、删除保护）
       - 依赖：T20
       - 验证：`go test ./internal/store/...` 通过（新增 `TestMigrationsWithStoreHooksRegistered`、`TestMigrateProfilesFromFriendDirectPolicy`、`TestProfilesAPIAndHooks`，更新迁移与好友 API 测试）
+- [x] T25 移除好友密钥字段的响应脱敏
+      - 对应：AC-6
+      - 范围：删除 `OnRecordEnrich` 中的 `Record.Hide("identity_private", "psk")`，恢复 PB 默认行为（superuser / Admin UI 可见 `hidden` 字段）；同步调整测试与 SPEC/AGENTS 描述
+      - 验收：superuser API 响应可读取 `identity_private`/`psk`；Admin UI 中字段有值；相关测试通过
+      - 依赖：T21
+      - 验证：`go test ./...`、`go build ./...`、`go vet ./...`、`gofmt -l .` 通过（更新 store/pairing/main 测试断言为 superuser 可见）
 - [x] T22 协调器按好友 profile 解析直连策略（internal/node/）
       - 对应：AC-6
       - 范围：`ConfigStore` 增加 `ListProfiles`；`friends` 事件与 `profiles` 事件均触发同步；按 `friend.profile` 解析直连策略（空/缺失回落默认 profile，默认缺失按 `auto`），profile/好友变更后按新策略重建 peer

@@ -37,8 +37,8 @@ func TestFriendsPeerPublicOptionalAndPairingAPICreate(t *testing.T) {
 	if created["has_psk"] != false {
 		t.Errorf("has_psk = %#v, want false", created["has_psk"])
 	}
-	if _, leaked := created["identity_private"]; leaked {
-		t.Errorf("response leaks identity_private: %s", raw)
+	if priv, _ := created["identity_private"].(string); len(priv) != 64 {
+		t.Errorf("superuser response identity_private = %#v, want 64 hex chars: %s", created["identity_private"], raw)
 	}
 }
 
