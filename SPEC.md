@@ -32,8 +32,8 @@ we-local 的桌面 GUI 前端：Go 单程序。内嵌 Caddy 作唯一路由前�
 
 ### 阶段 3：管理面板（已完成）
 - `web/` 改为 SvelteKit SPA 模式（`prerender = true` + `ssr = false`，保持 `trailingSlash = 'always'`），客户端通过同源 `/api/collections/...` 走 PocketBase 内置 REST API；好友服务发现走只读接口 `GET /api/welocal/friends/{id}/services`（服务端经隧道读取好友 well-known）
-- 自研基础组件（按钮、输入、卡片、开关、确认对话框、字段错误、空态、加载、通知），响应式、键盘可操作；导航：好友 `/`、策略方案 `/profiles/`、服务 `/services/`、连接器 `/linkers/`、主页设置 `/home/`
-- 好友管理：列表展示 alias、display_name、has_psk、enabled、whip_urls、identity_public、策略方案（profile 名称与直连策略，不展示 `identity_private`/`psk`）；点击好友进入 `/friends/<alias>/services/` 查看其提供的服务（含加载/空/错误态，展示服务名/标题/描述与访问地址 `http://<service>.<alias>.we.localhost:<端口>`）；添加好友表单（`/friends/new/`，alias、display_name、peer_public、psk/pairing_code 至少一个、profile、whip_urls、enabled）；策略方案管理（`/profiles/`、`/profiles/new/`、`/profiles/[id]/edit/`：列表/新增/编辑/删除，默认 profile 不可删）；配对（`/friends/pair/invite/`、`/friends/pair/join/`）；启停、`do_action=reconnect/disconnect`、删除（确认）；PB 字段校验错误按字段展示
+- 自研基础组件（按钮、输入、卡片、开关、确认对话框、字段错误、空态、加载、通知），响应式、键盘可操作；导航：主页 `/`（精简好友列表与弹窗服务）、好友 `/friends/`、策略方案 `/profiles/`、服务 `/services/`、连接器 `/linkers/`、设置 `/settings/`
+- 好友管理：首页 `/` 好友列表只展示好友条目（alias/display_name 与启用状态，不展示完整密钥/连接详情）；点击好友弹出对话框加载其提供的服务（含加载/空/错误态，展示服务名/标题/描述与访问地址 `http://<service>.<alias>.we.localhost:<端口>`）；完整好友管理（identity_public、Whip URLs、策略方案、启停、`do_action=reconnect/disconnect`、删除确认、进入好友服务页）放在独立页面 `/friends/`（首页「好友管理」入口）；`/friends/<alias>/services/` 保留为直达路由；添加好友表单（`/friends/new/`，alias、display_name、peer_public、psk/pairing_code 至少一个、profile、whip_urls、enabled）；策略方案管理（`/profiles/`、`/profiles/new/`、`/profiles/[id]/edit/`：列表/新增/编辑/删除，默认 profile 不可删）；配对（`/friends/pair/invite/`、`/friends/pair/join/`）；PB 字段校验错误按字段展示
 - 页面内选项与子视图各有独立子路径（添加、配对邀请/加入、好友服务、服务新增/编辑、Linker 新增/编辑），支持刷新与浏览器后退/前进
 - 主页设置：settings 的 `name` 与 `profile`（title/bio/avatar）表单，PATCH KV 行
 - 服务管理：列表/新增/编辑/删除/启停；特殊 `@` 主页服务标注说明；显示访问地址 `http://<name>.we-net.localhost:7799`；支持 `do_action=reload`；支持 `caddyfile` 自定义配置声明（留空时默认 `reverse_proxy upstream`）
@@ -97,9 +97,9 @@ we-local 的桌面 GUI 前端：Go 单程序。内嵌 Caddy 作唯一路由前�
   - 双实例（或本地 relay 集成测试）互访主页与服务通过；`go test ./...` 与仓库全量检查通过
 - AC-3（阶段 3）：
   - `pnpm -C web build` 产物可在 `we-net.localhost:7799` 根路径（非 `/api`）访问，`trailingSlash='always'`，页面为 SPA 模式
-  - `/`（进入管理面板的首页）展示好友列表（alias、display_name、has_psk、enabled、whip_urls、identity_public，页面不展示 `identity_private`/`psk`）；可启停、删除、触发 `reconnect`/`disconnect`；点击好友进入 `/friends/<alias>/services/` 查看其提供的服务（服务名/标题/描述与访问地址，含加载/空/错误态）；添加好友与配对有独立路径并支持刷新/后退；唯一冲突、格式错误、`psk`/`pairing_code` 至少一个等 PB 校验错误按字段展示
-  - `/friends/new/` 添加好友；`/friends/pair/invite/` 生成邀请、`/friends/pair/join/` 加入邀请（`/friends/` 跳转 `/`，`/friends/pair/` 跳转 `/friends/pair/invite/`）
-  - `/home/` 可读取并 PATCH settings 的 `name`/`profile`，保存后 well-known 与主页立即反映变化
+  - `/`（进入管理面板的首页）展示精简好友列表（仅 alias/display_name 与启用状态，页面不展示 `identity_private`/`psk` 等技术详情）；点击好友弹出对话框仅加载其提供的服务（服务名/标题/描述与访问地址，含加载/空/错误态）；完整好友信息与管理操作在独立页面 `/friends/`；添加好友与配对有独立路径并支持刷新/后退；唯一冲突、格式错误、`psk`/`pairing_code` 至少一个等 PB 校验错误按字段展示
+  - `/friends/` 好友管理页（完整信息与操作）；`/friends/new/` 添加好友；`/friends/pair/invite/` 生成邀请、`/friends/pair/join/` 加入邀请（`/friends/pair/` 跳转 `/friends/pair/invite/`）
+  - `/settings/` 可读取并 PATCH settings 的 `name`/`profile`，保存后 well-known 与主页立即反映变化
   - `/services/` 可列表、启停、删除、重载服务；`/services/new/` 新增与 `/services/<name>/edit/` 编辑（`@` 用 `%40` 编码）有独立路径；支持 upstream 与 Caddyfile 配置声明（留空 Caddyfile 时默认 `reverse_proxy upstream`，填写后替代默认路由）；`@` 特殊主页服务有标注，显示访问地址，`do_action=reload` 后字段清空且路由生效
   - `/linkers/` 可列表、启停、删除、触发 `reconnect`/`disconnect`；`/linkers/new/` 新增与 `/linkers/<id>/edit/` 编辑（name、linker、whip、disabled）；校验错误按字段展示，status 展示配置态
   - 覆盖常态/空/加载/错误/禁用状态，响应式且键盘可操作；`pnpm -C web check`、`pnpm -C web build` 与仓库全量检查通过；启动后手动验证页面与 API 交互正常
@@ -246,10 +246,10 @@ DELETE /api/collections/linkers/records/{id}
 - 阶段 1 只落字段与 hook 空框架；具体动作（services `reload`、friends/linkers `reconnect`/`disconnect`）在阶段 2 实现；settings 不保留 `do_action`，阶段 2 再定
 
 ### 管理面板（阶段 3）
-- 前端路由（静态构建，`trailingSlash='always'`）：`/` 好友管理（首页）、`/friends/new/` 添加好友、`/friends/pair/invite/` 生成邀请、`/friends/pair/join/` 加入邀请、`/friends/<alias>/services/` 好友服务、`/profiles/` 策略方案列表、`/profiles/new/` 添加策略方案、`/profiles/<id>/edit/` 编辑策略方案、`/home/` 主页设置、`/services/` 服务管理、`/services/new/` 添加服务、`/services/<name>/edit/` 编辑服务、`/linkers/` 连接器管理、`/linkers/new/` 添加 Linker、`/linkers/<id>/edit/` 编辑 Linker；`/friends/` 与 `/friends/pair/` 分别跳转 `/` 与 `/friends/pair/invite/`
-- `+layout.ts` 使用 `prerender = true` 与 `ssr = false`，数据在客户端通过同源 `/api/collections/...` 获取；页面数据在 `+page.ts` 的 `load` 中获取，跨页面复用数据放 `+layout.ts` 的 `load`（`(friends)/+layout.ts` 好友列表与策略方案、`profiles/+layout.ts` 策略方案列表与服务列表、`services/+layout.ts` 服务列表、`linkers/+layout.ts` Linker 列表；`/friends/new/` 在 `+page.ts` 加载策略方案）；变更后用 `invalidate('app:friends' | 'app:profiles' | 'app:services' | 'app:linkers' | 'app:settings' | 'app:friend-services')` 刷新；动态参数路由（`[alias]`、`[name]`、`[id]`）设置 `prerender = false`，`adapter-static` 配置 `fallback: '200.html'`，嵌入 Web Handler 对未命中的页面路径回退 `200.html`（静态资源缺失仍 404）；好友提供的服务通过 `GET /api/welocal/friends/{id}/services` 读取，沿用 loopback 自动 superuser
+- 前端路由（静态构建，`trailingSlash='always'`）：`/` 好友列表（首页，精简 + 弹窗服务）、`/friends/` 好友管理、`/friends/new/` 添加好友、`/friends/pair/invite/` 生成邀请、`/friends/pair/join/` 加入邀请、`/friends/<alias>/services/` 好友服务、`/profiles/` 策略方案列表、`/profiles/new/` 添加策略方案、`/profiles/<id>/edit/` 编辑策略方案、`/settings/` 设置、`/services/` 服务管理、`/services/new/` 添加服务、`/services/<name>/edit/` 编辑服务、`/linkers/` 连接器管理、`/linkers/new/` 添加 Linker、`/linkers/<id>/edit/` 编辑 Linker；`/friends/pair/` 跳转 `/friends/pair/invite/`
+- `+layout.ts` 使用 `prerender = true` 与 `ssr = false`，数据在客户端通过同源 `/api/collections/...` 获取；页面数据在 `+page.ts` 的 `load` 中获取，跨页面复用数据放 `+layout.ts` 的 `load`（`(friends)/+layout.ts` 首页好友列表、`profiles/+layout.ts` 策略方案列表与服务列表、`services/+layout.ts` 服务列表、`linkers/+layout.ts` Linker 列表；`/friends/` 在 `+page.ts` 加载好友与策略方案，`/friends/new/` 在 `+page.ts` 加载策略方案）；变更后用 `invalidate('app:friends' | 'app:profiles' | 'app:services' | 'app:linkers' | 'app:settings' | 'app:friend-services')` 刷新；动态参数路由（`[alias]`、`[name]`、`[id]`）设置 `prerender = false`，`adapter-static` 配置 `fallback: '200.html'`，嵌入 Web Handler 对未命中的页面路径回退 `200.html`（静态资源缺失仍 404）；好友提供的服务通过 `GET /api/welocal/friends/{id}/services` 读取，沿用 loopback 自动 superuser
 - API 错误按 PB 默认结构 `{"status","message","data"}` 解析：`data` 中的字段错误映射到对应表单字段，`message` 作为整体错误提示
-- 好友列表只展示选定字段（不展示 `identity_private`/`psk`，即使 API 对本地 superuser 可见），`has_psk` 用于展示是否已配置 PSK，`profile` 解析为策略方案名称与直连策略展示（空 = 默认 profile）；创建好友的 `identity_private`/`identity_public` 由服务端 hook 生成
+- 首页好友列表保持精简（不展示 `identity_private`/`psk`/`identity_public`/`whip_urls` 等技术字段）；点击好友在 `FriendDialog` 中按需读取服务发现并展示（仅服务，不含管理操作）；完整好友信息与管理（启停、策略方案、`reconnect`/`disconnect`、删除）在 `/friends/` 页面；创建好友的 `identity_private`/`identity_public` 由服务端 hook 生成
 - 好友服务访问地址按 `http://<service>.<alias>.we.localhost:<端口>` 拼接（端口取接口返回的当前本机服务端口），`@` 主页反代配置不出现在 well-known 服务列表中
 - 服务访问地址按 `http://<name>.we-net.localhost:7799` 展示，`@` 表示主页服务并提示其反代 `we.localhost`
 
