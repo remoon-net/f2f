@@ -182,10 +182,10 @@
 					{#each filteredFriends as friend (friend.id)}
 						{@const busy = busyFriendID === friend.id}
 						<li
-							class="flex flex-wrap items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 dark:border-slate-800 dark:bg-slate-950/40"
+							class="grid grid-cols-5 items-center gap-1.5 rounded-lg border border-slate-200 bg-slate-50 px-3 py-3 dark:border-slate-800 dark:bg-slate-950/40 sm:flex sm:flex-wrap sm:gap-3 sm:px-4"
 						>
-							<div class="flex min-w-0 flex-1 items-center gap-3 text-left">
-								<span class="min-w-0">
+							<div class="col-span-3 row-start-1 min-w-0 text-left sm:col-auto sm:row-auto sm:flex-1">
+								<span class="block min-w-0">
 									<span class="flex items-center gap-2">
 										<span class="truncate font-mono text-sm font-semibold text-slate-900 dark:text-slate-100">
 											{friend.alias}
@@ -199,48 +199,50 @@
 									{/if}
 								</span>
 							</div>
-							<div
-								class="flex flex-wrap items-center gap-2"
+							<Button
+								size="sm"
+								class="col-span-2 col-start-1 row-start-2 whitespace-nowrap sm:col-auto sm:row-auto"
+								disabled={busyFriendID !== null}
+								onclick={() => (servicesFriendID = friend.id)}
 							>
-								<Button
-									size="sm"
+								查看服务
+							</Button>
+							<span
+								class="col-span-2 col-start-4 row-start-1 flex items-center justify-end gap-1.5 text-xs text-slate-500 dark:text-slate-400 sm:col-auto sm:row-auto sm:justify-start"
+							>
+								启用
+								<Switch
+									checked={friend.enabled}
+									ariaLabel={`启用好友 ${friend.alias}`}
 									disabled={busyFriendID !== null}
-									onclick={() => (servicesFriendID = friend.id)}
-								>
-									查看服务
-								</Button>
-								<span class="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
-									启用
-									<Switch
-										checked={friend.enabled}
-										ariaLabel={`启用好友 ${friend.alias}`}
-										disabled={busyFriendID !== null}
-										onchange={(next) => void setFriendEnabled(friend, next)}
-									/>
-								</span>
-								<Button
-									size="sm"
-									disabled={busyFriendID !== null}
-									onclick={() => void triggerFriendAction(friend, 'reconnect')}
-								>
-									重连
-								</Button>
-								<Button
-									size="sm"
-									disabled={busyFriendID !== null}
-									onclick={() => void triggerFriendAction(friend, 'disconnect')}
-								>
-									断开
-								</Button>
-								<Button
-									size="sm"
-									variant="primary"
-									disabled={busy}
-									onclick={() => (selectedFriendID = friend.id)}
-								>
-									管理
-								</Button>
-							</div>
+									onchange={(next) => void setFriendEnabled(friend, next)}
+								/>
+							</span>
+							<Button
+								size="sm"
+								class="col-start-3 row-start-2 whitespace-nowrap sm:col-auto sm:row-auto"
+								disabled={busyFriendID !== null}
+								onclick={() => void triggerFriendAction(friend, 'reconnect')}
+							>
+								重连
+							</Button>
+							<Button
+								size="sm"
+								class="col-start-4 row-start-2 whitespace-nowrap sm:col-auto sm:row-auto"
+								disabled={busyFriendID !== null}
+								onclick={() => void triggerFriendAction(friend, 'disconnect')}
+							>
+								断开
+							</Button>
+							<Button
+								size="sm"
+								variant="primary"
+								class="col-start-5 row-start-2 whitespace-nowrap sm:col-auto sm:row-auto"
+								disabled={busy}
+								onclick={() => (selectedFriendID = friend.id)}
+							>
+								管理
+							</Button>
 						</li>
 					{/each}
 				</ul>
