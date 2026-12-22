@@ -162,6 +162,10 @@
 		return new Date(item.expires_at).getTime() <= clock;
 	}
 
+	function displayCode(item: PairInviteResponse): string {
+		return item.code && !isExpired(item) ? item.code : '------';
+	}
+
 	function profileLabel(profileID: string): string {
 		const profile =
 			data.profiles.find((item) => item.id === profileID) ??
@@ -284,7 +288,7 @@
 								<span
 									class="font-mono text-2xl font-bold tracking-[0.25em] text-brand-700 dark:text-brand-200 sm:text-3xl"
 								>
-									{item.code}
+									{displayCode(item)}
 								</span>
 								<button
 									type="button"

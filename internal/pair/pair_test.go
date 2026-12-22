@@ -127,6 +127,31 @@ func TestManagerInviteExpiryAndRegenerate(t *testing.T) {
 	}
 }
 
+func TestManagerRestoreWithoutCode(t *testing.T) {
+	m := NewManager()
+	inv, err := m.Restore("f1", "secret", "bob")
+	if err != nil {
+		t.Fatalf("Restore: %v", err)
+	}
+	if inv.Code != "" || !inv.Expired(time.Now()) || inv.FriendID != "f1" || inv.Alias != "bob" {
+		t.Fatalf("restored invite = %+v", inv)
+	}
+	regen, err := m.RegenerateCode("f1")
+	if err != nil {
+		t.Fatalf("RegenerateCode: %v", err)
+	}
+	if len(regen.Code) != CodeLength {
+		t.Fatalf("regenerated code = %q", regen.Code)
+	}
+	existing, err := m.Restore("f1", "secret", "bob")
+	if err != nil {
+		t.Fatalf("Restore existing: %v", err)
+	}
+	if existing.Code != regen.Code || !existing.ExpiresAt.Equal(regen.ExpiresAt) {
+		t.Fatalf("Restore replaced existing invite = %+v, want %+v", existing, regen)
+	}
+}
+
 func TestLinkRoundTrip(t *testing.T) {
 	pub := strings.Repeat("ab", 32)
 	payload := LinkPayload{

@@ -202,7 +202,7 @@ func (s *Service) syncPendingInvites() {
 }
 
 func (s *Service) ensureInviteForFriend(f store.Friend) (Invite, error) {
-	inv, err := s.manager.Ensure(f.ID, f.PairingCode, f.Alias)
+	inv, err := s.manager.Restore(f.ID, f.PairingCode, f.Alias)
 	if err != nil {
 		return Invite{}, err
 	}

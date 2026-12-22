@@ -748,7 +748,7 @@ func TestListInvitesRebuildsPendingAndRegenerateCode(t *testing.T) {
 	}
 	rebuilt := list.Items[0]
 	if rebuilt.InviteID != inv.InviteID || rebuilt.Alias != "bob" || rebuilt.DisplayName != "Bob" ||
-		rebuilt.Link != inv.Link || rebuilt.Code == "" || rebuilt.Profile != "" {
+		rebuilt.Link != inv.Link || rebuilt.Code != "" || !rebuilt.ExpiresAt.IsZero() || rebuilt.Profile != "" {
 		t.Fatalf("rebuilt invite = %+v, original = %+v", rebuilt, inv)
 	}
 
@@ -759,6 +759,16 @@ func TestListInvitesRebuildsPendingAndRegenerateCode(t *testing.T) {
 	if regenerated.Code == rebuilt.Code || regenerated.Link != rebuilt.Link ||
 		regenerated.Alias != "bob" || !regenerated.ExpiresAt.After(time.Now()) {
 		t.Fatalf("regenerated invite = %+v, old = %+v", regenerated, rebuilt)
+	}
+
+	// The regenerated code is in memory only: another restart starts empty again.
+	restartedAgain := NewService(st, &fakeNode{peers: make(map[string]sdk.PeerConfig)}, &fakeRouter{})
+	list, err = restartedAgain.ListInvites()
+	if err != nil {
+		t.Fatalf("ListInvites after second restart: %v", err)
+	}
+	if len(list.Items) != 1 || list.Items[0].Code != "" {
+		t.Fatalf("invites after second restart = %+v", list.Items)
 	}
 
 	bPub := strings.Repeat("ab", 32)

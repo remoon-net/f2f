@@ -258,7 +258,8 @@ func (m *Manager) Delete(id string) {
 }
 
 // Ensure registers an invite for an existing pending friend if absent and
-// returns its snapshot. Existing invites keep their current code and expiry.
+// returns its snapshot, issuing a fresh 6-digit code and expiry on creation.
+// Existing invites keep their current code and expiry.
 func (m *Manager) Ensure(id, secret, alias string) (Invite, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -278,6 +279,25 @@ func (m *Manager) Ensure(id, secret, alias string) (Invite, error) {
 		ExpiresAt: now.Add(InviteTTL),
 		FriendID:  id,
 		Alias:     alias,
+	}
+	m.invites[id] = inv
+	return inv.snapshot(), nil
+}
+
+// Restore registers an invite for an existing pending friend if absent without
+// issuing a 6-digit code, so restored invites are expired until the user
+// regenerates a code on demand.
+func (m *Manager) Restore(id, secret, alias string) (Invite, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if inv, ok := m.invites[id]; ok {
+		return inv.snapshot(), nil
+	}
+	inv := &Invite{
+		ID:       id,
+		Secret:   secret,
+		FriendID: id,
+		Alias:    alias,
 	}
 	m.invites[id] = inv
 	return inv.snapshot(), nil

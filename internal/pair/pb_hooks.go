@@ -10,14 +10,17 @@ import (
 )
 
 // RegisterPocketBaseHooks wires the pairing flow into the friends collection
-// REST API: creating a record with do_action=pair starts a pending pairing,
-// pending records are enriched with their in-memory invite code/link, and
-// do_action=regenerate_code refreshes the 6-digit code.
+// REST API: creating a record with do_action=pair starts a pending pairing
+// with a fresh in-memory invite code, pending records are enriched with their
+// in-memory invite code/link, and do_action=regenerate_code refreshes the
+// 6-digit code. Invites restored after a restart start without a code until
+// the user regenerates one.
 func (s *Service) RegisterPocketBaseHooks(app core.App) {
 	if app == nil {
 		return
 	}
 	app.OnRecordCreateRequest(store.CollectionFriends).BindFunc(s.handleFriendCreateRequest)
+	app.OnRecordAfterCreateSuccess(store.CollectionFriends).BindFunc(s.handleFriendAfterCreate)
 	app.OnRecordEnrich(store.CollectionFriends).BindFunc(s.handleFriendEnrich)
 	app.OnRecordAfterDeleteSuccess(store.CollectionFriends).BindFunc(func(e *core.RecordEvent) error {
 		s.manager.Delete(e.Record.Id)
@@ -47,6 +50,16 @@ func (s *Service) handleFriendCreateRequest(e *core.RecordRequestEvent) error {
 	e.Record.Set("pairing_code", secret)
 	e.Record.Set("psk", "")
 	e.Record.Set("peer_public", "")
+	return e.Next()
+}
+
+func (s *Service) handleFriendAfterCreate(e *core.RecordEvent) error {
+	if e.Record.GetString("pairing_code") == "" || e.Record.GetString("peer_public") != "" || e.Record.GetString("psk") != "" {
+		return e.Next()
+	}
+	if _, err := s.manager.Ensure(e.Record.Id, e.Record.GetString("pairing_code"), e.Record.GetString("alias")); err != nil {
+		return err
+	}
 	return e.Next()
 }
 
