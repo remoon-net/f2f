@@ -8,7 +8,7 @@
 	import QrScannerDialog from '#lib/components/QrScannerDialog.svelte';
 	import Textarea from '#lib/components/Textarea.svelte';
 
-	let joinForm = $state({ link: '', code: '' });
+	let joinForm = $state({ link: '', code: '', alias: '', display_name: '' });
 	let joining = $state(false);
 	let joinError = $state<string | null>(null);
 	let joinFieldErrors = $state<Record<string, string>>({});
@@ -19,13 +19,24 @@
 		if (joining) {
 			return;
 		}
-		joining = true;
 		joinError = null;
 		joinFieldErrors = {};
+		const alias = joinForm.alias.trim();
+		if (!alias) {
+			joinFieldErrors = { alias: '请填写别名' };
+			return;
+		}
+		if (!/^[a-z0-9-]{1,32}$/.test(alias)) {
+			joinFieldErrors = { alias: '别名格式无效，需为小写字母、数字或 -，长度 1-32' };
+			return;
+		}
+		joining = true;
 		try {
 			const result = await joinPairInvite({
 				link: joinForm.link.trim(),
-				code: joinForm.code.trim()
+				code: joinForm.code.trim(),
+				alias,
+				display_name: joinForm.display_name.trim() || undefined
 			});
 			notifications.success(`已添加好友 ${result.friend.alias}`);
 			await goto('/');
@@ -42,7 +53,7 @@
 	}
 
 	function resetJoinForm() {
-		joinForm = { link: '', code: '' };
+		joinForm = { link: '', code: '', alias: '', display_name: '' };
 		joinError = null;
 		joinFieldErrors = {};
 	}
@@ -110,6 +121,47 @@
 		/>
 		<FieldError message={joinFieldErrors.code} />
 	</div>
+	<div class="grid gap-4 sm:grid-cols-2">
+		<div class="space-y-1.5">
+			<label
+				for="pair-join-alias"
+				class="block text-sm font-medium text-slate-800 dark:text-slate-200"
+			>
+				别名 <span class="text-rose-600 dark:text-rose-400">*</span>
+			</label>
+			<Input
+				id="pair-join-alias"
+				bind:value={joinForm.alias}
+				placeholder="alice"
+				disabled={joining}
+				invalid={Boolean(joinFieldErrors.alias)}
+				required
+				maxlength={32}
+			/>
+			<p class="text-xs text-slate-500">
+				小写字母、数字或 -，长度 1-32，对应 &lt;alias&gt;.we.localhost
+			</p>
+			<FieldError message={joinFieldErrors.alias} />
+		</div>
+		<div class="space-y-1.5">
+			<label
+				for="pair-join-display-name"
+				class="block text-sm font-medium text-slate-800 dark:text-slate-200"
+			>
+				显示名称
+			</label>
+			<Input
+				id="pair-join-display-name"
+				bind:value={joinForm.display_name}
+				placeholder="Alice"
+				disabled={joining}
+				invalid={Boolean(joinFieldErrors.display_name)}
+				maxlength={100}
+			/>
+			<p class="text-xs text-slate-500">可选，仅自己可见。</p>
+			<FieldError message={joinFieldErrors.display_name} />
+		</div>
+	</div>
 	{#if joinError && Object.keys(joinFieldErrors).length > 0}
 		<p class="text-sm text-rose-600 dark:text-rose-300" role="alert">{joinError}</p>
 	{/if}
@@ -119,7 +171,7 @@
 			variant="primary"
 			type="submit"
 			loading={joining}
-			disabled={!joinForm.link.trim() || !joinForm.code.trim()}
+			disabled={!joinForm.link.trim() || !joinForm.code.trim() || !joinForm.alias.trim()}
 		>
 			加入配对
 		</Button>

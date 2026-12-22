@@ -98,6 +98,7 @@ type InviteOptions struct {
 type JoinRequest struct {
 	Link        string   `json:"link"`
 	Code        string   `json:"code"`
+	Alias       string   `json:"alias,omitempty"`
 	DisplayName string   `json:"display_name,omitempty"`
 	WhipURLs    []string `json:"whip_urls,omitempty"`
 }
@@ -407,6 +408,23 @@ func (s *Service) Join(ctx context.Context, req JoinRequest) (JoinResponse, erro
 	if code == "" {
 		return JoinResponse{}, fmt.Errorf("%w: 缺少配对码", ErrInvalidInput)
 	}
+	alias := strings.TrimSpace(req.Alias)
+	if !aliasValidator.MatchString(alias) {
+		return JoinResponse{}, ErrInvalidAlias
+	}
+	displayName := strings.TrimSpace(req.DisplayName)
+	if utf8.RuneCountInString(displayName) > maxDisplayNameLen {
+		return JoinResponse{}, ErrInvalidName
+	}
+	friends, err := s.store.ListFriends()
+	if err != nil {
+		return JoinResponse{}, err
+	}
+	for _, f := range friends {
+		if f.Alias == alias {
+			return JoinResponse{}, ErrAliasTaken
+		}
+	}
 
 	whipURLs := cleanStringList(req.WhipURLs)
 	if len(whipURLs) == 0 {
@@ -418,10 +436,6 @@ func (s *Service) Join(ctx context.Context, req JoinRequest) (JoinResponse, erro
 	settings, err := s.store.GetSettings()
 	if err != nil {
 		return JoinResponse{}, err
-	}
-	displayName := strings.TrimSpace(req.DisplayName)
-	if displayName == "" {
-		displayName = settings.Name
 	}
 
 	priv, pub, err := store.GenerateIdentityKeyPair()
@@ -466,7 +480,7 @@ func (s *Service) Join(ctx context.Context, req JoinRequest) (JoinResponse, erro
 		InviteID:    link.ID,
 		Code:        code,
 		PublicKey:   pub,
-		DisplayName: displayName,
+		DisplayName: settings.Name,
 		WhipURLs:    whipURLs,
 	})
 	if err != nil {
@@ -502,21 +516,9 @@ func (s *Service) Join(ctx context.Context, req JoinRequest) (JoinResponse, erro
 	}
 
 	_ = s.node.RemovePeer(tempName)
-	friends, err := s.store.ListFriends()
-	if err != nil {
-		return JoinResponse{}, err
-	}
-	alias := DeriveAlias(link.Name, func(candidate string) bool {
-		for _, f := range friends {
-			if f.Alias == candidate {
-				return true
-			}
-		}
-		return false
-	})
 	created, err := s.store.CreatePairingFriend(store.PairingFriendInput{
 		Alias:           alias,
-		DisplayName:     link.Name,
+		DisplayName:     displayName,
 		IdentityPrivate: priv,
 		IdentityPublic:  pub,
 		PeerPublic:      link.PublicKey,
@@ -706,6 +708,12 @@ func errorData(err error) map[string]any {
 	var remote *RemoteError
 	if errors.As(err, &remote) && remote.Data != nil {
 		return remote.Data
+	}
+	switch {
+	case errors.Is(err, ErrInvalidAlias), errors.Is(err, ErrAliasTaken):
+		return map[string]any{"alias": publicErrorMessage(err)}
+	case errors.Is(err, ErrInvalidName):
+		return map[string]any{"display_name": publicErrorMessage(err)}
 	}
 	return nil
 }

@@ -198,13 +198,16 @@
 			</div>
 		</details>
 
-		<div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+		<div class="space-y-3">
 			<p class="text-xs text-slate-500">需要至少一个启用且填写了 whip 地址的 linker。</p>
 			<div class="flex justify-end gap-2">
-				<Button variant="ghost" disabled={creating} onclick={close}>取消</Button>
+				<Button variant="ghost" class="whitespace-nowrap" disabled={creating} onclick={close}>
+					取消
+				</Button>
 				<Button
 					variant="primary"
 					type="submit"
+					class="whitespace-nowrap"
 					loading={creating}
 					disabled={!form.alias.trim() || !form.profile}
 				>

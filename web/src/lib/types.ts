@@ -192,6 +192,7 @@ export interface PairFriendInfo {
 export interface PairJoinInput {
 	link: string;
 	code: string;
+	alias: string;
 	display_name?: string;
 	whip_urls?: string[];
 }

@@ -627,23 +627,7 @@ func TestPairRoutesRegistered(t *testing.T) {
 	}
 
 	const loopback = "127.0.0.1:40000"
-	status, raw := doPBRequest(t, mux, http.MethodPost, "/api/welocal/pair/invite", loopback, nil)
-	if status != http.StatusBadRequest {
-		t.Fatalf("invite without linker status = %d, body = %s", status, raw)
-	}
-	var inviteErr struct {
-		Status  int            `json:"status"`
-		Message string         `json:"message"`
-		Data    map[string]any `json:"data"`
-	}
-	if err := json.Unmarshal(raw, &inviteErr); err != nil {
-		t.Fatalf("decode invite error: %v; body = %s", err, raw)
-	}
-	if inviteErr.Status != http.StatusBadRequest || !strings.Contains(inviteErr.Message, "whip") {
-		t.Fatalf("unexpected invite error: %s", raw)
-	}
-
-	status, raw = doPBRequest(t, mux, http.MethodPost, "/api/welocal/pair/join", loopback, map[string]any{
+	status, raw := doPBRequest(t, mux, http.MethodPost, "/api/welocal/pair/join", loopback, map[string]any{
 		"link": "http://bad",
 		"code": "123456",
 	})

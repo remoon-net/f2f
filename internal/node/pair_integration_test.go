@@ -194,12 +194,13 @@ func TestPairingFlowAndTunnelInterop(t *testing.T) {
 	joinResp, err := b.pair.Join(context.Background(), pair.JoinRequest{
 		Link:        inv.Link,
 		Code:        inv.Code,
-		DisplayName: "Bob",
+		Alias:       "my-alice",
+		DisplayName: "My Alice",
 	})
 	if err != nil {
 		t.Fatalf("Join: %v", err)
 	}
-	if joinResp.Friend.Alias != "alice" || joinResp.Friend.DisplayName != "Alice" ||
+	if joinResp.Friend.Alias != "my-alice" || joinResp.Friend.DisplayName != "My Alice" ||
 		!joinResp.Friend.HasPSK || joinResp.Friend.Enabled != true {
 		t.Fatalf("join response friend = %+v", joinResp.Friend)
 	}
@@ -212,7 +213,7 @@ func TestPairingFlowAndTunnelInterop(t *testing.T) {
 		t.Fatalf("B friends = %+v", bFriends)
 	}
 	bf := bFriends[0]
-	if bf.Alias != "alice" || bf.DisplayName != "Alice" || bf.PairingCode != "" ||
+	if bf.Alias != "my-alice" || bf.DisplayName != "My Alice" || bf.PairingCode != "" ||
 		bf.PSK == "" || bf.PeerPublic == "" || !bf.Enabled {
 		t.Fatalf("B friend = %+v", bf)
 	}
@@ -244,10 +245,10 @@ func TestPairingFlowAndTunnelInterop(t *testing.T) {
 		}
 	}
 
-	if body := pollNodeGet(t, b.node, "home.alice.we.localhost", "/", http.StatusOK, 10*time.Second); body != "A|we.localhost|/" {
+	if body := pollNodeGet(t, b.node, "home.my-alice.we.localhost", "/", http.StatusOK, 10*time.Second); body != "A|we.localhost|/" {
 		t.Errorf("B->A home body = %q", body)
 	}
-	if body := pollNodeGet(t, b.node, "blog.alice.we.localhost", "/posts?x=1", http.StatusOK, 10*time.Second); body != "A|blog.we-net.localhost|/posts?x=1" {
+	if body := pollNodeGet(t, b.node, "blog.my-alice.we.localhost", "/posts?x=1", http.StatusOK, 10*time.Second); body != "A|blog.we-net.localhost|/posts?x=1" {
 		t.Errorf("B->A blog body = %q", body)
 	}
 	if body := pollNodeGet(t, a.node, "home.bob.we.localhost", "/hello", http.StatusOK, 10*time.Second); body != "B|we.localhost|/hello" {
@@ -270,7 +271,8 @@ func TestPairingJoinWithoutOwnWhipURLs(t *testing.T) {
 	if _, err := b.pair.Join(context.Background(), pair.JoinRequest{
 		Link:        inv.Link,
 		Code:        inv.Code,
-		DisplayName: "Bob",
+		Alias:       "my-alice",
+		DisplayName: "My Alice",
 	}); err != nil {
 		t.Fatalf("Join without local whip urls: %v", err)
 	}
@@ -281,7 +283,7 @@ func TestPairingJoinWithoutOwnWhipURLs(t *testing.T) {
 	if len(aFriends[0].WhipURLs) != 0 {
 		t.Fatalf("A friend whip_urls = %v, want empty", aFriends[0].WhipURLs)
 	}
-	if body := pollNodeGet(t, b.node, "home.alice.we.localhost", "/", http.StatusOK, 10*time.Second); body != "A|we.localhost|/" {
+	if body := pollNodeGet(t, b.node, "home.my-alice.we.localhost", "/", http.StatusOK, 10*time.Second); body != "A|we.localhost|/" {
 		t.Errorf("B->A home body = %q", body)
 	}
 	if body := pollNodeGet(t, a.node, "home.bob.we.localhost", "/hello", http.StatusOK, 10*time.Second); body != "B|we.localhost|/hello" {
@@ -309,7 +311,7 @@ func TestPairingFailureCases(t *testing.T) {
 	}
 	var lastErr error
 	for i := 0; i < 3; i++ {
-		_, lastErr = b.pair.Join(context.Background(), pair.JoinRequest{Link: inv.Link, Code: wrong})
+		_, lastErr = b.pair.Join(context.Background(), pair.JoinRequest{Link: inv.Link, Code: wrong, Alias: "alice"})
 		if lastErr == nil {
 			t.Fatalf("wrong code attempt %d succeeded", i+1)
 		}
@@ -334,14 +336,16 @@ func TestPairingFailureCases(t *testing.T) {
 	if _, err := b.pair.Join(context.Background(), pair.JoinRequest{
 		Link:        inv2.Link,
 		Code:        inv2.Code,
-		DisplayName: "Bob",
+		Alias:       "carol",
+		DisplayName: "Carol",
 	}); err != nil {
 		t.Fatalf("Join inv2: %v", err)
 	}
 	_, lastErr = b.pair.Join(context.Background(), pair.JoinRequest{
 		Link:        inv2.Link,
 		Code:        inv2.Code,
-		DisplayName: "Bob",
+		Alias:       "carol-2",
+		DisplayName: "Carol",
 	})
 	if lastErr == nil {
 		t.Fatal("reuse invite succeeded")
@@ -355,7 +359,7 @@ func TestPairingFailureCases(t *testing.T) {
 	}
 
 	// invalid link fails locally
-	if _, err := b.pair.Join(context.Background(), pair.JoinRequest{Link: "http://bad", Code: "123456"}); !errors.Is(err, pair.ErrInvalidLink) {
+	if _, err := b.pair.Join(context.Background(), pair.JoinRequest{Link: "http://bad", Code: "123456", Alias: "alice"}); !errors.Is(err, pair.ErrInvalidLink) {
 		t.Fatalf("invalid link err = %v, want ErrInvalidLink", err)
 	}
 }

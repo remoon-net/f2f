@@ -333,7 +333,7 @@ func TestJoinWithoutLocalWhipURLs(t *testing.T) {
 			Header:     http.Header{},
 		}, nil
 	}
-	_, err = svc.Join(context.Background(), JoinRequest{Link: link, Code: "123456"})
+	_, err = svc.Join(context.Background(), JoinRequest{Link: link, Code: "123456", Alias: "alice"})
 	var remote *RemoteError
 	if !errors.As(err, &remote) || remote.Status != http.StatusBadRequest {
 		t.Fatalf("Join err = %v, want RemoteError 400", err)
@@ -476,7 +476,7 @@ func TestServeJoinErrorMapping(t *testing.T) {
 			Header:     http.Header{},
 		}, nil
 	}
-	reqBody, _ := json.Marshal(JoinRequest{Link: inv.Link, Code: "123456"})
+	reqBody, _ := json.Marshal(JoinRequest{Link: inv.Link, Code: "123456", Alias: "alice"})
 	req := httptest.NewRequest(http.MethodPost, "/api/welocal/pair/join", bytes.NewReader(reqBody))
 	rec := httptest.NewRecorder()
 	svc.ServeJoin(rec, req)
@@ -492,6 +492,105 @@ func TestServeJoinErrorMapping(t *testing.T) {
 	}
 	if payload.Message != "配对码错误" || payload.Data["attempts_remaining"] != float64(2) {
 		t.Fatalf("ServeJoin error payload = %+v", payload)
+	}
+}
+
+func TestJoinStoresConfiguredAliasAndDisplayName(t *testing.T) {
+	svc, st, node, _ := newTestService(store.Linker{ID: "l1", Linker: "ws://link/1", Whip: "wss://whip/1"})
+	st.settings.Name = "Local Me"
+	link, err := FormatLink(LinkPayload{
+		Version:   LinkVersion,
+		ID:        "1234567890abcdef",
+		Name:      "Remote Alice",
+		PublicKey: strings.Repeat("ab", 32),
+		WhipURLs:  []string{"wss://whip/a"},
+		Secret:    "secret",
+	})
+	if err != nil {
+		t.Fatalf("FormatLink: %v", err)
+	}
+	var wire joinWireRequest
+	node.do = func(req *http.Request) (*http.Response, error) {
+		body, readErr := io.ReadAll(req.Body)
+		if readErr != nil {
+			return nil, readErr
+		}
+		if err := json.Unmarshal(body, &wire); err != nil {
+			return nil, err
+		}
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Body:       io.NopCloser(strings.NewReader(`{"psk":"` + strings.Repeat("cd", 32) + `"}`)),
+			Header:     http.Header{},
+		}, nil
+	}
+	resp, err := svc.Join(context.Background(), JoinRequest{
+		Link:        link,
+		Code:        "123456",
+		Alias:       "my-alice",
+		DisplayName: "My Alice",
+	})
+	if err != nil {
+		t.Fatalf("Join: %v", err)
+	}
+	if resp.Friend.Alias != "my-alice" || resp.Friend.DisplayName != "My Alice" {
+		t.Fatalf("join response friend = %+v", resp.Friend)
+	}
+	if len(st.friends) != 1 || st.friends[0].Alias != "my-alice" || st.friends[0].DisplayName != "My Alice" {
+		t.Fatalf("local friends = %+v", st.friends)
+	}
+	if wire.DisplayName != "Local Me" {
+		t.Fatalf("join wire display_name = %q, want local settings name", wire.DisplayName)
+	}
+}
+
+func TestJoinValidatesAliasAndDisplayName(t *testing.T) {
+	svc, st, node, _ := newTestService(store.Linker{ID: "l1", Linker: "ws://link/1", Whip: "wss://whip/1"})
+	st.friends = append(st.friends, store.Friend{ID: "f0", Alias: "taken"})
+	link, err := FormatLink(LinkPayload{
+		Version:   LinkVersion,
+		ID:        "1234567890abcdef",
+		Name:      "Alice",
+		PublicKey: strings.Repeat("ab", 32),
+		WhipURLs:  []string{"wss://whip/a"},
+		Secret:    "secret",
+	})
+	if err != nil {
+		t.Fatalf("FormatLink: %v", err)
+	}
+	cases := []struct {
+		name string
+		req  JoinRequest
+		want error
+	}{
+		{name: "missing alias", req: JoinRequest{Link: link, Code: "123456"}, want: ErrInvalidAlias},
+		{name: "invalid alias", req: JoinRequest{Link: link, Code: "123456", Alias: "Bad Alias"}, want: ErrInvalidAlias},
+		{name: "taken alias", req: JoinRequest{Link: link, Code: "123456", Alias: "taken"}, want: ErrAliasTaken},
+		{name: "long display name", req: JoinRequest{Link: link, Code: "123456", Alias: "alice", DisplayName: strings.Repeat("a", 101)}, want: ErrInvalidName},
+	}
+	for _, tc := range cases {
+		if _, err := svc.Join(context.Background(), tc.req); !errors.Is(err, tc.want) {
+			t.Fatalf("%s err = %v, want %v", tc.name, err, tc.want)
+		}
+	}
+	if len(node.peers) != 0 {
+		t.Fatalf("validation should not add peers: %+v", node.peers)
+	}
+
+	reqBody, _ := json.Marshal(JoinRequest{Link: link, Code: "123456", Alias: "Bad Alias"})
+	rec := httptest.NewRecorder()
+	svc.ServeJoin(rec, httptest.NewRequest(http.MethodPost, "/api/welocal/pair/join", bytes.NewReader(reqBody)))
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("ServeJoin invalid alias status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	var payload struct {
+		Data map[string]any `json:"data"`
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &payload); err != nil {
+		t.Fatal(err)
+	}
+	if payload.Data["alias"] == nil {
+		t.Fatalf("ServeJoin invalid alias data = %+v", payload.Data)
 	}
 }
 
