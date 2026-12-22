@@ -5,6 +5,7 @@ package main
 import (
 	_ "embed"
 	"log"
+	"path/filepath"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -19,7 +20,13 @@ var trayIcon []byte
 
 var tray *mygo.Tray
 
-func pocketBaseDataDir() (string, error) { return "", nil }
+func pocketBaseDataDir() (string, error) {
+	dir, err := mygo.App.Path(mygo.PathUserData)
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "pb_data"), nil
+}
 
 func setupPlatformUI(st *store.Store, settings *appSettings, service *localService) {
 	model := mobileui.NewModel(func() ([]mobileui.Entry, error) {

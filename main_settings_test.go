@@ -2,12 +2,27 @@ package main
 
 import (
 	"errors"
+	"path/filepath"
 	"testing"
 
 	"github.com/egoist/mygo"
 
 	"remoon.net/we/internal/userprefs"
 )
+
+func TestPocketBaseDataDirUsesUserData(t *testing.T) {
+	userData := t.TempDir()
+	mygo.App.SetPath(mygo.PathUserData, userData)
+	t.Cleanup(func() { mygo.App.SetPath(mygo.PathUserData, "") })
+
+	dir, err := pocketBaseDataDir()
+	if err != nil {
+		t.Fatalf("pocketBaseDataDir: %v", err)
+	}
+	if want := filepath.Join(userData, "pb_data"); dir != want {
+		t.Fatalf("pocketBaseDataDir = %q, want %q", dir, want)
+	}
+}
 
 func TestAppSettingsSetPortAppliesAndPersists(t *testing.T) {
 	mygo.App.SetPath(mygo.PathUserData, t.TempDir())

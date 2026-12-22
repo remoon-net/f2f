@@ -51,7 +51,7 @@ we-local 的桌面 GUI 前端：Go 单程序。内嵌 Caddy 作唯一路由前�
 - 双方 `whip_urls` 取自已启用 `linkers` 的 `whip` 字段；无法获取时给出明确错误
 
 ### 阶段 5：移动端（Android，已完成）
-- 同一主程序支持 Android（Go 构建标签区分桌面/移动）：手机上同样运行 PocketBase（零端口）、内嵌 Caddy（127.0.0.1:7799）与 we-local sdk；Android 数据目录使用 MyGo 用户数据目录（`PathUserData` 下 `pb_data`），桌面仍用 `./pb_data`
+- 同一主程序支持 Android（Go 构建标签区分桌面/移动）：手机上同样运行 PocketBase（零端口）、内嵌 Caddy（127.0.0.1:7799）与 we-local sdk；桌面与 Android 数据目录均使用 MyGo 用户数据目录（`PathUserData` 下 `pb_data`）
 - Android 上 PocketBase 的 SQLite 驱动改用 `github.com/mattn/go-sqlite3`（cgo，`no_default_driver` 构建标签 + `pocketbase.Config.DBConnect`）：PocketBase 默认的纯 Go 驱动 `modernc.org/libc v1.80.1` 在 linux/amd64 上直接调用 `SYS_lstat`/`SYS_stat`，被 Android seccomp 拦截导致启动崩溃（Waydroid x86_64 实测）；桌面端保持默认纯 Go 驱动
 - 移动端主页为 MyGo 原生 UI 入口列表，数据实时来自本机 store：管理页 `http://we-net.localhost:7799`、我的主页 `http://we.localhost:7799`、启用的好友主页 `http://<alias>.we.localhost:7799`、启用的服务 `http://<name>.we-net.localhost:7799`；点击用系统浏览器打开（`mygo.Shell.OpenExternal`）
 - 后台常驻：新增 Kotlin 原生模块 `modules/androidbg/` 启动 `specialUse` 类型前台服务（常驻通知），App 启动即持有，切到后台/系统浏览器后本地服务持续可用（不用 MyGo `Power.KeepRunning`，其仅约 3 分钟）
