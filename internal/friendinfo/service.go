@@ -59,12 +59,6 @@ func NewService(store Store, node TunnelNode, port func() int) *Service {
 	}
 }
 
-type Profile struct {
-	Title  string `json:"title"`
-	Bio    string `json:"bio"`
-	Avatar string `json:"avatar"`
-}
-
 type ServiceInfo struct {
 	Name        string `json:"name"`
 	Title       string `json:"title"`
@@ -73,15 +67,11 @@ type ServiceInfo struct {
 
 type wellKnown struct {
 	V        int           `json:"v"`
-	Name     string        `json:"name"`
-	Profile  Profile       `json:"profile"`
 	Services []ServiceInfo `json:"services"`
 }
 
 type servicesResponse struct {
 	Port     int           `json:"port"`
-	Name     string        `json:"name"`
-	Profile  Profile       `json:"profile"`
 	Services []ServiceInfo `json:"services"`
 }
 
@@ -186,8 +176,6 @@ func (s *Service) ServeServices(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, servicesResponse{
 		Port:     port,
-		Name:     info.Name,
-		Profile:  info.Profile,
 		Services: info.Services,
 	})
 }

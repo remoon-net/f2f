@@ -95,7 +95,9 @@ type Coordinator struct {
 	appliedLinkerStatus   map[string]string
 	linkStates            map[string]string
 
-	peerAccess map[string]map[string]struct{}
+	peerAccess       map[string]map[string]struct{}
+	peerProfiles     map[string]string
+	discoveryHandler func(profileID string, w http.ResponseWriter, r *http.Request)
 }
 
 func New(n SDKNode, st ConfigStore) *Coordinator {
@@ -139,6 +141,7 @@ func newCoordinator(n SDKNode, st ConfigStore, forwarder *ServiceForwarder) *Coo
 		appliedLinkerStatus:   make(map[string]string),
 		linkStates:            make(map[string]string),
 		peerAccess:            make(map[string]map[string]struct{}),
+		peerProfiles:          make(map[string]string),
 	}
 	return c
 }
@@ -350,6 +353,7 @@ func (c *Coordinator) syncPeersLocked(profiles []store.PolicyProfile) error {
 
 	profileConfigs := make(map[string]map[string]struct{}, len(profiles))
 	defaultAllowed := make(map[string]struct{})
+	defaultProfileID := ""
 	for _, p := range profiles {
 		allowed := make(map[string]struct{}, len(p.AllowedServices))
 		for _, name := range p.AllowedServices {
@@ -358,11 +362,13 @@ func (c *Coordinator) syncPeersLocked(profiles []store.PolicyProfile) error {
 		profileConfigs[p.ID] = allowed
 		if p.IsDefault {
 			defaultAllowed = allowed
+			defaultProfileID = p.ID
 		}
 	}
 
 	ips := peerIPsByFriend(friends)
 	peerAccess := make(map[string]map[string]struct{}, len(friends))
+	peerProfiles := make(map[string]string, len(friends))
 	existingIDs := make(map[string]struct{}, len(friends))
 	desired := make(map[string]sdk.PeerConfig, len(friends))
 	for _, f := range friends {
@@ -377,10 +383,12 @@ func (c *Coordinator) syncPeersLocked(profiles []store.PolicyProfile) error {
 			continue
 		}
 		profileID := ""
+		effectiveProfileID := defaultProfileID
 		allowed := defaultAllowed
 		if f.Profile != "" {
 			if p, ok := profileConfigs[f.Profile]; ok {
 				profileID = f.Profile
+				effectiveProfileID = f.Profile
 				allowed = p
 			}
 		}
@@ -392,6 +400,7 @@ func (c *Coordinator) syncPeersLocked(profiles []store.PolicyProfile) error {
 		cfg.IP = ip
 		desired[f.Alias] = cfg
 		peerAccess[ip] = allowed
+		peerProfiles[ip] = effectiveProfileID
 	}
 	for id := range c.disconnectedFriends {
 		if _, ok := existingIDs[id]; !ok {
@@ -455,6 +464,7 @@ func (c *Coordinator) syncPeersLocked(profiles []store.PolicyProfile) error {
 		c.appliedPeers[alias] = want
 	}
 	c.peerAccess = peerAccess
+	c.peerProfiles = peerProfiles
 	return nil
 }
 

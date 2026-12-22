@@ -193,8 +193,6 @@ func TestServeStatusesErrors(t *testing.T) {
 func TestServeServicesReturnsFriendServices(t *testing.T) {
 	node := &fakeNode{body: `{
 		"v": 1,
-		"name": "alice",
-		"profile": {"title": "Alice", "bio": "hi", "avatar": ""},
 		"services": [
 			{"name": "blog", "title": "博客", "description": "我的博客"},
 			{"name": "docs", "title": "", "description": ""}
@@ -212,8 +210,14 @@ func TestServeServicesReturnsFriendServices(t *testing.T) {
 	if got := node.req.URL.String(); got != "http://home.alice.we.localhost/.well-known/we-local.json" {
 		t.Fatalf("tunnel URL = %q", got)
 	}
-	if payload["port"] != float64(7799) || payload["name"] != "alice" {
+	if payload["port"] != float64(7799) {
 		t.Fatalf("unexpected payload = %#v", payload)
+	}
+	if _, ok := payload["name"]; ok {
+		t.Fatalf("payload should not include name: %#v", payload)
+	}
+	if _, ok := payload["profile"]; ok {
+		t.Fatalf("payload should not include profile: %#v", payload)
 	}
 	services, ok := payload["services"].([]any)
 	if !ok || len(services) != 2 {
@@ -226,7 +230,7 @@ func TestServeServicesReturnsFriendServices(t *testing.T) {
 }
 
 func TestServeServicesNormalizesEmptyServices(t *testing.T) {
-	node := &fakeNode{body: `{"v":1,"name":"bob","services":null}`}
+	node := &fakeNode{body: `{"v":1,"services":null}`}
 	svc := NewService(&fakeStore{friend: &store.Friend{ID: "f2", Alias: "bob", Enabled: true}}, node, nil)
 
 	status, payload := serve(t, svc, "f2")

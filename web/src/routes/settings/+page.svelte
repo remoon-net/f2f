@@ -115,7 +115,7 @@
 	<header class="space-y-2">
 		<p class="text-xs font-medium uppercase tracking-widest text-brand-600 dark:text-brand-400">we-local</p>
 		<h1 class="text-2xl font-semibold tracking-tight sm:text-3xl">主页设置</h1>
-		<p class="text-sm text-slate-600 dark:text-slate-400">配置显示名称与个人资料，好友通过 well-known 发现你的主页。</p>
+		<p class="text-sm text-slate-600 dark:text-slate-400">配置显示名称与个人资料，用于展示你的主页。</p>
 	</header>
 
 	{#if data.loadError}
@@ -127,7 +127,7 @@
 		</Card>
 	{:else}
 		<div class="grid gap-6 xl:grid-cols-[minmax(0,1fr)_20rem]">
-			<Card title="个人资料" description="名称用于 well-known 发现，资料展示在主页。">
+			<Card title="个人资料" description="显示名称与个人资料展示在主页。">
 				<form class="space-y-5" onsubmit={save}>
 					{#if missingDefaultsError}
 						<p
@@ -147,7 +147,7 @@
 							invalid={Boolean(nameError)}
 							maxlength={100}
 						/>
-						<p class="text-xs text-slate-500">最多 100 个字符，显示在 well-known 的 name 字段</p>
+						<p class="text-xs text-slate-500">最多 100 个字符，用于主页展示</p>
 						<FieldError message={nameError} />
 					</div>
 

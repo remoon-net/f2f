@@ -35,8 +35,11 @@ func TestHomeDiscovery(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 		t.Fatal(err)
 	}
-	if got.V != 1 || got.Name != "alice" || got.Profile.Title != "Alice" {
+	if got.V != 1 || len(got.Services) != 0 {
 		t.Errorf("unexpected discovery payload: %+v", got)
+	}
+	if raw := rec.Body.String(); strings.Contains(raw, `"profile"`) || strings.Contains(raw, `"name"`) {
+		t.Errorf("discovery should not include name/profile: %s", raw)
 	}
 	if got.Services == nil || len(got.Services) != 0 {
 		t.Errorf("services = %#v, want empty array", got.Services)
@@ -119,7 +122,7 @@ func TestHomeDiscoveryReadsLiveData(t *testing.T) {
 	}
 
 	got := getDiscovery()
-	if got.Name != "alice" || got.Profile.Title != "Alice" || len(got.Services) != 1 || got.Services[0].Name != "blog" {
+	if got.V != 1 || len(got.Services) != 1 || got.Services[0].Name != "blog" {
 		t.Fatalf("unexpected discovery: %+v", got)
 	}
 
@@ -129,7 +132,7 @@ func TestHomeDiscoveryReadsLiveData(t *testing.T) {
 		Services: []ServiceInfo{{Name: "docs"}, {Name: "wiki"}},
 	}
 	got = getDiscovery()
-	if got.Name != "bob" || got.Profile.Title != "Bob" || got.Profile.Bio != "new bio" {
+	if got.V != 1 {
 		t.Fatalf("discovery did not reflect live update: %+v", got)
 	}
 	if len(got.Services) != 2 || got.Services[0].Name != "docs" || got.Services[1].Name != "wiki" {

@@ -10,6 +10,8 @@ import (
 	"remoon.net/we/internal/store"
 )
 
+const wellKnownPath = "/.well-known/we-local.json"
+
 func peerIPsByFriend(friends []store.Friend) map[string]string {
 	ordered := append([]store.Friend(nil), friends...)
 	sort.Slice(ordered, func(i, j int) bool { return ordered[i].ID < ordered[j].ID })
@@ -83,11 +85,41 @@ func (c *Coordinator) authorizeService(r *http.Request, serviceKey string) bool 
 	return ok
 }
 
+func (c *Coordinator) requestPeerProfile(r *http.Request) string {
+	ip := requestPeerIP(r.RemoteAddr)
+	if ip == "" {
+		return ""
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.peerProfiles[ip]
+}
+
+// SetDiscoveryHandler installs the profile-aware well-known handler used for
+// authenticated friend discovery requests.
+func (c *Coordinator) SetDiscoveryHandler(handler func(profileID string, w http.ResponseWriter, r *http.Request)) {
+	c.mu.Lock()
+	c.discoveryHandler = handler
+	c.mu.Unlock()
+}
+
+func (c *Coordinator) getDiscoveryHandler() func(profileID string, w http.ResponseWriter, r *http.Request) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.discoveryHandler
+}
+
 func (c *Coordinator) withServiceAccess(serviceKey string, next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !c.authorizeService(r, serviceKey) {
 			writeForwardError(w, http.StatusForbidden, "service_forbidden", "无权访问该服务")
 			return
+		}
+		if serviceKey == homeInboundService && r.URL.Path == wellKnownPath {
+			if handler := c.getDiscoveryHandler(); handler != nil {
+				handler(c.requestPeerProfile(r), w, r)
+				return
+			}
 		}
 		next.ServeHTTP(w, r)
 	})

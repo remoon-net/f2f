@@ -105,8 +105,6 @@ export interface FriendServiceInfo {
 
 export interface FriendServicesResponse {
 	port: number;
-	name: string;
-	profile: Profile;
 	services: FriendServiceInfo[];
 }
 

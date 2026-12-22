@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	_ "embed"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -148,16 +149,23 @@ func run() error {
 	defer stopStatusPoll()
 	go pollLinkerStatus(statusCtx, coord)
 
+	homeInfo := newHomeInfoProvider(st)
+	coord.SetDiscoveryHandler(homeInfo.ServeDiscovery)
 	caddymod.SetRuntime(&caddymod.Runtime{
 		PB:     pbHandler,
 		Web:    webHandler,
 		Tunnel: newTunnelHandler(sdkNode),
-		Info:   newHomeInfoProvider(st),
+		Info: func() (caddymod.HomeInfo, error) {
+			return homeInfo.Info("")
+		},
 	})
 
 	routes := caddymod.NewServiceRouter(caddyfile, newServiceRouteProvider(st), port)
 	st.SetServiceConfigValidator(newServiceConfigValidator(caddyfile, routes.Port))
 	st.OnEvent(func(ev store.Event) error {
+		if ev.Collection == store.CollectionServices || ev.Collection == store.CollectionProfiles {
+			homeInfo.ClearDiscoveryCache()
+		}
 		if ev.Collection != store.CollectionServices {
 			return nil
 		}
@@ -226,40 +234,135 @@ func newServiceConfigValidator(base []byte, port func() int) store.ServiceConfig
 	}
 }
 
-// newHomeInfoProvider reads settings and enabled services from the store on
-// every request so well-known and homepage reflect changes immediately.
-func newHomeInfoProvider(st *store.Store) caddymod.HomeInfoProvider {
-	return func() (caddymod.HomeInfo, error) {
-		settings, err := st.GetSettings()
-		if err != nil {
-			return caddymod.HomeInfo{}, err
+type homeInfoStore interface {
+	GetSettings() (store.Settings, error)
+	ListEnabledServices() ([]store.Service, error)
+	ListProfiles() ([]store.PolicyProfile, error)
+}
+
+// homeInfoProvider reads settings live and caches the filtered service list
+// per profile for friend discovery requests.
+type homeInfoProvider struct {
+	store             homeInfoStore
+	mu                sync.Mutex
+	servicesByProfile map[string][]caddymod.ServiceInfo
+}
+
+func newHomeInfoProvider(st homeInfoStore) *homeInfoProvider {
+	return &homeInfoProvider{store: st}
+}
+
+func (p *homeInfoProvider) ClearDiscoveryCache() {
+	p.mu.Lock()
+	p.servicesByProfile = nil
+	p.mu.Unlock()
+}
+
+type discoveryDocument struct {
+	V        int                    `json:"v"`
+	Services []caddymod.ServiceInfo `json:"services"`
+}
+
+func (p *homeInfoProvider) ServeDiscovery(profileID string, w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet && r.Method != http.MethodHead {
+		w.Header().Set("Allow", "GET, HEAD")
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(http.StatusMethodNotAllowed)
+		_, _ = fmt.Fprint(w, `{"error":{"code":"method_not_allowed","message":"仅支持 GET"}}`)
+		return
+	}
+	services, err := p.discoveryServices(profileID)
+	if err != nil {
+		w.Header().Set("Content-Type", "application/json; charset=utf-8")
+		w.WriteHeader(http.StatusServiceUnavailable)
+		_, _ = fmt.Fprint(w, `{"error":{"code":"store_unavailable","message":"读取主页数据失败"}}`)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	if r.Method == http.MethodHead {
+		w.WriteHeader(http.StatusOK)
+		return
+	}
+	_ = json.NewEncoder(w).Encode(discoveryDocument{V: 1, Services: services})
+}
+
+func (p *homeInfoProvider) Info(profileID string) (caddymod.HomeInfo, error) {
+	settings, err := p.store.GetSettings()
+	if err != nil {
+		return caddymod.HomeInfo{}, err
+	}
+	services, err := p.discoveryServices(profileID)
+	if err != nil {
+		return caddymod.HomeInfo{}, err
+	}
+	return caddymod.HomeInfo{
+		Name: settings.Name,
+		Profile: caddymod.Profile{
+			Title:  settings.Profile.Title,
+			Bio:    settings.Profile.Bio,
+			Avatar: settings.Profile.Avatar,
+		},
+		Services: services,
+	}, nil
+}
+
+func (p *homeInfoProvider) discoveryServices(profileID string) ([]caddymod.ServiceInfo, error) {
+	p.mu.Lock()
+	if cached, ok := p.servicesByProfile[profileID]; ok {
+		p.mu.Unlock()
+		return append([]caddymod.ServiceInfo{}, cached...), nil
+	}
+	p.mu.Unlock()
+
+	enabled, err := p.store.ListEnabledServices()
+	if err != nil {
+		return nil, err
+	}
+	infos := make([]caddymod.ServiceInfo, 0, len(enabled))
+	for _, svc := range enabled {
+		// "@" 是主页反代配置，不是对外暴露的服务
+		if svc.Name == "@" {
+			continue
 		}
-		services, err := st.ListEnabledServices()
+		infos = append(infos, caddymod.ServiceInfo{
+			Name:        svc.Name,
+			Title:       svc.Title,
+			Description: svc.Description,
+		})
+	}
+	if profileID != "" {
+		profiles, err := p.store.ListProfiles()
 		if err != nil {
-			return caddymod.HomeInfo{}, err
+			return nil, err
 		}
-		infos := make([]caddymod.ServiceInfo, 0, len(services))
-		for _, svc := range services {
-			// "@" 是主页反代配置，不是对外暴露的服务
-			if svc.Name == "@" {
+		var allowed map[string]struct{}
+		for _, profile := range profiles {
+			if profile.ID != profileID {
 				continue
 			}
-			infos = append(infos, caddymod.ServiceInfo{
-				Name:        svc.Name,
-				Title:       svc.Title,
-				Description: svc.Description,
-			})
+			allowed = make(map[string]struct{}, len(profile.AllowedServices))
+			for _, name := range profile.AllowedServices {
+				allowed[name] = struct{}{}
+			}
+			break
 		}
-		return caddymod.HomeInfo{
-			Name: settings.Name,
-			Profile: caddymod.Profile{
-				Title:  settings.Profile.Title,
-				Bio:    settings.Profile.Bio,
-				Avatar: settings.Profile.Avatar,
-			},
-			Services: infos,
-		}, nil
+		filtered := make([]caddymod.ServiceInfo, 0, len(infos))
+		for _, info := range infos {
+			if _, ok := allowed[info.Name]; ok {
+				filtered = append(filtered, info)
+			}
+		}
+		infos = filtered
 	}
+
+	cached := append([]caddymod.ServiceInfo{}, infos...)
+	p.mu.Lock()
+	if p.servicesByProfile == nil {
+		p.servicesByProfile = make(map[string][]caddymod.ServiceInfo)
+	}
+	p.servicesByProfile[profileID] = cached
+	p.mu.Unlock()
+	return infos, nil
 }
 
 // localService controls the embedded Caddy front layer. Stopping it frees

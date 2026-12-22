@@ -346,18 +346,22 @@ func TestHomeDiscoveryReflectsStoreChanges(t *testing.T) {
 		t.Fatalf("installInitialSuperuser: %v", err)
 	}
 	mux := newLoopbackMux(t, app)
-	caddymod.SetRuntime(&caddymod.Runtime{Info: newHomeInfoProvider(st)})
+	homeInfo := newHomeInfoProvider(st)
+	st.OnEvent(func(ev store.Event) error {
+		if ev.Collection == store.CollectionServices || ev.Collection == store.CollectionProfiles {
+			homeInfo.ClearDiscoveryCache()
+		}
+		return nil
+	})
+	caddymod.SetRuntime(&caddymod.Runtime{Info: func() (caddymod.HomeInfo, error) {
+		return homeInfo.Info("")
+	}})
 	t.Cleanup(func() { caddymod.SetRuntime(nil) })
 
 	const loopback = "127.0.0.1:40000"
 
 	type discovery struct {
-		V       int    `json:"v"`
-		Name    string `json:"name"`
-		Profile struct {
-			Title string `json:"title"`
-			Bio   string `json:"bio"`
-		} `json:"profile"`
+		V        int `json:"v"`
 		Services []struct {
 			Name        string `json:"name"`
 			Title       string `json:"title"`
@@ -384,7 +388,7 @@ func TestHomeDiscoveryReflectsStoreChanges(t *testing.T) {
 	}
 
 	got, _ := getDiscovery()
-	if got.V != 1 || got.Name != "" || len(got.Services) != 0 {
+	if got.V != 1 || len(got.Services) != 0 {
 		t.Fatalf("initial discovery = %+v", got)
 	}
 
@@ -419,9 +423,12 @@ func TestHomeDiscoveryReflectsStoreChanges(t *testing.T) {
 		t.Fatalf("patch profile status = %d, body = %s", status, raw)
 	}
 
-	got, _ = getDiscovery()
-	if got.Name != "alice" || got.Profile.Title != "Alice" || got.Profile.Bio != "hi" {
+	got, text := getDiscovery()
+	if got.V != 1 || len(got.Services) != 0 {
 		t.Fatalf("discovery after settings patch = %+v", got)
+	}
+	if strings.Contains(text, `"name"`) || strings.Contains(text, `"profile"`) {
+		t.Fatalf("discovery leaks settings fields: %s", text)
 	}
 
 	createService := func(body map[string]any) {
@@ -445,7 +452,7 @@ func TestHomeDiscoveryReflectsStoreChanges(t *testing.T) {
 		t.Fatalf("patch @ service status = %d, body = %s", status, raw)
 	}
 
-	got, text := getDiscovery()
+	got, text = getDiscovery()
 	if len(got.Services) != 1 || got.Services[0].Name != "blog" || got.Services[0].Title != "博客" || got.Services[0].Description != "文章" {
 		t.Fatalf("services after create = %+v", got.Services)
 	}
@@ -463,6 +470,131 @@ func TestHomeDiscoveryReflectsStoreChanges(t *testing.T) {
 	body := rec.Body.String()
 	if rec.Code != http.StatusOK || !strings.Contains(body, "<title>Alice</title>") || !strings.Contains(body, "<p>hi</p>") {
 		t.Errorf("homepage status = %d, body = %s", rec.Code, body)
+	}
+}
+
+type fakeHomeStore struct {
+	settings     store.Settings
+	services     []store.Service
+	profiles     []store.PolicyProfile
+	serviceCalls int
+}
+
+func (s *fakeHomeStore) GetSettings() (store.Settings, error) { return s.settings, nil }
+
+func (s *fakeHomeStore) ListEnabledServices() ([]store.Service, error) {
+	s.serviceCalls++
+	out := make([]store.Service, 0, len(s.services))
+	for _, svc := range s.services {
+		if svc.Enabled {
+			out = append(out, svc)
+		}
+	}
+	return out, nil
+}
+
+func (s *fakeHomeStore) ListProfiles() ([]store.PolicyProfile, error) {
+	return append([]store.PolicyProfile(nil), s.profiles...), nil
+}
+
+func TestHomeInfoProviderFiltersAndCachesByProfile(t *testing.T) {
+	st := &fakeHomeStore{
+		settings: store.Settings{Name: "alice"},
+		services: []store.Service{
+			{Name: "@", Enabled: true},
+			{Name: "blog", Title: "博客", Enabled: true},
+			{Name: "docs", Enabled: true},
+			{Name: "off", Enabled: false},
+		},
+		profiles: []store.PolicyProfile{
+			{ID: "p-default", IsDefault: true, AllowedServices: []string{"@"}},
+			{ID: "p-blog", AllowedServices: []string{"@", "blog"}},
+		},
+	}
+	provider := newHomeInfoProvider(st)
+
+	all, err := provider.Info("")
+	if err != nil {
+		t.Fatalf("Info all: %v", err)
+	}
+	if len(all.Services) != 2 || all.Services[0].Name != "blog" || all.Services[1].Name != "docs" {
+		t.Fatalf("all services = %+v", all.Services)
+	}
+	if _, err := provider.Info(""); err != nil {
+		t.Fatalf("Info all cached: %v", err)
+	}
+	if st.serviceCalls != 1 {
+		t.Fatalf("service calls after cached read = %d, want 1", st.serviceCalls)
+	}
+
+	defaultProfile, err := provider.Info("p-default")
+	if err != nil {
+		t.Fatalf("Info default profile: %v", err)
+	}
+	if len(defaultProfile.Services) != 0 {
+		t.Fatalf("default profile services = %+v, want empty", defaultProfile.Services)
+	}
+	blogProfile, err := provider.Info("p-blog")
+	if err != nil {
+		t.Fatalf("Info blog profile: %v", err)
+	}
+	if len(blogProfile.Services) != 1 || blogProfile.Services[0].Name != "blog" {
+		t.Fatalf("blog profile services = %+v", blogProfile.Services)
+	}
+	callsAfterProfiles := st.serviceCalls
+	if _, err := provider.Info("p-blog"); err != nil {
+		t.Fatalf("Info blog cached: %v", err)
+	}
+	if st.serviceCalls != callsAfterProfiles {
+		t.Fatalf("cached profile read refetched services: %d -> %d", callsAfterProfiles, st.serviceCalls)
+	}
+
+	st.settings.Name = "bob"
+	updated, err := provider.Info("p-blog")
+	if err != nil {
+		t.Fatalf("Info after settings change: %v", err)
+	}
+	if updated.Name != "bob" {
+		t.Fatalf("settings not live: name = %q", updated.Name)
+	}
+	if st.serviceCalls != callsAfterProfiles {
+		t.Fatalf("settings change refetched services: %d -> %d", callsAfterProfiles, st.serviceCalls)
+	}
+
+	rec := httptest.NewRecorder()
+	provider.ServeDiscovery("p-blog", rec, httptest.NewRequest(http.MethodGet, "/.well-known/we-local.json", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("ServeDiscovery status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	var doc discoveryDocument
+	if err := json.Unmarshal(rec.Body.Bytes(), &doc); err != nil {
+		t.Fatalf("decode discovery: %v; body = %s", err, rec.Body.String())
+	}
+	if doc.V != 1 || len(doc.Services) != 1 || doc.Services[0].Name != "blog" {
+		t.Fatalf("discovery doc = %+v", doc)
+	}
+	if strings.Contains(rec.Body.String(), "name\">") || strings.Contains(rec.Body.String(), `"profile"`) {
+		t.Fatalf("discovery leaks settings fields: %s", rec.Body.String())
+	}
+
+	rec = httptest.NewRecorder()
+	provider.ServeDiscovery("p-blog", rec, httptest.NewRequest(http.MethodHead, "/.well-known/we-local.json", nil))
+	if rec.Code != http.StatusOK || rec.Body.Len() != 0 {
+		t.Fatalf("HEAD discovery = %d body=%q", rec.Code, rec.Body.String())
+	}
+
+	rec = httptest.NewRecorder()
+	provider.ServeDiscovery("p-blog", rec, httptest.NewRequest(http.MethodPost, "/.well-known/we-local.json", nil))
+	if rec.Code != http.StatusMethodNotAllowed {
+		t.Fatalf("POST discovery status = %d, want 405", rec.Code)
+	}
+
+	provider.ClearDiscoveryCache()
+	if _, err := provider.Info("p-blog"); err != nil {
+		t.Fatalf("Info after clear: %v", err)
+	}
+	if st.serviceCalls != callsAfterProfiles+1 {
+		t.Fatalf("service calls after clear = %d, want %d", st.serviceCalls, callsAfterProfiles+1)
 	}
 }
 

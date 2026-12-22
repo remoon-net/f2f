@@ -170,3 +170,59 @@ func TestCoordinatorMissingProfileFallsBackToDefault(t *testing.T) {
 		t.Fatalf("blog status = %d, want 403; body=%s", rec.Code, rec.Body.String())
 	}
 }
+
+func TestCoordinatorServesDiscoveryByPeerIP(t *testing.T) {
+	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = w.Write([]byte("forwarded"))
+	}))
+	t.Cleanup(upstream.Close)
+
+	alice := testFriend("f-alice", "alice")
+	alice.Profile = "p-blog"
+	bob := testFriend("f-bob", "bob")
+	fs := &fakeStore{
+		friends: []store.Friend{alice, bob},
+		profiles: []store.PolicyProfile{
+			{ID: "p-default", Name: "默认", IsDefault: true, AllowedServices: []string{"@"}},
+			{ID: "p-blog", Name: "博客", AllowedServices: []string{"@", "blog"}},
+		},
+		services: []store.Service{{Name: "@", Enabled: true}, {Name: "blog", Enabled: true}},
+	}
+	fn := &fakeNode{}
+	c := newCoordinator(fn, fs, NewServiceForwarder(upstream.Listener.Addr().String()))
+	var gotProfile, gotPath string
+	c.SetDiscoveryHandler(func(profileID string, w http.ResponseWriter, r *http.Request) {
+		gotProfile = profileID
+		gotPath = r.URL.Path
+		_, _ = w.Write([]byte("discovery:" + profileID))
+	})
+	if err := c.Sync(); err != nil {
+		t.Fatalf("Sync: %v", err)
+	}
+	handlers := fn.serviceSnapshot()[0]
+	ips := peerIPsByFriend(fs.friends)
+
+	request := func(friendID, path string) string {
+		t.Helper()
+		req := httptest.NewRequest(http.MethodGet, "http://we.localhost"+path, nil)
+		req.RemoteAddr = ips[friendID] + ":0"
+		rec := httptest.NewRecorder()
+		handlers["home"].ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%s status = %d, body = %s", path, rec.Code, rec.Body.String())
+		}
+		return rec.Body.String()
+	}
+	if got := request("f-alice", "/.well-known/we-local.json"); got != "discovery:p-blog" {
+		t.Fatalf("alice discovery = %q, want profile p-blog", got)
+	}
+	if gotPath != "/.well-known/we-local.json" {
+		t.Fatalf("discovery path = %q", gotPath)
+	}
+	if got := request("f-bob", "/.well-known/we-local.json"); got != "discovery:p-default" || gotProfile != "p-default" {
+		t.Fatalf("bob discovery = %q profile = %q, want p-default", got, gotProfile)
+	}
+	if got := request("f-alice", "/"); got != "forwarded" {
+		t.Fatalf("homepage request = %q, want forwarded", got)
+	}
+}
