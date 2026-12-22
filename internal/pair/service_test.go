@@ -283,6 +283,70 @@ func TestInternalJoinSuccessAndReuse(t *testing.T) {
 	}
 }
 
+func TestInternalJoinAllowsEmptyWhipURLs(t *testing.T) {
+	svc, st, _, _ := newTestService(store.Linker{ID: "l1", Linker: "ws://link/1", Whip: "wss://whip/1"})
+	inv, err := svc.CreateInvite()
+	if err != nil {
+		t.Fatalf("CreateInvite: %v", err)
+	}
+	bPub := strings.Repeat("ab", 32)
+	if err := st.fromManager(svc, inv.InviteID, bPub); err != nil {
+		t.Fatal(err)
+	}
+
+	rec := httptest.NewRecorder()
+	svc.handleInternalJoin(rec, joinInternalRequest(t, joinWireRequest{
+		InviteID:    inv.InviteID,
+		Code:        inv.Code,
+		PublicKey:   bPub,
+		DisplayName: "Bob",
+	}))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("join status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	if len(st.friends) != 1 || len(st.friends[0].WhipURLs) != 0 {
+		t.Fatalf("completed friend = %+v, want empty whip_urls", st.friends)
+	}
+}
+
+func TestJoinWithoutLocalWhipURLs(t *testing.T) {
+	svc, _, node, _ := newTestService()
+	link, err := FormatLink(LinkPayload{
+		Version:   LinkVersion,
+		ID:        "1234567890abcdef",
+		Name:      "Alice",
+		PublicKey: strings.Repeat("ab", 32),
+		WhipURLs:  []string{"wss://whip/a"},
+		Secret:    "secret",
+	})
+	if err != nil {
+		t.Fatalf("FormatLink: %v", err)
+	}
+	var wire joinWireRequest
+	node.do = func(req *http.Request) (*http.Response, error) {
+		body, readErr := io.ReadAll(req.Body)
+		if readErr != nil {
+			return nil, readErr
+		}
+		if err := json.Unmarshal(body, &wire); err != nil {
+			return nil, err
+		}
+		return &http.Response{
+			StatusCode: http.StatusBadRequest,
+			Body:       io.NopCloser(strings.NewReader(`{"status":400,"message":"配对码错误"}`)),
+			Header:     http.Header{},
+		}, nil
+	}
+	_, err = svc.Join(context.Background(), JoinRequest{Link: link, Code: "123456"})
+	var remote *RemoteError
+	if !errors.As(err, &remote) || remote.Status != http.StatusBadRequest {
+		t.Fatalf("Join err = %v, want RemoteError 400", err)
+	}
+	if len(wire.WhipURLs) != 0 {
+		t.Fatalf("join wire whip_urls = %v, want empty", wire.WhipURLs)
+	}
+}
+
 func TestInternalJoinExpiredCleanup(t *testing.T) {
 	svc, st, _, _ := newTestService(store.Linker{ID: "l1", Linker: "ws://link/1", Whip: "wss://whip/1"})
 	now := time.Date(2026, 12, 19, 0, 0, 0, 0, time.UTC)

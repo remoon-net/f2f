@@ -48,7 +48,8 @@ we-local 的桌面 GUI 前端：Go 单程序。内嵌 Caddy 作唯一路由前�
 - 邀请状态放内存（invite_id、secret、6 位码、过期时间、尝试次数）；`friends.peer_public` 改为可选（配对期间为空，配对成功回写）
 - 新增配对 HTTP 接口：`POST /api/welocal/pair/invite`、`POST /api/welocal/pair/join`（注册在 PocketBase Router，沿用 JSON 错误结构）
 - 前端好友页增加配对入口：生成邀请（复制链接、二维码、6 位码、过期提示）与加入邀请（粘贴链接 + 输入 6 位码）；二维码使用前端 npm `qrcode` 依赖
-- 双方 `whip_urls` 取自已启用 `linkers` 的 `whip` 字段；无法获取时给出明确错误
+- 生成邀请的 A 端 `whip_urls` 取自已启用 `linkers` 的 `whip` 字段，无法获取时给出明确错误（B 需要用它拨号 A）；加入的 B 端 `whip_urls` 可选（缺省取本机启用 linkers 的 `whip`，可为空），为空时由 B 主动连接 A，A 复用该隧道双向访问 B
+- we-local sdk 支持单条隧道双向复用：出站 session 也接受对端请求（`ManagerConfig.OnSession`），网关的 friend session source 优先使用活跃入站 session、否则走本机出站 manager；无 `whip_urls` 的 peer 仍可接收并复用入站连接；peer 既无出站 manager 又无活跃入站 session 时立即返回 `ErrPeerNotConnected`，tunnel handler 返回 502 `friend_offline`「好友未连接」
 
 ### 阶段 5：移动端（Android，已完成）
 - 同一主程序支持 Android（Go 构建标签区分桌面/移动）：手机上同样运行 PocketBase（零端口）、内嵌 Caddy（127.0.0.1:7799）与 we-local sdk；桌面与 Android 数据目录均使用 MyGo 用户数据目录（`PathUserData` 下 `pb_data`）
@@ -260,11 +261,12 @@ DELETE /api/collections/linkers/records/{id}
   - `PeerConfig` 增加 `Pairing bool`；`Pairing=true` 时 `Dial.PeerPublic` 可为空、`Dial.PairingCode` 必填
   - 入站握手（`acceptConfigFor` 的 verify）在配对模式下跳过 `PeerPublic` 比对，仅校验配对码；通过后记录对端 static
   - `Node` 在握手成功后把对端 static 回写为该 peer 的 `PeerPublic`，并触发 `OnPaired(name, peerPublic)` 回调；非配对模式路径不变
+  - 单条隧道双向复用：出站 manager 建立 session 后通过 `ManagerConfig.OnSession` 通知 `Node` 在该 session 上接受并服务对端请求；网关 friend session source 优先使用活跃入站 session，无出站 manager 的 peer 复用对端拨入的入站 session，两者都无时立即返回 `ErrPeerNotConnected`
 - 邀请链接格式：`we-local://pair?d=<base64url(JSON)>`，JSON 字段：`v`（1）、`id`（invite_id）、`name`（A 显示名）、`public_key`（A 关系公钥 hex）、`whip_urls`（A 的出站拨号地址列表）、`secret`（base64url 握手 secret/配对码）；6 位确认码只保存在 A 的邀请状态与界面展示，不写入链接
 - `POST /api/welocal/pair/invite`：生成邀请并创建 A 的 `friends` 记录（A 长期身份、`peer_public` 空、`pairing_code=secret`、占位 alias），以配对模式 `AddPeer`，返回 `{invite_id, link, code, expires_at}`；A 需存在启用且带 `whip` 的 linker，否则返回 400
 - B 解析链接后生成自己的长期 X25519 身份，`AddPeer`（B 长期身份、`PeerPublic`=A 公钥、`PairingCode`=secret、`WhipURLs`=邀请中的 A whip_urls），经隧道调用 A 的 `_pair` service
-- `POST /api/welocal/pair/join`：请求 `{link, code, display_name?, whip_urls?}`（`whip_urls` 缺省取本机启用 linkers 的 `whip`）；成功返回 `{friend}`（或好友公开字段）并写入本机 friends；错误沿用 PB 风格 `{"status","message","data"}`
-- A 收到加入请求后：校验 invite_id/6 位码/过期/尝试次数；以 sdk 握手回写的 B 公钥为准（与请求体公钥一致性比对）生成 PSK 并写入 friends（`peer_public`=B 公钥、`psk`、alias、`display_name`、`whip_urls`、清空 `pairing_code`），返回 PSK；双方 alias 由对方显示名生成（冲突自动加后缀，缺省 `friend`）
+- `POST /api/welocal/pair/join`：请求 `{link, code, display_name?, whip_urls?}`（`whip_urls` 缺省取本机启用 linkers 的 `whip`，可为空）；成功返回 `{friend}`（或好友公开字段）并写入本机 friends；错误沿用 PB 风格 `{"status","message","data"}`
+- A 收到加入请求后：校验 invite_id/6 位码/过期/尝试次数；以 sdk 握手回写的 B 公钥为准（与请求体公钥一致性比对）生成 PSK 并写入 friends（`peer_public`=B 公钥、`psk`、alias、`display_name`、`whip_urls`（可为空）、清空 `pairing_code`），返回 PSK；双方 alias 由对方显示名生成（冲突自动加后缀，缺省 `friend`）
 - 配对成功后由阶段 2 协调器同步 friends，双方以长期身份 + PSK 重连（非临时）；清理 `_pair` service 与邀请状态；邀请成功/过期/失败后不可重复使用
 
 ## 7. 未决问题

@@ -60,13 +60,15 @@ func newPairTestInstance(t *testing.T, marker string, linker *mockLinker, ep str
 		t.Fatalf("pair.Register: %v", err)
 	}
 
-	status, raw := doAPI(t, mux, token, http.MethodPost, "/api/collections/linkers/records", map[string]any{
-		"name":   ep,
-		"linker": linker.wsURL + "/api/salt/link/" + ep + "/token-" + ep,
-		"whip":   linker.wsURL + "/api/salt/whip/" + ep,
-	})
-	if status != http.StatusOK {
-		t.Fatalf("create linker status = %d, body = %s", status, raw)
+	if linker != nil {
+		status, raw := doAPI(t, mux, token, http.MethodPost, "/api/collections/linkers/records", map[string]any{
+			"name":   ep,
+			"linker": linker.wsURL + "/api/salt/link/" + ep + "/token-" + ep,
+			"whip":   linker.wsURL + "/api/salt/whip/" + ep,
+		})
+		if status != http.StatusOK {
+			t.Fatalf("create linker status = %d, body = %s", status, raw)
+		}
 	}
 	return &pairTestInstance{
 		app:    app,
@@ -244,6 +246,40 @@ func TestPairingFlowAndTunnelInterop(t *testing.T) {
 	}
 	if body := pollNodeGet(t, b.node, "blog.alice.we.localhost", "/posts?x=1", http.StatusOK, 10*time.Second); body != "A|blog.we-net.localhost|/posts?x=1" {
 		t.Errorf("B->A blog body = %q", body)
+	}
+	if body := pollNodeGet(t, a.node, "home.bob.we.localhost", "/hello", http.StatusOK, 10*time.Second); body != "B|we.localhost|/hello" {
+		t.Errorf("A->B home body = %q", body)
+	}
+}
+
+func TestPairingJoinWithoutOwnWhipURLs(t *testing.T) {
+	linker := newMockLinker(t)
+	a := newPairTestInstance(t, "A", linker, "ep-a")
+	b := newPairTestInstance(t, "B", nil, "")
+	a.setDisplayName(t, "Alice")
+	b.setDisplayName(t, "Bob")
+	linker.waitLink(t, "ep-a", 5*time.Second)
+
+	inv, err := a.pair.CreateInvite()
+	if err != nil {
+		t.Fatalf("CreateInvite: %v", err)
+	}
+	if _, err := b.pair.Join(context.Background(), pair.JoinRequest{
+		Link:        inv.Link,
+		Code:        inv.Code,
+		DisplayName: "Bob",
+	}); err != nil {
+		t.Fatalf("Join without local whip urls: %v", err)
+	}
+
+	aFriends := waitFriend(t, a, func(friends []store.Friend) bool {
+		return len(friends) == 1 && friends[0].Alias == "bob"
+	}, 3*time.Second)
+	if len(aFriends[0].WhipURLs) != 0 {
+		t.Fatalf("A friend whip_urls = %v, want empty", aFriends[0].WhipURLs)
+	}
+	if body := pollNodeGet(t, b.node, "home.alice.we.localhost", "/", http.StatusOK, 10*time.Second); body != "A|we.localhost|/" {
+		t.Errorf("B->A home body = %q", body)
 	}
 	if body := pollNodeGet(t, a.node, "home.bob.we.localhost", "/hello", http.StatusOK, 10*time.Second); body != "B|we.localhost|/hello" {
 		t.Errorf("A->B home body = %q", body)

@@ -658,6 +658,10 @@ func newTunnelHandler(node tunnelDoer) http.Handler {
 
 		resp, err := node.Do(outReq)
 		if err != nil {
+			if errors.Is(err, sdk.ErrPeerNotConnected) {
+				writeJSONError(w, http.StatusBadGateway, "friend_offline", "好友未连接")
+				return
+			}
 			writeJSONError(w, http.StatusBadGateway, "tunnel_unavailable", err.Error())
 			return
 		}

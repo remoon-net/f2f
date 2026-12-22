@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -18,6 +19,7 @@ import (
 	"ganigeorgiev.com/pocketbase/pocketbase/apis"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
 
+	"remoon.net/we-local/sdk"
 	"remoon.net/we/internal/caddymod"
 	"remoon.net/we/internal/friendinfo"
 	"remoon.net/we/internal/pair"
@@ -83,6 +85,22 @@ func TestTunnelHandlerReportsUnavailable(t *testing.T) {
 
 	if rec.Code != http.StatusBadGateway {
 		t.Fatalf("status = %d, want 502", rec.Code)
+	}
+}
+
+func TestTunnelHandlerReportsFriendOffline(t *testing.T) {
+	doer := &recordingDoer{err: fmt.Errorf("dial: %w", sdk.ErrPeerNotConnected)}
+	handler := newTunnelHandler(doer)
+
+	req := httptest.NewRequest(http.MethodGet, "http://blog.alice.we.localhost:7799/", nil)
+	rec := httptest.NewRecorder()
+	handler.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusBadGateway {
+		t.Fatalf("status = %d, want 502", rec.Code)
+	}
+	if body := rec.Body.String(); !strings.Contains(body, `"code":"friend_offline"`) || !strings.Contains(body, "好友未连接") {
+		t.Fatalf("body = %q, want friend_offline 好友未连接", body)
 	}
 }
 

@@ -286,9 +286,6 @@ func (s *Service) Join(ctx context.Context, req JoinRequest) (JoinResponse, erro
 			return JoinResponse{}, err
 		}
 	}
-	if len(whipURLs) == 0 {
-		return JoinResponse{}, ErrNoWhipURLs
-	}
 	settings, err := s.store.GetSettings()
 	if err != nil {
 		return JoinResponse{}, err
@@ -448,10 +445,6 @@ func (s *Service) handleInternalJoin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	whipURLs := cleanStringList(req.WhipURLs)
-	if len(whipURLs) == 0 {
-		s.failJoinAfterResponse(w, r, req.InviteID, http.StatusBadRequest, "缺少 whip_urls", nil)
-		return
-	}
 	friend, err := s.store.FindFriend(verified.FriendID)
 	if err != nil {
 		s.failJoinAfterResponse(w, r, req.InviteID, http.StatusNotFound, "好友记录不存在", nil)
