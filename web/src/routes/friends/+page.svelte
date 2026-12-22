@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { invalidate } from '$app/navigation';
+	import { page } from '$app/state';
 	import { errorMessage, getFriendStatuses, runFriendAction, updateFriend } from '#lib/api.js';
 	import { notifications } from '#lib/notifications.svelte.js';
 	import type { FriendRecord, FriendStatusItem } from '#lib/types.js';
@@ -11,6 +12,7 @@
 	import FriendDialog from '#lib/components/FriendDialog.svelte';
 	import FriendManageDialog from '#lib/components/FriendManageDialog.svelte';
 	import FriendStatusBadge from '#lib/components/FriendStatusBadge.svelte';
+	import Input from '#lib/components/Input.svelte';
 	import Switch from '#lib/components/Switch.svelte';
 	import type { PageProps } from './$types';
 
@@ -20,6 +22,7 @@
 	let servicesFriendID = $state<string | null>(null);
 	let busyFriendID = $state<string | null>(null);
 	let liveStatuses = $state<FriendStatusItem[] | null>(null);
+	let query = $state(page.url.searchParams.get('q') ?? '');
 
 	const statusByID = $derived(
 		new Map((liveStatuses ?? data.friendStatuses ?? []).map((item) => [item.id, item.state]))
@@ -52,6 +55,10 @@
 	}
 
 	const visibleFriends = $derived(data.friends.filter((friend) => !isPendingPairingFriend(friend)));
+	const normalizedQuery = $derived(query.trim().toLowerCase());
+	const filteredFriends = $derived(
+		normalizedQuery ? visibleFriends.filter((friend) => matchesQuery(friend, normalizedQuery)) : visibleFriends
+	);
 	const selectedFriend = $derived(
 		selectedFriendID
 			? (visibleFriends.find((friend) => friend.id === selectedFriendID) ?? null)
@@ -65,6 +72,13 @@
 
 	function closeFriendDialog() {
 		selectedFriendID = null;
+	}
+
+	function matchesQuery(friend: FriendRecord, keyword: string): boolean {
+		return (
+			friend.alias.toLowerCase().includes(keyword) ||
+			(friend.display_name?.toLowerCase().includes(keyword) ?? false)
+		);
 	}
 
 	function closeServicesDialog() {
@@ -129,7 +143,25 @@
 			</div>
 		</Card>
 	{:else}
-		<Card title="好友列表" description={`共 ${visibleFriends.length} 位好友`}>
+		<Card
+			title="好友列表"
+			description={normalizedQuery
+				? `匹配 ${filteredFriends.length} / ${visibleFriends.length} 位好友`
+				: `共 ${visibleFriends.length} 位好友`}
+		>
+			{#snippet actions()}
+				{#if visibleFriends.length > 0}
+					<div class="w-full sm:w-64">
+						<label class="sr-only" for="friend-manage-search">搜索好友</label>
+						<Input
+							id="friend-manage-search"
+							type="search"
+							placeholder="搜索好友"
+							bind:value={query}
+						/>
+					</div>
+				{/if}
+			{/snippet}
 			{#if visibleFriends.length === 0}
 				<EmptyState title="还没有好友" description="添加好友或使用配对邀请后即可通过隧道访问彼此的主页与服务。">
 					{#snippet action()}
@@ -139,9 +171,15 @@
 						</div>
 					{/snippet}
 				</EmptyState>
+			{:else if filteredFriends.length === 0}
+				<EmptyState title="没有匹配的好友" description={`没有找到与「${query.trim()}」匹配的好友。`}>
+					{#snippet action()}
+						<Button onclick={() => (query = '')}>清空搜索</Button>
+					{/snippet}
+				</EmptyState>
 			{:else}
 				<ul class="space-y-2">
-					{#each visibleFriends as friend (friend.id)}
+					{#each filteredFriends as friend (friend.id)}
 						{@const busy = busyFriendID === friend.id}
 						<li
 							class="flex flex-wrap items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 dark:border-slate-800 dark:bg-slate-950/40"

@@ -9,12 +9,14 @@
 	import EmptyState from '#lib/components/EmptyState.svelte';
 	import FriendDialog from '#lib/components/FriendDialog.svelte';
 	import FriendStatusBadge from '#lib/components/FriendStatusBadge.svelte';
+	import Input from '#lib/components/Input.svelte';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 
 	let selectedFriendID = $state<string | null>(null);
 	let liveStatuses = $state<FriendStatusItem[] | null>(null);
+	let query = $state('');
 
 	const statusByID = $derived(
 		new Map((liveStatuses ?? data.friendStatuses ?? []).map((item) => [item.id, item.state]))
@@ -48,11 +50,22 @@
 
 	const realFriends = $derived(data.friends.filter((friend) => !isPendingPairingFriend(friend)));
 	const visibleFriends = $derived(realFriends.filter((friend) => friend.enabled));
+	const normalizedQuery = $derived(query.trim().toLowerCase());
+	const filteredFriends = $derived(
+		normalizedQuery ? visibleFriends.filter((friend) => matchesQuery(friend, normalizedQuery)) : visibleFriends
+	);
 	const selectedFriend = $derived(
 		selectedFriendID
 			? (visibleFriends.find((friend) => friend.id === selectedFriendID) ?? null)
 			: null
 	);
+
+	function matchesQuery(friend: FriendRecord, keyword: string): boolean {
+		return (
+			friend.alias.toLowerCase().includes(keyword) ||
+			(friend.display_name?.toLowerCase().includes(keyword) ?? false)
+		);
+	}
 
 	function closeFriendDialog() {
 		selectedFriendID = null;
@@ -85,7 +98,20 @@
 			</div>
 		</Card>
 	{:else}
-		<Card title="好友列表" description={`共 ${visibleFriends.length} 位好友`}>
+		<Card
+			title="好友列表"
+			description={normalizedQuery
+				? `匹配 ${filteredFriends.length} / ${visibleFriends.length} 位好友`
+				: `共 ${visibleFriends.length} 位好友`}
+		>
+			{#snippet actions()}
+				{#if visibleFriends.length > 0}
+					<div class="w-full sm:w-64">
+						<label class="sr-only" for="friends-search">搜索好友</label>
+						<Input id="friends-search" type="search" placeholder="搜索好友" bind:value={query} />
+					</div>
+				{/if}
+			{/snippet}
 			{#if visibleFriends.length === 0}
 				{#if realFriends.length === 0}
 					<EmptyState title="还没有好友" description="添加好友或使用配对邀请后即可通过隧道访问彼此的主页与服务。">
@@ -103,14 +129,22 @@
 						{/snippet}
 					</EmptyState>
 				{/if}
+			{:else if filteredFriends.length === 0}
+				<EmptyState title="没有匹配的好友" description={`没有找到与「${query.trim()}」匹配的好友。`}>
+					{#snippet action()}
+						<Button onclick={() => (query = '')}>清空搜索</Button>
+					{/snippet}
+				</EmptyState>
 			{:else}
 				<ul class="space-y-2">
-					{#each visibleFriends as friend (friend.id)}
-						<li>
+					{#each filteredFriends as friend (friend.id)}
+						<li
+							class="flex flex-wrap items-center gap-3 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 transition hover:border-brand-400 hover:bg-brand-500/5 dark:border-slate-800 dark:bg-slate-950/40"
+						>
 							<button
 								type="button"
 								onclick={() => (selectedFriendID = friend.id)}
-								class="flex w-full items-center justify-between gap-3 rounded-lg border border-slate-200 bg-slate-50 px-4 py-3 text-left transition hover:border-brand-400 hover:bg-brand-500/5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 dark:border-slate-800 dark:bg-slate-950/40"
+								class="flex min-w-0 flex-1 items-center gap-3 rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400"
 							>
 								<span class="min-w-0">
 									<span class="flex items-center gap-2">
@@ -125,10 +159,23 @@
 										</span>
 									{/if}
 								</span>
-								<span class="flex shrink-0 items-center gap-2">
-									<span class="text-xs text-brand-600 dark:text-brand-300">查看服务 →</span>
-								</span>
 							</button>
+							<span class="flex shrink-0 items-center gap-2">
+								<ButtonLink
+									size="sm"
+									href={`/friends/?q=${encodeURIComponent(friend.alias)}`}
+									ariaLabel={`在好友管理中查看 ${friend.alias}`}
+								>
+									好友管理
+								</ButtonLink>
+								<button
+									type="button"
+									onclick={() => (selectedFriendID = friend.id)}
+									class="rounded-lg px-2 py-1 text-xs font-medium text-brand-600 transition hover:bg-brand-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 dark:text-brand-300"
+								>
+									查看服务 →
+								</button>
+							</span>
 						</li>
 					{/each}
 				</ul>
