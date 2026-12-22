@@ -2,7 +2,7 @@
   "name": "we local",
   "slug": "we-local",
   "identifier": "net.remoon.we",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "copyright": "© 2026 ReMoon.net",
   "publisher": "ReMoon.net",
   "out": "dist",

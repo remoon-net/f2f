@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.3.0] - 2026-12-22
+
+- 添加: 配对加入方不再要求本端启用 linker whip；B 端无 `whip_urls` 时由 B 主动连接 A，A 复用该隧道双向访问 B；好友无可用连接时查看服务立即返回 502 `friend_offline`「好友未连接」
+- 添加: 连接器列表展示实际连接状态（已连接 / 连接失败 / 连接中 / 已停止 / 已禁用），每 2 秒轮询刷新；Whip URL 支持点击
+- 添加: `/.well-known/we-local.json` 按请求好友的有效 profile `allowed_services` 过滤并缓存（按 peer IP 识别，不附加额外请求头，services/profiles 变更时清空缓存）；`@` 主页服务也纳入 well-known，访问地址生成 `http://<alias>.we.localhost:<端口>`
+- 添加: 好友管理页新增「查看服务」入口；主页与好友管理列表支持按 alias/display_name 搜索过滤，主页条目可在查看服务左侧跳转好友管理并自动按该 alias 筛选
+- 变更: 传输策略通过 we-local SDK `profiles` 下发（`Node.SetProfiles`），好友通过 profile 引用有效策略；适配 we-local SDK 0.3.0
+- 变更: 移除 well-known 及好友服务接口中的 `name` / `profile` 字段
+- 修复: 源码目录运行（`go run .`）改用本目录 `./pb_data`，避免与安装版共用用户数据目录；支持 `WE_DATA_DIR` 覆盖
+- 变更: 安装包构建拆分为 `make linux` / `make windows`（`make packages` 仍同时构建两者）
+
 ## [0.2.1] - 2026-12-22
 
 - 修复: 安装版桌面端改用用户数据目录（`~/.config/we-local/pb_data`），解决 deb 安装到 `/opt` 后桌面快捷方式启动因 `pb_data` 无写权限失败的问题
