@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { errorMessage, getFriendServices } from '#lib/api.js';
-	import type { FriendRecord, FriendServiceInfo } from '#lib/types.js';
+	import { HOME_SERVICE_NAME, type FriendRecord, type FriendServiceInfo } from '#lib/types.js';
 	import Button from '#lib/components/Button.svelte';
 	import LoadingState from '#lib/components/LoadingState.svelte';
 
@@ -31,7 +31,17 @@
 
 	function friendServiceURL(friendAlias: string, name: string, servicePort: number): string {
 		const suffix = servicePort > 0 ? `:${servicePort}` : '';
+		if (name === HOME_SERVICE_NAME) {
+			return `http://${friendAlias}.we.localhost${suffix}`;
+		}
 		return `http://${name}.${friendAlias}.we.localhost${suffix}`;
+	}
+
+	function friendServiceTitle(service: FriendServiceInfo): string {
+		if (service.title) {
+			return service.title;
+		}
+		return service.name === HOME_SERVICE_NAME ? '主页' : service.name;
 	}
 
 	async function loadServices(target: FriendRecord) {
@@ -129,7 +139,7 @@
 								>
 									<span class="min-w-0">
 										<span class="block font-medium text-slate-900 dark:text-slate-100">
-											{service.title || service.name}
+											{friendServiceTitle(service)}
 										</span>
 										<span class="block text-xs text-slate-500">
 											<span class="font-mono">{service.name}</span>{#if service.description}<span>

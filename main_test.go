@@ -388,7 +388,7 @@ func TestHomeDiscoveryReflectsStoreChanges(t *testing.T) {
 	}
 
 	got, _ := getDiscovery()
-	if got.V != 1 || len(got.Services) != 0 {
+	if got.V != 1 || len(got.Services) != 1 || got.Services[0].Name != "@" || got.Services[0].Title != "主页" {
 		t.Fatalf("initial discovery = %+v", got)
 	}
 
@@ -424,11 +424,18 @@ func TestHomeDiscoveryReflectsStoreChanges(t *testing.T) {
 	}
 
 	got, text := getDiscovery()
-	if got.V != 1 || len(got.Services) != 0 {
+	if got.V != 1 || len(got.Services) != 1 || got.Services[0].Name != "@" {
 		t.Fatalf("discovery after settings patch = %+v", got)
 	}
-	if strings.Contains(text, `"name"`) || strings.Contains(text, `"profile"`) {
-		t.Fatalf("discovery leaks settings fields: %s", text)
+	var rawDiscovery map[string]any
+	if err := json.Unmarshal([]byte(text), &rawDiscovery); err != nil {
+		t.Fatalf("decode raw discovery: %v", err)
+	}
+	if _, ok := rawDiscovery["name"]; ok {
+		t.Fatalf("discovery leaks name: %s", text)
+	}
+	if _, ok := rawDiscovery["profile"]; ok {
+		t.Fatalf("discovery leaks profile: %s", text)
 	}
 
 	createService := func(body map[string]any) {
@@ -453,7 +460,8 @@ func TestHomeDiscoveryReflectsStoreChanges(t *testing.T) {
 	}
 
 	got, text = getDiscovery()
-	if len(got.Services) != 1 || got.Services[0].Name != "blog" || got.Services[0].Title != "博客" || got.Services[0].Description != "文章" {
+	if len(got.Services) != 2 || got.Services[0].Name != "@" || got.Services[0].Title != "主页" ||
+		got.Services[1].Name != "blog" || got.Services[1].Title != "博客" || got.Services[1].Description != "文章" {
 		t.Fatalf("services after create = %+v", got.Services)
 	}
 	if strings.Contains(text, "127.0.0.1") || strings.Contains(text, "upstream") {
@@ -517,7 +525,7 @@ func TestHomeInfoProviderFiltersAndCachesByProfile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Info all: %v", err)
 	}
-	if len(all.Services) != 2 || all.Services[0].Name != "blog" || all.Services[1].Name != "docs" {
+	if len(all.Services) != 3 || all.Services[0].Name != "@" || all.Services[1].Name != "blog" || all.Services[2].Name != "docs" {
 		t.Fatalf("all services = %+v", all.Services)
 	}
 	if _, err := provider.Info(""); err != nil {
@@ -531,14 +539,14 @@ func TestHomeInfoProviderFiltersAndCachesByProfile(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Info default profile: %v", err)
 	}
-	if len(defaultProfile.Services) != 0 {
-		t.Fatalf("default profile services = %+v, want empty", defaultProfile.Services)
+	if len(defaultProfile.Services) != 1 || defaultProfile.Services[0].Name != "@" {
+		t.Fatalf("default profile services = %+v, want homepage only", defaultProfile.Services)
 	}
 	blogProfile, err := provider.Info("p-blog")
 	if err != nil {
 		t.Fatalf("Info blog profile: %v", err)
 	}
-	if len(blogProfile.Services) != 1 || blogProfile.Services[0].Name != "blog" {
+	if len(blogProfile.Services) != 2 || blogProfile.Services[0].Name != "@" || blogProfile.Services[1].Name != "blog" {
 		t.Fatalf("blog profile services = %+v", blogProfile.Services)
 	}
 	callsAfterProfiles := st.serviceCalls
@@ -570,7 +578,7 @@ func TestHomeInfoProviderFiltersAndCachesByProfile(t *testing.T) {
 	if err := json.Unmarshal(rec.Body.Bytes(), &doc); err != nil {
 		t.Fatalf("decode discovery: %v; body = %s", err, rec.Body.String())
 	}
-	if doc.V != 1 || len(doc.Services) != 1 || doc.Services[0].Name != "blog" {
+	if doc.V != 1 || len(doc.Services) != 2 || doc.Services[0].Name != "@" || doc.Services[1].Name != "blog" {
 		t.Fatalf("discovery doc = %+v", doc)
 	}
 	if strings.Contains(rec.Body.String(), "name\">") || strings.Contains(rec.Body.String(), `"profile"`) {

@@ -320,10 +320,6 @@ func (p *homeInfoProvider) discoveryServices(profileID string) ([]caddymod.Servi
 	}
 	infos := make([]caddymod.ServiceInfo, 0, len(enabled))
 	for _, svc := range enabled {
-		// "@" 是主页反代配置，不是对外暴露的服务
-		if svc.Name == "@" {
-			continue
-		}
 		infos = append(infos, caddymod.ServiceInfo{
 			Name:        svc.Name,
 			Title:       svc.Title,

@@ -5,7 +5,8 @@
 	import ButtonLink from '#lib/components/ButtonLink.svelte';
 	import Card from '#lib/components/Card.svelte';
 	import LoadingState from '#lib/components/LoadingState.svelte';
-	import type { PageProps } from './$types';
+	import { HOME_SERVICE_NAME, type FriendServiceInfo } from '#lib/types.js';
+import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 
@@ -19,7 +20,17 @@
 
 	function friendServiceURL(friendAlias: string, name: string, port: number): string {
 		const suffix = port > 0 ? `:${port}` : '';
+		if (name === HOME_SERVICE_NAME) {
+			return `http://${friendAlias}.we.localhost${suffix}`;
+		}
 		return `http://${name}.${friendAlias}.we.localhost${suffix}`;
+	}
+
+	function friendServiceTitle(service: FriendServiceInfo): string {
+		if (service.title) {
+			return service.title;
+		}
+		return service.name === HOME_SERVICE_NAME ? '主页' : service.name;
 	}
 </script>
 
@@ -78,7 +89,7 @@
 								>
 									<span class="min-w-0">
 										<span class="block font-medium text-slate-900 dark:text-slate-100">
-											{service.title || service.name}
+											{friendServiceTitle(service)}
 										</span>
 										<span class="block text-xs text-slate-500">
 											<span class="font-mono">{service.name}</span>{#if service.description}<span>

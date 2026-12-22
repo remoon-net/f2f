@@ -33,7 +33,7 @@ we-local 的桌面 GUI 前端：Go 单程序。内嵌 Caddy 作唯一路由前�
 ### 阶段 3：管理面板（已完成）
 - `web/` 改为 SvelteKit SPA 模式（`prerender = true` + `ssr = false`，保持 `trailingSlash = 'always'`），客户端通过同源 `/api/collections/...` 走 PocketBase 内置 REST API；好友服务发现走只读接口 `GET /api/welocal/friends/{id}/services`（服务端经隧道读取好友 well-known）
 - 自研基础组件（按钮、输入、卡片、开关、确认对话框、字段错误、空态、加载、通知），响应式、键盘可操作；导航：主页 `/`（精简好友列表与弹窗服务）、好友 `/friends/`、策略方案 `/profiles/`、服务 `/services/`、连接器 `/linkers/`、设置 `/settings/`
-- 好友管理：首页 `/` 好友列表只展示已启用好友条目（alias/display_name，不展示完整密钥/连接详情）；点击好友弹出对话框加载其提供的服务（含加载/空/错误态，展示服务名/标题/描述与访问地址 `http://<service>.<alias>.we.localhost:<端口>`）；独立页面 `/friends/` 展示好友条目（列表内展示连接状态徽标并直接启用开关、`do_action=reconnect/disconnect`；首页 `/` 同样展示连接状态徽标，每 3 秒轮询刷新），点击好友弹出 `FriendManageDialog` 管理（可编辑 alias、display_name、Whip URLs、策略方案、按需连接，只读 identity_public，删除确认），不提供查看好友服务入口；`/friends/<alias>/services/` 保留为直达路由；添加好友表单（`/friends/new/`，alias、display_name、peer_public、psk/pairing_code 至少一个、profile、whip_urls、on_demand、enabled）；策略方案管理（`/profiles/`、`/profiles/new/`、`/profiles/[id]/edit/`：列表/新增/编辑/删除，默认 profile 不可删）；配对（`/friends/pair/invite/`、`/friends/pair/join/`）；PB 字段校验错误按字段展示
+- 好友管理：首页 `/` 好友列表只展示已启用好友条目（alias/display_name，不展示完整密钥/连接详情）；点击好友弹出对话框加载其提供的服务（含加载/空/错误态，展示服务名/标题/描述与访问地址 `http://<service>.<alias>.we.localhost:<端口>`）；独立页面 `/friends/` 展示好友条目（列表内展示连接状态徽标并直接启用开关、`do_action=reconnect/disconnect`；首页 `/` 同样展示连接状态徽标，每 3 秒轮询刷新），点击好友弹出 `FriendManageDialog` 管理（可编辑 alias、display_name、Whip URLs、策略方案、按需连接，只读 identity_public，删除确认），列表行提供「查看服务」入口弹出 `FriendDialog` 读取好友服务；`/friends/<alias>/services/` 保留为直达路由；添加好友表单（`/friends/new/`，alias、display_name、peer_public、psk/pairing_code 至少一个、profile、whip_urls、on_demand、enabled）；策略方案管理（`/profiles/`、`/profiles/new/`、`/profiles/[id]/edit/`：列表/新增/编辑/删除，默认 profile 不可删）；配对（`/friends/pair/invite/`、`/friends/pair/join/`）；PB 字段校验错误按字段展示
 - 页面内选项与子视图各有独立子路径（添加、配对邀请/加入、好友服务、服务新增/编辑、Linker 新增/编辑），支持刷新与浏览器后退/前进
 - 主页设置：settings 的 `name` 与 `profile`（title/bio/avatar）表单，PATCH KV 行
 - 服务管理：列表/新增/编辑/删除/启停；特殊 `@` 主页服务标注说明；显示访问地址 `http://<name>.we-net.localhost:7799`；支持 `do_action=reload`；支持 `caddyfile` 自定义配置声明（留空时默认 `reverse_proxy upstream`）
@@ -227,7 +227,7 @@ DELETE /api/collections/linkers/records/{id}
 - 鉴权：Go 中间件（PB `OnServe` 挂到 Router）识别本地 loopback 请求，自动注入首个 superuser 上下文以通过 collection API rules；`InstallFunc` 内创建初始 superuser（`admin@we-net.localhost` / `admin@we-net.localhost`）
 - 好友的 `identity_private` / `psk` 为 `hidden` 字段（非 superuser API 不返回；本地 loopback 自动 superuser 及 Admin UI 可见）；`has_psk` 供面板展示；POST 创建好友时经 PB `OnRecordCreateRequest` hook 服务端生成 per-peer X25519 密钥对（`identity_private` / `identity_public`）
 - 错误响应沿用 PB 默认结构 `{"status","message","data"}`：字段校验失败 400、记录未找到 404、唯一约束冲突 400（PB 行为）
-- `/.well-known/we-local.json`：只返回 `{v, services}`；`enabled=true` 的 services（按 `name` 排序）按请求好友的有效 profile `allowed_services` 过滤（本地请求无 profile 时返回全部启用服务，`@` 不出现）并按 profile 缓存过滤结果；入站好友请求在访问控制层直接按 peer IP 反查 profile 后响应（不附加额外请求头），services 或 profiles 变更时清空缓存
+- `/.well-known/we-local.json`：只返回 `{v, services}`；`enabled=true` 的 services（按 `name` 排序）按请求好友的有效 profile `allowed_services` 过滤（本地请求无 profile 时返回全部启用服务，包含 `@` 主页服务）并按 profile 缓存过滤结果；入站好友请求在访问控制层直接按 peer IP 反查 profile 后响应（不附加额外请求头），services 或 profiles 变更时清空缓存
 
 ### 配置生效（阶段 2）
 - sdk 映射：
@@ -252,7 +252,7 @@ DELETE /api/collections/linkers/records/{id}
 - `+layout.ts` 使用 `prerender = true` 与 `ssr = false`，数据在客户端通过同源 `/api/collections/...` 获取；页面数据在 `+page.ts` 的 `load` 中获取，跨页面复用数据放 `+layout.ts` 的 `load`（`(friends)/+layout.ts` 首页好友列表、`profiles/+layout.ts` 策略方案列表与服务列表、`services/+layout.ts` 服务列表、`linkers/+layout.ts` Linker 列表；`/friends/` 在 `+page.ts` 加载好友与策略方案，`/friends/new/` 在 `+page.ts` 加载策略方案）；变更后用 `invalidate('app:friends' | 'app:profiles' | 'app:services' | 'app:linkers' | 'app:settings' | 'app:friend-services')` 刷新；动态参数路由（`[alias]`、`[name]`、`[id]`）设置 `prerender = false`，`adapter-static` 配置 `fallback: '200.html'`，嵌入 Web Handler 对未命中的页面路径回退 `200.html`（静态资源缺失仍 404）；好友提供的服务通过 `GET /api/welocal/friends/{id}/services` 读取，沿用 loopback 自动 superuser
 - API 错误按 PB 默认结构 `{"status","message","data"}` 解析：`data` 中的字段错误映射到对应表单字段，`message` 作为整体错误提示
 - 首页好友列表保持精简（不展示 `identity_private`/`psk`/`identity_public`/`whip_urls` 等技术字段）；点击好友在 `FriendDialog` 中按需读取服务发现并展示；`/friends/` 页展示好友条目，点击在 `FriendManageDialog` 弹窗中管理（启停、策略方案、`reconnect`/`disconnect`、删除），不提供查看好友服务入口；创建好友的 `identity_private`/`identity_public` 由服务端 hook 生成
-- 好友服务访问地址按 `http://<service>.<alias>.we.localhost:<端口>` 拼接（端口取接口返回的当前本机服务端口），`@` 主页反代配置不出现在 well-known 服务列表中
+- 好友服务访问地址按 `http://<service>.<alias>.we.localhost:<端口>` 拼接（端口取接口返回的当前本机服务端口）；`@` 主页服务也出现在 well-known 服务列表中，其访问地址为 `http://<alias>.we.localhost:<端口>`
 - 服务访问地址按 `http://<name>.we-net.localhost:7799` 展示，`@` 表示主页服务并提示其反代 `we.localhost`
 
 ### 好友配对（阶段 4）

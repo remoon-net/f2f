@@ -8,6 +8,7 @@
 	import ButtonLink from '#lib/components/ButtonLink.svelte';
 	import Card from '#lib/components/Card.svelte';
 	import EmptyState from '#lib/components/EmptyState.svelte';
+	import FriendDialog from '#lib/components/FriendDialog.svelte';
 	import FriendManageDialog from '#lib/components/FriendManageDialog.svelte';
 	import FriendStatusBadge from '#lib/components/FriendStatusBadge.svelte';
 	import Switch from '#lib/components/Switch.svelte';
@@ -16,6 +17,7 @@
 	let { data }: PageProps = $props();
 
 	let selectedFriendID = $state<string | null>(null);
+	let servicesFriendID = $state<string | null>(null);
 	let busyFriendID = $state<string | null>(null);
 	let liveStatuses = $state<FriendStatusItem[] | null>(null);
 
@@ -55,9 +57,18 @@
 			? (visibleFriends.find((friend) => friend.id === selectedFriendID) ?? null)
 			: null
 	);
+	const servicesFriend = $derived(
+		servicesFriendID
+			? (visibleFriends.find((friend) => friend.id === servicesFriendID) ?? null)
+			: null
+	);
 
 	function closeFriendDialog() {
 		selectedFriendID = null;
+	}
+
+	function closeServicesDialog() {
+		servicesFriendID = null;
 	}
 
 	async function runFriendTask(friend: FriendRecord, task: () => Promise<void>) {
@@ -101,7 +112,7 @@
 		<div class="space-y-2">
 			<p class="text-xs font-medium uppercase tracking-widest text-brand-600 dark:text-brand-400">we-local</p>
 			<h1 class="text-2xl font-semibold tracking-tight sm:text-3xl">好友管理</h1>
-			<p class="text-sm text-slate-600 dark:text-slate-400">通过管理按钮弹窗编辑信息；在列表直接启用、重连或断开。</p>
+			<p class="text-sm text-slate-600 dark:text-slate-400">通过管理按钮弹窗编辑信息，点击查看服务弹窗读取好友服务；在列表直接启用、重连或断开。</p>
 		</div>
 		<div class="flex flex-wrap items-center gap-2">
 			<ButtonLink href="/">返回主页</ButtonLink>
@@ -153,6 +164,13 @@
 							<div
 								class="flex flex-wrap items-center gap-2"
 							>
+								<Button
+									size="sm"
+									disabled={busyFriendID !== null}
+									onclick={() => (servicesFriendID = friend.id)}
+								>
+									查看服务
+								</Button>
 								<span class="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
 									启用
 									<Switch
@@ -199,4 +217,8 @@
 		profiles={data.profiles}
 		onclose={closeFriendDialog}
 	/>
+{/if}
+
+{#if servicesFriend}
+	<FriendDialog friend={servicesFriend} onclose={closeServicesDialog} />
 {/if}
