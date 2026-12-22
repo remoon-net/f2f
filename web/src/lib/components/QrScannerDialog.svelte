@@ -248,39 +248,41 @@
 		event.preventDefault();
 		close();
 	}}
-	class="m-auto w-[min(30rem,calc(100vw-2rem))] rounded-xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-900/40 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:backdrop:bg-slate-950/70"
+	class="m-auto max-h-[calc(100dvh-1.5rem)] w-[min(30rem,calc(100vw-1.5rem))] overflow-hidden rounded-xl border border-slate-200 bg-white p-0 text-slate-900 shadow-2xl backdrop:bg-slate-900/40 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:backdrop:bg-slate-950/70"
 >
-	<div class="space-y-4 p-5">
-		<div class="space-y-1.5">
-			<h2 class="text-base font-semibold text-slate-900 dark:text-slate-100">扫描邀请二维码</h2>
-			<p class="text-sm text-slate-600 dark:text-slate-400">
-				将好友发来的邀请二维码对准摄像头，识别后自动填入邀请链接。6 位配对码仍需手动输入。
-			</p>
-		</div>
-
-		<div
-			class="relative flex aspect-video w-full items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-slate-900 text-center text-xs text-slate-300 dark:border-slate-700"
-		>
-			<video bind:this={video} class="h-full w-full object-cover" muted playsinline></video>
-			{#if cameraError}
-				<p class="absolute inset-0 flex items-center justify-center bg-slate-900/95 px-6">
-					{cameraError}
+	<div class="flex max-h-[calc(100dvh-1.5rem)] flex-col">
+		<div class="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-4 sm:p-5">
+			<div class="space-y-1.5">
+				<h2 class="text-base font-semibold text-slate-900 dark:text-slate-100">扫描邀请二维码</h2>
+				<p class="text-sm text-slate-600 dark:text-slate-400">
+					将好友发来的邀请二维码对准摄像头，识别后自动填入邀请链接。6 位配对码仍需手动输入。
 				</p>
-			{:else if scanning}
-				<span
-					class="pointer-events-none absolute inset-0 flex items-end justify-center bg-gradient-to-t from-slate-950/70 to-transparent pb-3"
-				>
-					正在识别二维码…
-				</span>
+			</div>
+
+			<div
+				class="relative flex aspect-video max-h-[45dvh] w-full items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-slate-900 text-center text-xs text-slate-300 dark:border-slate-700"
+			>
+				<video bind:this={video} class="h-full w-full object-cover" muted playsinline></video>
+				{#if cameraError}
+					<p class="absolute inset-0 flex items-center justify-center bg-slate-900/95 px-6">
+						{cameraError}
+					</p>
+				{:else if scanning}
+					<span
+						class="pointer-events-none absolute inset-0 flex items-end justify-center bg-gradient-to-t from-slate-950/70 to-transparent pb-3"
+					>
+						正在识别二维码…
+					</span>
+				{/if}
+			</div>
+
+			{#if scanHint}
+				<p class="text-sm text-amber-600 dark:text-amber-300" role="status">{scanHint}</p>
+			{/if}
+			{#if imageError}
+				<p class="text-sm text-rose-600 dark:text-rose-300" role="alert">{imageError}</p>
 			{/if}
 		</div>
-
-		{#if scanHint}
-			<p class="text-sm text-amber-600 dark:text-amber-300" role="status">{scanHint}</p>
-		{/if}
-		{#if imageError}
-			<p class="text-sm text-rose-600 dark:text-rose-300" role="alert">{imageError}</p>
-		{/if}
 
 		<canvas bind:this={canvas} class="hidden" aria-hidden="true"></canvas>
 		<input
@@ -291,7 +293,9 @@
 			onchange={handleFileChange}
 		/>
 
-		<div class="flex flex-wrap justify-end gap-2">
+		<div
+			class="flex flex-wrap justify-end gap-2 border-t border-slate-200 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] dark:border-slate-700 sm:px-5 sm:pb-4"
+		>
 			<Button onclick={() => fileInput?.click()}>选择二维码图片</Button>
 			<Button variant="ghost" onclick={close}>关闭</Button>
 		</div>
