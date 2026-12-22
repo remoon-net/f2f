@@ -44,6 +44,7 @@ type SDKNode interface {
 	AddPeer(sdk.PeerConfig) error
 	UpdatePeer(sdk.PeerConfig) error
 	RemovePeer(string) error
+	SetProfiles(map[string]sdk.Profile, string) error
 	SetDeviceOptions(sdk.DeviceOptions) error
 	SetLinkURLs([]string) error
 	SetServices(map[string]http.Handler) error
@@ -72,8 +73,10 @@ type Coordinator struct {
 	forwarder *ServiceForwarder
 	mu        sync.Mutex
 
-	stunApplied bool
-	lastSTUN    []string
+	deviceApplied         bool
+	profilesApplied       bool
+	appliedProfiles       map[string]sdk.Profile
+	appliedDefaultProfile string
 
 	appliedPeers map[string]sdk.PeerConfig
 
@@ -218,21 +221,30 @@ func (c *Coordinator) syncLocked() ([]linkerStatusUpdate, error) {
 	if err != nil {
 		return nil, err
 	}
+	profiles, err := c.store.ListProfiles()
+	if err != nil {
+		return nil, err
+	}
 	stun := append([]string{}, settings.StunURLs...)
-	direct := relay.DirectConfig{STUN: stun}
-	if !c.stunApplied || !slices.Equal(c.lastSTUN, stun) {
+	sdkProfiles, defaultProfile := buildSDKProfiles(profiles, stun)
+	if !c.profilesApplied || c.appliedDefaultProfile != defaultProfile || !reflect.DeepEqual(c.appliedProfiles, sdkProfiles) {
+		if err := c.node.SetProfiles(sdkProfiles, defaultProfile); err != nil {
+			return nil, err
+		}
+		c.appliedProfiles = sdkProfiles
+		c.appliedDefaultProfile = defaultProfile
+		c.profilesApplied = true
+	}
+	if !c.deviceApplied {
 		if err := c.node.SetDeviceOptions(sdk.DeviceOptions{
-			TransportMode: transportMode,
-			Direct:        direct,
-			Session:       tunnel.SessionConfig{IdleTimeout: sessionIdleTimeout},
+			Session: tunnel.SessionConfig{IdleTimeout: sessionIdleTimeout},
 		}); err != nil {
 			return nil, err
 		}
-		c.lastSTUN = stun
-		c.stunApplied = true
+		c.deviceApplied = true
 	}
 
-	if err := c.syncPeersLocked(direct); err != nil {
+	if err := c.syncPeersLocked(profiles); err != nil {
 		return nil, err
 	}
 	updates, err := c.syncLinkersLocked()
@@ -308,37 +320,45 @@ func (c *Coordinator) syncServicesLocked() error {
 	return nil
 }
 
-func (c *Coordinator) syncPeersLocked(direct relay.DirectConfig) error {
+func buildSDKProfiles(profiles []store.PolicyProfile, stun []string) (map[string]sdk.Profile, string) {
+	out := make(map[string]sdk.Profile, len(profiles))
+	defaultProfile := ""
+	for _, p := range profiles {
+		policy := p.DirectPolicy
+		if policy == "" {
+			policy = store.DirectPolicyAuto
+		}
+		out[p.ID] = sdk.Profile{
+			Direct: relay.DirectConfig{
+				STUN:   append([]string(nil), stun...),
+				Policy: relay.Policy(policy),
+			},
+			TransportMode: transportMode,
+		}
+		if p.IsDefault {
+			defaultProfile = p.ID
+		}
+	}
+	return out, defaultProfile
+}
+
+func (c *Coordinator) syncPeersLocked(profiles []store.PolicyProfile) error {
 	friends, err := c.store.ListFriends()
 	if err != nil {
 		return err
 	}
-	profiles, err := c.store.ListProfiles()
-	if err != nil {
-		return err
-	}
 
-	type profileAccess struct {
-		directPolicy string
-		allowed      map[string]struct{}
-	}
-	profileConfigs := make(map[string]profileAccess, len(profiles))
-	defaultProfile := profileAccess{allowed: make(map[string]struct{})}
-	defaultPolicy := ""
+	profileConfigs := make(map[string]map[string]struct{}, len(profiles))
+	defaultAllowed := make(map[string]struct{})
 	for _, p := range profiles {
 		allowed := make(map[string]struct{}, len(p.AllowedServices))
 		for _, name := range p.AllowedServices {
 			allowed[name] = struct{}{}
 		}
-		pa := profileAccess{directPolicy: p.DirectPolicy, allowed: allowed}
-		profileConfigs[p.ID] = pa
+		profileConfigs[p.ID] = allowed
 		if p.IsDefault {
-			defaultProfile = pa
-			defaultPolicy = p.DirectPolicy
+			defaultAllowed = allowed
 		}
-	}
-	if defaultPolicy == "" {
-		defaultPolicy = store.DirectPolicyAuto
 	}
 
 	ips := peerIPsByFriend(friends)
@@ -356,19 +376,15 @@ func (c *Coordinator) syncPeersLocked(direct relay.DirectConfig) error {
 			delete(c.forceReconnectFriends, f.ID)
 			continue
 		}
-		policy := defaultPolicy
-		allowed := defaultProfile.allowed
+		profileID := ""
+		allowed := defaultAllowed
 		if f.Profile != "" {
 			if p, ok := profileConfigs[f.Profile]; ok {
-				if p.directPolicy != "" {
-					policy = p.directPolicy
-				}
-				allowed = p.allowed
+				profileID = f.Profile
+				allowed = p
 			}
 		}
-		peerDirect := direct
-		peerDirect.Policy = relay.Policy(policy)
-		cfg, err := peerConfigFromFriend(f, peerDirect)
+		cfg, err := peerConfigFromFriend(f, profileID)
 		if err != nil {
 			return err
 		}
@@ -423,7 +439,7 @@ func (c *Coordinator) syncPeersLocked(direct relay.DirectConfig) error {
 			if reflect.DeepEqual(have, want) {
 				continue
 			}
-			if have.Direct.Policy != want.Direct.Policy || have.OnDemand != want.OnDemand {
+			if have.Profile != want.Profile || have.OnDemand != want.OnDemand {
 				if err := c.node.RemovePeer(alias); err != nil {
 					return err
 				}
@@ -564,7 +580,7 @@ func (c *Coordinator) linkerStatusLocked(rec store.Linker) string {
 	return LinkerStatusConnecting
 }
 
-func peerConfigFromFriend(f store.Friend, direct relay.DirectConfig) (sdk.PeerConfig, error) {
+func peerConfigFromFriend(f store.Friend, profile string) (sdk.PeerConfig, error) {
 	priv, err := decodeHex("identity_private", f.IdentityPrivate)
 	if err != nil {
 		return sdk.PeerConfig{}, err
@@ -583,9 +599,9 @@ func peerConfigFromFriend(f store.Friend, direct relay.DirectConfig) (sdk.PeerCo
 	}
 	pairing := f.PairingCode != "" && f.PeerPublic == ""
 	return sdk.PeerConfig{
-		Name:          f.Alias,
-		Pairing:       pairing,
-		TransportMode: transportMode,
+		Name:    f.Alias,
+		Profile: profile,
+		Pairing: pairing,
 		ManagerConfig: relay.ManagerConfig{
 			WhipURLs: append([]string(nil), f.WhipURLs...),
 			Dial: tunnel.DialConfig{
@@ -595,7 +611,6 @@ func peerConfigFromFriend(f store.Friend, direct relay.DirectConfig) (sdk.PeerCo
 				PairingCode: f.PairingCode,
 				Session:     tunnel.SessionConfig{IdleTimeout: sessionIdleTimeout},
 			},
-			Direct:   direct,
 			Offerer:  true,
 			OnDemand: f.OnDemand,
 		},

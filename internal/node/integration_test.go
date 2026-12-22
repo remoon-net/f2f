@@ -184,12 +184,18 @@ func TestCoordinatorStoreIntegration(t *testing.T) {
 	if status != http.StatusOK {
 		t.Fatalf("patch stun_urls status = %d, body = %s", status, raw)
 	}
-	_, updates, _, devices, _ := fn.snapshot()
-	if len(devices) != 1 || !reflect.DeepEqual(devices[0].Direct.STUN, []string{"stun:stun.example:3478"}) {
-		t.Fatalf("device options after stun patch = %+v", devices)
+	adds, updates, _, devices, _ := fn.snapshot()
+	if len(devices) != 0 || len(adds) != 0 || len(updates) != 0 {
+		t.Fatalf("stun patch made peer/device changes: adds=%+v updates=%+v devices=%+v", adds, updates, devices)
 	}
-	if len(updates) != 1 || updates[0].Name != "alice" || !reflect.DeepEqual(updates[0].Direct.STUN, []string{"stun:stun.example:3478"}) {
-		t.Fatalf("peer updates after stun patch = %+v", updates)
+	profiles, _, profileSetCnt := fn.profilesSnapshot()
+	if profileSetCnt != 1 {
+		t.Fatalf("profile sets after stun patch = %d", profileSetCnt)
+	}
+	for id, profile := range profiles {
+		if !reflect.DeepEqual(profile.Direct.STUN, []string{"stun:stun.example:3478"}) {
+			t.Fatalf("profile %q stun after patch = %+v", id, profile.Direct.STUN)
+		}
 	}
 
 	fn.reset()

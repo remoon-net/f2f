@@ -26,7 +26,6 @@ import (
 	"ganigeorgiev.com/pocketbase/pocketbase/tools/router"
 	"github.com/egoist/mygo"
 
-	"remoon.net/we-local/relay"
 	"remoon.net/we-local/sdk"
 	"remoon.net/we/internal/caddymod"
 	"remoon.net/we/internal/friendinfo"
@@ -622,12 +621,11 @@ func staticFileExists(buildFS fs.FS, urlPath string) bool {
 
 type emptyNodeConfig struct{}
 
-func (emptyNodeConfig) Domain() string             { return "we.localhost" }
-func (emptyNodeConfig) Direct() relay.DirectConfig { return relay.DirectConfig{} }
-func (emptyNodeConfig) Peers() []sdk.PeerConfig    { return nil }
-func (emptyNodeConfig) Device() (*sdk.DeviceConfig, bool) {
-	return nil, false
-}
+func (emptyNodeConfig) Domain() string                    { return "we.localhost" }
+func (emptyNodeConfig) Profiles() map[string]sdk.Profile  { return nil }
+func (emptyNodeConfig) DefaultProfile() string            { return "" }
+func (emptyNodeConfig) Peers() []sdk.PeerConfig           { return nil }
+func (emptyNodeConfig) Device() (*sdk.DeviceConfig, bool) { return nil, false }
 
 type tunnelDoer interface {
 	Do(*http.Request) (*http.Response, error)

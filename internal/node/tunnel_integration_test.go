@@ -25,8 +25,16 @@ import (
 
 type testSDKConfig struct{}
 
-func (testSDKConfig) Domain() string                    { return "we.localhost" }
-func (testSDKConfig) Direct() relay.DirectConfig        { return relay.DirectConfig{} }
+func (testSDKConfig) Domain() string { return "we.localhost" }
+func (testSDKConfig) Profiles() map[string]sdk.Profile {
+	return map[string]sdk.Profile{
+		"default": {
+			Direct:        relay.DirectConfig{Policy: relay.PolicyAuto},
+			TransportMode: sdk.DefaultTransportMode,
+		},
+	}
+}
+func (testSDKConfig) DefaultProfile() string            { return "default" }
 func (testSDKConfig) Peers() []sdk.PeerConfig           { return nil }
 func (testSDKConfig) Device() (*sdk.DeviceConfig, bool) { return nil, false }
 
