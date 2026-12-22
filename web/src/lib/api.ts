@@ -210,6 +210,10 @@ export async function regeneratePairInviteCode(inviteID: string): Promise<PairIn
 	return pairInviteFromFriend(record);
 }
 
+export function deletePairInvite(inviteID: string): Promise<void> {
+	return request<void>('DELETE', `${FRIENDS_URL}/${encodeURIComponent(inviteID)}`);
+}
+
 export function joinPairInvite(input: PairJoinInput): Promise<PairJoinResponse> {
 	return request<PairJoinResponse>('POST', PAIR_JOIN_URL, input);
 }

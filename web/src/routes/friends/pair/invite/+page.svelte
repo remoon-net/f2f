@@ -1,11 +1,12 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
 	import QRCode from 'qrcode';
-	import { errorMessage, listPairInvites, regeneratePairInviteCode } from '#lib/api.js';
+	import { deletePairInvite, errorMessage, listPairInvites, regeneratePairInviteCode } from '#lib/api.js';
 	import { directPolicyLabel } from '#lib/directPolicy.js';
 	import { notifications } from '#lib/notifications.svelte.js';
 	import type { PairInviteResponse } from '#lib/types.js';
 	import Button from '#lib/components/Button.svelte';
+	import ConfirmDialog from '#lib/components/ConfirmDialog.svelte';
 	import Input from '#lib/components/Input.svelte';
 	import PairCreateDialog from '#lib/components/PairCreateDialog.svelte';
 	import type { PageProps } from './$types';
@@ -20,10 +21,11 @@
 	const qrPending = new Set<string>();
 	let copyingID = $state<string | null>(null);
 	let regeneratingID = $state<string | null>(null);
+	let deleteTarget = $state<PairInviteResponse | null>(null);
+	let deleteDialogOpen = $state(false);
+	let deleting = $state(false);
 
-	const visibleInvites = $derived(
-		invites.slice().sort((a, b) => new Date(b.expires_at).getTime() - new Date(a.expires_at).getTime())
-	);
+	const visibleInvites = $derived(invites);
 
 	$effect(() => {
 		if (invites.length === 0) {
@@ -77,9 +79,10 @@
 		qrPending.add(item.invite_id);
 		try {
 			const url = await QRCode.toDataURL(item.link, {
-				width: 200,
-				margin: 1,
-				color: { dark: '#0f172a', light: '#ffffff' }
+				errorCorrectionLevel: 'L',
+				width: 512,
+				margin: 4,
+				color: { dark: '#000000', light: '#ffffff' }
 			});
 			qrImages = { ...qrImages, [item.invite_id]: url };
 		} catch {
@@ -110,6 +113,29 @@
 			notifications.error('复制失败，请手动选择链接复制');
 		} finally {
 			copyingID = null;
+		}
+	}
+
+	function requestDelete(item: PairInviteResponse) {
+		deleteTarget = item;
+		deleteDialogOpen = true;
+	}
+
+	async function confirmDelete() {
+		if (!deleteTarget || deleting) {
+			return;
+		}
+		deleting = true;
+		try {
+			await deletePairInvite(deleteTarget.invite_id);
+			invites = invites.filter((item) => item.invite_id !== deleteTarget?.invite_id);
+			deleteDialogOpen = false;
+			deleteTarget = null;
+			notifications.success('已删除待配对');
+		} catch (error) {
+			notifications.error(errorMessage(error));
+		} finally {
+			deleting = false;
 		}
 	}
 
@@ -158,14 +184,6 @@
 		return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
 	}
 
-	function expiresLabel(item: PairInviteResponse): string {
-		return new Date(item.expires_at).toLocaleTimeString('zh-CN', {
-			hour12: false,
-			hour: '2-digit',
-			minute: '2-digit',
-			second: '2-digit'
-		});
-	}
 </script>
 
 <div class="flex flex-wrap items-start justify-between gap-3">
@@ -194,116 +212,162 @@
 	{/if}
 
 	{#if visibleInvites.length > 0}
-		<ul class="space-y-3">
+		<ul class="grid gap-4 lg:grid-cols-2">
 			{#each visibleInvites as item (item.invite_id)}
 				{@const qr = qrImages[item.invite_id]}
 				<li
-					class="rounded-xl border border-slate-200 bg-white p-4 shadow-sm shadow-slate-900/5 dark:border-slate-800/80 dark:bg-slate-900/50 sm:p-5"
+					class="flex flex-col overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm shadow-slate-900/5 dark:border-slate-800/80 dark:bg-slate-900/50"
 				>
-					<div class="grid gap-4 md:grid-cols-[auto_minmax(0,1fr)] md:gap-6">
-						<div class="flex flex-col items-center gap-2">
-							{#if qr}
-								<img
-									src={qr}
-									alt="邀请二维码"
-									class="h-32 w-32 rounded-lg border border-slate-300 bg-white p-1 dark:border-slate-700"
-								/>
-							{:else if qr === ''}
-								<div
-									class="flex h-32 w-32 items-center justify-center rounded-lg border border-dashed border-slate-300 text-xs text-slate-500 dark:border-slate-700"
-								>
-									二维码不可用
-								</div>
-							{:else}
-								<div
-									class="flex h-32 w-32 items-center justify-center rounded-lg border border-dashed border-slate-300 text-xs text-slate-500 dark:border-slate-700"
-								>
-									生成二维码…
-								</div>
-							{/if}
-							<span class="text-xs text-slate-500">好友可扫码或粘贴链接</span>
-						</div>
-
-						<div class="min-w-0 space-y-4">
-							<div class="flex flex-wrap items-start justify-between gap-2">
-								<div class="min-w-0 space-y-0.5">
-									<h3 class="truncate font-mono text-base font-semibold text-slate-900 dark:text-slate-100">
-										{item.alias}
-									</h3>
-									{#if item.display_name}
-										<p class="truncate text-sm text-slate-600 dark:text-slate-400">
-											{item.display_name}
-										</p>
-									{/if}
-								</div>
+					<div class="min-w-0 flex-1 space-y-3 p-4">
+						<div class="flex items-start justify-between gap-2">
+							<div class="min-w-0">
+								<h3 class="truncate font-mono text-base font-semibold text-slate-900 dark:text-slate-100">
+									{item.alias}
+								</h3>
+								{#if item.display_name}
+									<p class="truncate text-xs text-slate-500">{item.display_name}</p>
+								{/if}
 								<span
-									class="rounded-full bg-slate-100 px-2.5 py-1 text-xs text-slate-600 dark:bg-slate-800 dark:text-slate-300"
+									class="mt-1.5 inline-flex max-w-full truncate rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600 dark:bg-slate-800 dark:text-slate-300"
 								>
 									策略方案：{profileLabel(item.profile)}
 								</span>
 							</div>
-
-							<dl class="grid gap-4 sm:grid-cols-2">
-								<div class="space-y-1">
-									<dt class="text-xs text-slate-500">6 位配对码</dt>
-									<dd class="flex flex-wrap items-center gap-2">
-										<span
-											class="font-mono text-2xl font-semibold tracking-[0.3em] text-brand-700 dark:text-brand-300"
-										>
-											{item.code}
-										</span>
-										<Button
-											size="sm"
-											onclick={() => void regenerateCode(item)}
-											loading={regeneratingID === item.invite_id}
-											disabled={regeneratingID !== null && regeneratingID !== item.invite_id}
-										>
-											重新生成配对码
-										</Button>
-									</dd>
-								</div>
-								<div class="space-y-1">
-									<dt class="text-xs text-slate-500">有效期</dt>
-									<dd
-										class="text-sm {isExpired(item)
-											? 'text-rose-600 dark:text-rose-300'
-											: 'text-slate-800 dark:text-slate-200'}"
-									>
-										{isExpired(item) ? '已过期' : `剩余 ${remainingLabel(item)}`}
-										<span class="mt-0.5 block text-xs text-slate-500">
-											到期时间 {expiresLabel(item)}
-										</span>
-									</dd>
-								</div>
-							</dl>
-
-							<div class="space-y-1.5">
-								<label
-									for={`pair-invite-link-${item.invite_id}`}
-									class="block text-sm font-medium text-slate-800 dark:text-slate-200"
+							<button
+								type="button"
+								aria-label="删除待配对"
+								title="删除待配对"
+								disabled={deleting}
+								onclick={() => requestDelete(item)}
+								class="-mt-1.5 -mr-1.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 disabled:cursor-not-allowed disabled:opacity-50 dark:text-slate-500 dark:hover:bg-rose-500/10 dark:hover:text-rose-300"
+							>
+								<svg
+									class="h-4 w-4"
+									viewBox="0 0 24 24"
+									fill="none"
+									stroke="currentColor"
+									stroke-width="1.8"
+									stroke-linecap="round"
+									stroke-linejoin="round"
+									aria-hidden="true"
 								>
-									邀请链接
-								</label>
-								<div class="flex gap-2">
-									<Input
-										id={`pair-invite-link-${item.invite_id}`}
-										value={item.link}
-										readonly
-										class="flex-1 font-mono text-xs"
-									/>
-									<Button
-										onclick={() => void copyInviteLink(item)}
-										loading={copyingID === item.invite_id}
-										disabled={copyingID !== null && copyingID !== item.invite_id}
-									>
-										复制
-									</Button>
-								</div>
-								<p class="text-xs text-slate-500">
-									请把链接与 6 位配对码分别发给好友；配对码不包含在链接中。
-								</p>
+									<path d="M3 6h18" />
+									<path d="M8 6V4h8v2" />
+									<path d="M19 6l-1 14H6L5 6" />
+									<path d="M10 11v6M14 11v6" />
+								</svg>
+							</button>
+						</div>
+
+						<div class="rounded-lg bg-brand-50/70 px-3 py-2.5 dark:bg-brand-950/40">
+							<div class="flex items-center justify-between gap-2">
+								<span class="text-[11px] font-medium text-brand-700/70 dark:text-brand-300/70">
+									6 位配对码
+								</span>
+								<span
+									class="inline-flex items-center gap-1 text-[11px] font-medium tabular-nums {isExpired(
+										item
+									)
+										? 'text-rose-600 dark:text-rose-300'
+										: 'text-brand-700/70 dark:text-brand-300/70'}"
+								>
+									<span
+										class="h-1.5 w-1.5 rounded-full {isExpired(item)
+											? 'bg-rose-500'
+											: 'bg-emerald-500'}"
+										aria-hidden="true"
+									></span>
+									{isExpired(item) ? '已过期' : remainingLabel(item)}
+								</span>
+							</div>
+							<div class="mt-1 flex items-center gap-2">
+								<span
+									class="font-mono text-2xl font-bold tracking-[0.25em] text-brand-700 dark:text-brand-200 sm:text-3xl"
+								>
+									{item.code}
+								</span>
+								<button
+									type="button"
+									aria-label="重新生成配对码"
+									title="重新生成配对码"
+									disabled={regeneratingID !== null}
+									onclick={() => void regenerateCode(item)}
+									class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-brand-700/60 transition hover:bg-brand-500/10 hover:text-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 disabled:cursor-not-allowed disabled:opacity-50 dark:text-brand-300/70 dark:hover:bg-brand-500/15 dark:hover:text-brand-200"
+								>
+									{#if regeneratingID === item.invite_id}
+										<span
+											class="h-3.5 w-3.5 animate-spin rounded-full border-2 border-current border-t-transparent"
+											aria-hidden="true"
+										></span>
+									{:else}
+										<svg
+											class="h-4 w-4"
+											viewBox="0 0 24 24"
+											fill="none"
+											stroke="currentColor"
+											stroke-width="1.8"
+											stroke-linecap="round"
+											stroke-linejoin="round"
+											aria-hidden="true"
+										>
+											<path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+											<path d="M3 3v5h5" />
+											<path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" />
+											<path d="M16 16h5v5" />
+										</svg>
+									{/if}
+								</button>
 							</div>
 						</div>
+
+						<div class="space-y-1">
+							<label
+								for={`pair-invite-link-${item.invite_id}`}
+								class="block text-xs font-medium text-slate-600 dark:text-slate-400"
+							>
+								邀请链接
+							</label>
+							<div class="flex gap-2">
+								<Input
+									id={`pair-invite-link-${item.invite_id}`}
+									value={item.link}
+									readonly
+									class="flex-1 font-mono text-xs"
+								/>
+								<Button
+									onclick={() => void copyInviteLink(item)}
+									loading={copyingID === item.invite_id}
+									disabled={copyingID !== null && copyingID !== item.invite_id}
+								>
+									复制
+								</Button>
+							</div>
+						</div>
+
+						<p class="text-[11px] leading-tight text-slate-500">
+							请把链接与 6 位配对码分别发给好友；配对码不包含在链接中。
+						</p>
+					</div>
+
+					<div
+						class="flex shrink-0 flex-col items-center justify-center gap-2 border-t border-dashed border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-950/30"
+					>
+						{#if qr}
+							<img src={qr} alt="邀请二维码" class="h-52 w-52 rounded-lg bg-white" />
+						{:else if qr === ''}
+							<div
+								class="flex h-52 w-52 items-center justify-center rounded-lg border border-dashed border-slate-300 text-center text-xs text-slate-500 dark:border-slate-700"
+							>
+								二维码不可用
+							</div>
+						{:else}
+							<div
+								class="flex h-52 w-52 items-center justify-center rounded-lg border border-dashed border-slate-300 text-center text-xs text-slate-500 dark:border-slate-700"
+							>
+								生成二维码…
+							</div>
+						{/if}
+						<span class="text-center text-xs text-slate-500">好友可扫码或粘贴链接</span>
 					</div>
 				</li>
 			{/each}
@@ -316,6 +380,22 @@
 		</p>
 	{/if}
 </section>
+
+<ConfirmDialog
+	bind:open={deleteDialogOpen}
+	title="删除待配对"
+	description={deleteTarget
+		? `确定删除待配对 ${deleteTarget.alias} 吗？该邀请链接与配对码将立即失效。`
+		: ''}
+	confirmLabel="删除"
+	loading={deleting}
+	onconfirm={() => void confirmDelete()}
+	onclose={() => {
+		if (!deleting) {
+			deleteTarget = null;
+		}
+	}}
+/>
 
 <PairCreateDialog
 	bind:open={createOpen}

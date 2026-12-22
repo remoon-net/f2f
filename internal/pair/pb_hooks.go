@@ -19,6 +19,10 @@ func (s *Service) RegisterPocketBaseHooks(app core.App) {
 	}
 	app.OnRecordCreateRequest(store.CollectionFriends).BindFunc(s.handleFriendCreateRequest)
 	app.OnRecordEnrich(store.CollectionFriends).BindFunc(s.handleFriendEnrich)
+	app.OnRecordAfterDeleteSuccess(store.CollectionFriends).BindFunc(func(e *core.RecordEvent) error {
+		s.manager.Delete(e.Record.Id)
+		return e.Next()
+	})
 	if s.store != nil {
 		s.store.OnAction(store.CollectionFriends, store.ActionRegenerateCode, func(recordID string) error {
 			if _, err := s.RegenerateInviteCode(recordID); err != nil {

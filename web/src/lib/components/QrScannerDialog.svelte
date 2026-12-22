@@ -13,7 +13,7 @@
 		onclose?: () => void;
 	} = $props();
 
-	const MAX_CAMERA_EDGE = 640;
+	const MAX_CAMERA_EDGE = 1024;
 	const MAX_IMAGE_EDGE = 1200;
 
 	let dialog = $state<HTMLDialogElement | null>(null);
@@ -105,7 +105,11 @@
 		try {
 			const media = await navigator.mediaDevices.getUserMedia({
 				audio: false,
-				video: { facingMode: { ideal: 'environment' } }
+				video: {
+					facingMode: { ideal: 'environment' },
+					width: { ideal: 1280 },
+					height: { ideal: 720 }
+				}
 			});
 			if (token !== session) {
 				for (const track of media.getTracks()) {
