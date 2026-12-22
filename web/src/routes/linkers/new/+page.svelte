@@ -21,7 +21,10 @@
 		<ButtonLink href="/linkers/">返回连接器列表</ButtonLink>
 	</header>
 
-	<Card title="Linker 信息" description="Linker URL 必填，仅支持 ws:// 或 wss:// 地址。">
+	<Card
+		title="Linker 信息"
+		description="Linker URL 必填，支持 ws://、wss:// 或 ssh://user:pass@sshd.host:22/80/127.0.0.1 反向 SSH 隧道。"
+	>
 		<LinkerForm
 			onSaved={() => void goto('/linkers/')}
 			onCancel={() => void goto('/linkers/')}

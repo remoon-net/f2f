@@ -112,7 +112,9 @@
 			invalid={Boolean(fieldErrors.linker)}
 			class="font-mono"
 		/>
-		<p class="text-xs text-slate-500">设备入站链接，仅支持 ws:// 或 wss:// 地址</p>
+		<p class="text-xs text-slate-500">
+			设备入站链接，支持 ws://、wss:// 或反向 SSH 隧道 ssh://user:pass@sshd.host:22/80/127.0.0.1
+		</p>
 		<FieldError message={fieldErrors.linker} />
 	</div>
 

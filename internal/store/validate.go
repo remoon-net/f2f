@@ -98,11 +98,66 @@ func validateLinkerRecord(rec *core.Record) error {
 	if raw == "" {
 		return nil
 	}
+	invalid := validation.NewError("validation_invalid_linker_url", "linker 必须为 ws://、wss:// 或 ssh:// 链接")
 	u, err := url.Parse(raw)
-	if err != nil || (u.Scheme != "ws" && u.Scheme != "wss") || u.Host == "" {
-		return validation.Errors{
-			"linker": validation.NewError("validation_invalid_linker_url", "linker 必须为 ws:// 或 wss:// 链接"),
+	if err != nil || u.Host == "" {
+		return validation.Errors{"linker": invalid}
+	}
+	switch u.Scheme {
+	case "ws", "wss":
+		return nil
+	case "ssh":
+		if err := validateSSHLinkerURL(u); err != nil {
+			return validation.Errors{"linker": err}
 		}
+		return nil
+	default:
+		return validation.Errors{"linker": invalid}
+	}
+}
+
+func validateSSHLinkerURL(u *url.URL) error {
+	invalid := validation.NewError("validation_invalid_linker_url", "ssh linker 格式必须为 ssh://user:pass@sshd.host:22/80/127.0.0.1")
+	if u.User == nil || u.User.Username() == "" {
+		return invalid
+	}
+	if pass, ok := u.User.Password(); !ok || pass == "" {
+		return invalid
+	}
+	if u.Hostname() == "" {
+		return invalid
+	}
+	if port := u.Port(); port != "" {
+		if err := validatePort(port); err != nil {
+			return invalid
+		}
+	}
+	segments := []string{}
+	if trimmed := strings.Trim(u.Path, "/"); trimmed != "" {
+		segments = strings.Split(trimmed, "/")
+	}
+	if len(segments) > 2 {
+		return invalid
+	}
+	if len(segments) >= 1 && segments[0] != "" {
+		if err := validatePort(segments[0]); err != nil {
+			return invalid
+		}
+	}
+	if len(segments) == 2 {
+		if segments[1] == "" || strings.ContainsFunc(segments[1], func(r rune) bool {
+			return unicode.IsSpace(r) || unicode.IsControl(r)
+		}) {
+			return invalid
+		}
+	}
+	return nil
+}
+
+func validatePort(raw string) error {
+	p, err := strconv.Atoi(raw)
+	if err != nil || p < 1 || p > 65535 {
+		return validation.NewError("validation_invalid_port", "端口必须在 1-65535 之间")
 	}
 	return nil
 }
