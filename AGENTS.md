@@ -56,7 +56,7 @@
 - PocketBase `ServeEvent.InstallerFunc` 仅在无真实 superuser 时触发；创建真实 superuser 后 PB 会自动删除 installer 占位 superuser（`__pbinstaller@example.com`）。
 - PocketBase relation 字段 `CascadeDelete=false` 删除被引用记录时会清空引用（unset）而不是拒绝删除；需要拒绝删除时在 `OnRecordDeleteRequest` hook 里检查引用并返回 `BadRequestError`（默认 profile 删除保护即用此方式）。
 - MyGo 自带 `Power.KeepRunning` 在 Android 14+ 仅约 3 分钟（shortService），常驻须自建 `specialUse` 前台服务；原生模块为 beta 特性。
-- 桌面/Android 数据目录都须用 MyGo `PathUserData`（PocketBase 默认放可执行文件旁 `pb_data`，deb 安装在 `/opt/we-local` 普通用户不可写；Android 默认 cwd 不可写）；`mygo.json` 需 `android.cleartextLocalhost`。
+- 桌面/Android 数据目录都须用 MyGo `PathUserData`（PocketBase 默认放可执行文件旁 `pb_data`，deb 安装在 `/opt/we-local` 普通用户不可写；Android 默认 cwd 不可写）；`mygo.json` 需 `android.cleartextLocalhost`。例外：桌面端在源码目录运行（cwd 有 `module remoon.net/we` 的 go.mod）时用本目录 `./pb_data`，避免与安装版 `~/.config/we-local/pb_data` 冲突；`WE_DATA_DIR` 可覆盖。
 - 验证 Android 后台常驻用 `adb forward tcp:17799 tcp:7799` + `curl -H 'Host: ...' http://127.0.0.1:17799/`，按 Host 路由验证。
 - 好友服务访问权限由 `profiles.allowed_services`（多选 relation，空 = 拒绝全部）控制；`home` 入站服务映射 `@` 权限。协调器按好友 ID 派生唯一 loopback `sdk.PeerConfig.IP` 来用入站 `RemoteAddr` 区分好友，不要再让多个好友共用默认 IP `127.0.0.2`。
 - 迁移预置 `@` 主页服务（`upstream`/`caddyfile` 均为空表示内置主页）；默认 profile 预设允许 `@`，存量非默认 profile 保持为空（严格拒绝）。

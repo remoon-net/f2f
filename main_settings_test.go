@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -10,10 +11,12 @@ import (
 	"remoon.net/we/internal/userprefs"
 )
 
-func TestPocketBaseDataDirUsesUserData(t *testing.T) {
+func TestPocketBaseDataDirUsesUserDataOutsideSourceTree(t *testing.T) {
 	userData := t.TempDir()
 	mygo.App.SetPath(mygo.PathUserData, userData)
 	t.Cleanup(func() { mygo.App.SetPath(mygo.PathUserData, "") })
+	t.Setenv("WE_DATA_DIR", "")
+	chdir(t, t.TempDir())
 
 	dir, err := pocketBaseDataDir()
 	if err != nil {
@@ -22,6 +25,56 @@ func TestPocketBaseDataDirUsesUserData(t *testing.T) {
 	if want := filepath.Join(userData, "pb_data"); dir != want {
 		t.Fatalf("pocketBaseDataDir = %q, want %q", dir, want)
 	}
+}
+
+func TestPocketBaseDataDirUsesLocalPbDataInSourceTree(t *testing.T) {
+	mygo.App.SetPath(mygo.PathUserData, t.TempDir())
+	t.Cleanup(func() { mygo.App.SetPath(mygo.PathUserData, "") })
+	t.Setenv("WE_DATA_DIR", "")
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "go.mod"), []byte("module remoon.net/we\n\ngo 1.27.5\n"), 0o644); err != nil {
+		t.Fatalf("write go.mod: %v", err)
+	}
+	chdir(t, root)
+
+	dir, err := pocketBaseDataDir()
+	if err != nil {
+		t.Fatalf("pocketBaseDataDir: %v", err)
+	}
+	if want := filepath.Join(root, "pb_data"); dir != want {
+		t.Fatalf("pocketBaseDataDir = %q, want %q", dir, want)
+	}
+}
+
+func TestPocketBaseDataDirEnvOverride(t *testing.T) {
+	mygo.App.SetPath(mygo.PathUserData, t.TempDir())
+	t.Cleanup(func() { mygo.App.SetPath(mygo.PathUserData, "") })
+	want := filepath.Join(t.TempDir(), "custom")
+	t.Setenv("WE_DATA_DIR", want)
+
+	dir, err := pocketBaseDataDir()
+	if err != nil {
+		t.Fatalf("pocketBaseDataDir: %v", err)
+	}
+	if dir != want {
+		t.Fatalf("pocketBaseDataDir = %q, want %q", dir, want)
+	}
+}
+
+func chdir(t *testing.T, dir string) {
+	t.Helper()
+	prev, err := os.Getwd()
+	if err != nil {
+		t.Fatalf("getwd: %v", err)
+	}
+	if err := os.Chdir(dir); err != nil {
+		t.Fatalf("chdir: %v", err)
+	}
+	t.Cleanup(func() {
+		if err := os.Chdir(prev); err != nil {
+			t.Fatalf("restore wd: %v", err)
+		}
+	})
 }
 
 func TestAppSettingsSetPortAppliesAndPersists(t *testing.T) {

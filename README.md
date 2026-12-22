@@ -38,7 +38,7 @@ pnpm -C web install
 pnpm -C web build && go run .
 ```
 
-启动后会显示托盘图标，点击即可打开管理面板。本地数据保存在 MyGo 用户数据目录下的 `pb_data`（Linux 为 `$XDG_CONFIG_HOME/we-local/pb_data`，默认 `~/.config/we-local/pb_data`；Android 为应用用户数据目录）。
+启动后会显示托盘图标，点击即可打开管理面板。本地数据保存在 MyGo 用户数据目录下的 `pb_data`（Linux 为 `$XDG_CONFIG_HOME/we-local/pb_data`，默认 `~/.config/we-local/pb_data`；Android 为应用用户数据目录）。在源码目录运行（如 `go run .`）时改用仓库根目录的 `./pb_data`，避免与安装版冲突；可用环境变量 `WE_DATA_DIR` 覆盖。
 
 ### 无 GUI 服务器运行（headless）
 

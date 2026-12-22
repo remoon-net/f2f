@@ -5,7 +5,9 @@ package main
 import (
 	_ "embed"
 	"log"
+	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/egoist/mygo"
 	"github.com/egoist/mygo/ui"
@@ -21,11 +23,31 @@ var trayIcon []byte
 var tray *mygo.Tray
 
 func pocketBaseDataDir() (string, error) {
+	if dir := strings.TrimSpace(os.Getenv("WE_DATA_DIR")); dir != "" {
+		return dir, nil
+	}
+	// 源码目录运行（go run .）使用本目录 pb_data，避免与安装版共用用户数据目录。
+	if isSourceTree() {
+		return filepath.Abs("pb_data")
+	}
 	dir, err := mygo.App.Path(mygo.PathUserData)
 	if err != nil {
 		return "", err
 	}
 	return filepath.Join(dir, "pb_data"), nil
+}
+
+func isSourceTree() bool {
+	data, err := os.ReadFile("go.mod")
+	if err != nil {
+		return false
+	}
+	for _, line := range strings.Split(string(data), "\n") {
+		if strings.TrimSpace(line) == "module remoon.net/we" {
+			return true
+		}
+	}
+	return false
 }
 
 func setupPlatformUI(st *store.Store, settings *appSettings, service *localService) {
