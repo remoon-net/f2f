@@ -174,7 +174,7 @@ func TestPairingFlowAndTunnelInterop(t *testing.T) {
 	}
 	allowProfileServices(t, a.store.App(), defaultProfileID(t, a.store.App()), "@", "blog")
 
-	inv, err := a.pair.CreateInvite()
+	inv, err := a.pair.CreateInvite(pair.InviteOptions{Alias: "bob", DisplayName: "Bob"})
 	if err != nil {
 		t.Fatalf("CreateInvite: %v", err)
 	}
@@ -260,7 +260,7 @@ func TestPairingJoinWithoutOwnWhipURLs(t *testing.T) {
 	b.setDisplayName(t, "Bob")
 	linker.waitLink(t, "ep-a", 5*time.Second)
 
-	inv, err := a.pair.CreateInvite()
+	inv, err := a.pair.CreateInvite(pair.InviteOptions{Alias: "bob", DisplayName: "Bob"})
 	if err != nil {
 		t.Fatalf("CreateInvite: %v", err)
 	}
@@ -296,7 +296,7 @@ func TestPairingFailureCases(t *testing.T) {
 	linker.waitLink(t, "ep-b", 5*time.Second)
 
 	// wrong code consumes attempts and eventually invalidates the invite
-	inv, err := a.pair.CreateInvite()
+	inv, err := a.pair.CreateInvite(pair.InviteOptions{Alias: "bob", DisplayName: "Bob"})
 	if err != nil {
 		t.Fatalf("CreateInvite: %v", err)
 	}
@@ -321,7 +321,7 @@ func TestPairingFailureCases(t *testing.T) {
 	}
 
 	// correct code works once, then reuse fails
-	inv2, err := a.pair.CreateInvite()
+	inv2, err := a.pair.CreateInvite(pair.InviteOptions{Alias: "bob", DisplayName: "Bob"})
 	if err != nil {
 		t.Fatalf("CreateInvite 2: %v", err)
 	}

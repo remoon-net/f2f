@@ -8,12 +8,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"remoon.net/we-local/relay"
 	"remoon.net/we-local/sdk"
@@ -29,6 +30,9 @@ const (
 	joinRequestTimeout = 5 * time.Second
 	responseDrainWait  = 300 * time.Millisecond
 	maxWireBodyBytes   = 64 << 10
+
+	aliasPattern      = `^[a-z0-9-]{1,32}$`
+	maxDisplayNameLen = 100
 )
 
 var (
@@ -38,6 +42,12 @@ var (
 	ErrTunnel           = errors.New("pair: tunnel request failed")
 	ErrFriendNotFound   = errors.New("pair: friend not found")
 	ErrInvalidInput     = errors.New("pair: invalid input")
+	ErrInvalidAlias     = errors.New("pair: invalid alias")
+	ErrAliasTaken       = errors.New("pair: alias already exists")
+	ErrInvalidName      = errors.New("pair: invalid display name")
+	ErrProfileNotFound  = errors.New("pair: profile not found")
+
+	aliasValidator = regexp.MustCompile(aliasPattern)
 )
 
 // Store is the subset of *store.Store used by the pairing service.
@@ -45,6 +55,7 @@ type Store interface {
 	GetSettings() (store.Settings, error)
 	ListFriends() ([]store.Friend, error)
 	ListLinkers() ([]store.Linker, error)
+	ListProfiles() ([]store.PolicyProfile, error)
 	FindFriend(id string) (*store.Friend, error)
 	CreatePairingFriend(in store.PairingFriendInput) (*store.Friend, error)
 	CompletePairingFriend(id string, in store.PairingFriendInput) (*store.Friend, error)
@@ -65,10 +76,29 @@ type InternalServiceRouter interface {
 }
 
 type InviteResponse struct {
-	InviteID  string    `json:"invite_id"`
-	Link      string    `json:"link"`
-	Code      string    `json:"code"`
-	ExpiresAt time.Time `json:"expires_at"`
+	InviteID    string    `json:"invite_id"`
+	Link        string    `json:"link"`
+	Code        string    `json:"code"`
+	ExpiresAt   time.Time `json:"expires_at"`
+	Alias       string    `json:"alias"`
+	DisplayName string    `json:"display_name"`
+	Profile     string    `json:"profile"`
+}
+
+type InviteListResponse struct {
+	Items []InviteResponse `json:"items"`
+}
+
+type InviteRequest struct {
+	Alias       string `json:"alias"`
+	DisplayName string `json:"display_name"`
+	Profile     string `json:"profile"`
+}
+
+type InviteOptions struct {
+	Alias       string
+	DisplayName string
+	Profile     string
 }
 
 type JoinRequest struct {
@@ -152,7 +182,7 @@ func (s *Service) handlePaired(name string, peerPublic []byte) {
 	s.manager.SetPeerPublicByAlias(name, peerPublic)
 }
 
-// Cleanup removes expired invites and orphaned placeholder friends.
+// Cleanup removes expired invites and orphaned pending pairing friends.
 func (s *Service) Cleanup() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -165,17 +195,20 @@ func (s *Service) Cleanup() {
 	if err != nil {
 		return
 	}
+	active := make(map[string]struct{}, len(s.manager.List()))
+	for _, inv := range s.manager.List() {
+		if inv.FriendID != "" {
+			active[inv.FriendID] = struct{}{}
+		}
+	}
 	for _, f := range friends {
-		if f.PairingCode == "" {
+		if f.PairingCode == "" || f.PeerPublic != "" {
 			continue
 		}
-		id, ok := inviteIDFromPlaceholder(f.Alias)
-		if !ok {
+		if _, ok := active[f.ID]; ok {
 			continue
 		}
-		if !s.manager.Has(id) {
-			_ = s.store.DeleteFriend(f.ID)
-		}
+		_ = s.store.DeleteFriend(f.ID)
 	}
 }
 
@@ -203,8 +236,34 @@ func (s *Service) enabledWhipURLs() ([]string, error) {
 	return urls, nil
 }
 
-// CreateInvite creates a pairing invite and its placeholder friend record.
-func (s *Service) CreateInvite() (InviteResponse, error) {
+// CreateInvite creates a pairing invite and its pending friend record.
+func (s *Service) CreateInvite(opts InviteOptions) (InviteResponse, error) {
+	alias := strings.TrimSpace(opts.Alias)
+	displayName := strings.TrimSpace(opts.DisplayName)
+	profile := strings.TrimSpace(opts.Profile)
+	if !aliasValidator.MatchString(alias) {
+		return InviteResponse{}, ErrInvalidAlias
+	}
+	if utf8.RuneCountInString(displayName) > maxDisplayNameLen {
+		return InviteResponse{}, ErrInvalidName
+	}
+	if profile != "" {
+		profiles, err := s.store.ListProfiles()
+		if err != nil {
+			return InviteResponse{}, err
+		}
+		found := false
+		for _, item := range profiles {
+			if item.ID == profile {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return InviteResponse{}, ErrProfileNotFound
+		}
+	}
+
 	s.Cleanup()
 
 	whipURLs, err := s.enabledWhipURLs()
@@ -218,6 +277,16 @@ func (s *Service) CreateInvite() (InviteResponse, error) {
 	if err != nil {
 		return InviteResponse{}, err
 	}
+	friends, err := s.store.ListFriends()
+	if err != nil {
+		return InviteResponse{}, err
+	}
+	for _, f := range friends {
+		if f.Alias == alias {
+			return InviteResponse{}, ErrAliasTaken
+		}
+	}
+
 	inv, err := s.manager.Create()
 	if err != nil {
 		return InviteResponse{}, err
@@ -227,12 +296,13 @@ func (s *Service) CreateInvite() (InviteResponse, error) {
 		s.manager.Delete(inv.ID)
 		return InviteResponse{}, err
 	}
-	alias := PlaceholderAlias(inv.ID)
 	friend, err := s.store.CreatePairingFriend(store.PairingFriendInput{
 		Alias:           alias,
+		DisplayName:     displayName,
 		IdentityPrivate: priv,
 		IdentityPublic:  pub,
 		PairingCode:     inv.Secret,
+		Profile:         profile,
 		Enabled:         true,
 	})
 	if err != nil {
@@ -257,12 +327,39 @@ func (s *Service) CreateInvite() (InviteResponse, error) {
 		s.manager.Delete(inv.ID)
 		return InviteResponse{}, err
 	}
+	if err := s.manager.SetDetails(inv.ID, link, displayName, profile); err != nil {
+		_ = s.store.DeleteFriend(friend.ID)
+		s.manager.Delete(inv.ID)
+		return InviteResponse{}, err
+	}
 	return InviteResponse{
-		InviteID:  inv.ID,
-		Link:      link,
-		Code:      inv.Code,
-		ExpiresAt: inv.ExpiresAt,
+		InviteID:    inv.ID,
+		Link:        link,
+		Code:        inv.Code,
+		ExpiresAt:   inv.ExpiresAt,
+		Alias:       alias,
+		DisplayName: displayName,
+		Profile:     profile,
 	}, nil
+}
+
+// ListInvites returns all unexpired pending pairing invites.
+func (s *Service) ListInvites() (InviteListResponse, error) {
+	s.Cleanup()
+	invites := s.manager.List()
+	items := make([]InviteResponse, 0, len(invites))
+	for _, inv := range invites {
+		items = append(items, InviteResponse{
+			InviteID:    inv.ID,
+			Link:        inv.Link,
+			Code:        inv.Code,
+			ExpiresAt:   inv.ExpiresAt,
+			Alias:       inv.Alias,
+			DisplayName: inv.DisplayName,
+			Profile:     inv.Profile,
+		})
+	}
+	return InviteListResponse{Items: items}, nil
 }
 
 // Join joins a remote invite using its link and 6-digit confirmation code.
@@ -423,6 +520,7 @@ func (s *Service) handleInternalJoin(w http.ResponseWriter, r *http.Request) {
 		s.respondInviteFailure(w, r, req.InviteID, err, nil)
 		return
 	}
+
 	verified, err := s.manager.Consume(req.InviteID, req.Code)
 	if err != nil {
 		var data map[string]any
@@ -450,30 +548,15 @@ func (s *Service) handleInternalJoin(w http.ResponseWriter, r *http.Request) {
 		s.failJoinAfterResponse(w, r, req.InviteID, http.StatusNotFound, "好友记录不存在", nil)
 		return
 	}
-	friends, err := s.store.ListFriends()
-	if err != nil {
-		s.failJoinAfterResponse(w, r, req.InviteID, http.StatusInternalServerError, "读取好友列表失败", nil)
-		return
-	}
-	displayName := strings.TrimSpace(req.DisplayName)
-	alias := DeriveAlias(displayName, func(candidate string) bool {
-		for _, f := range friends {
-			if f.Alias == candidate {
-				return true
-			}
-		}
-		return false
-	})
 	psk, err := GeneratePSKHex()
 	if err != nil {
 		s.failJoinAfterResponse(w, r, req.InviteID, http.StatusInternalServerError, "生成 PSK 失败", nil)
 		return
 	}
 	peerPubHex := hex.EncodeToString(verified.PeerPublic)
-	placeholder := friend.Alias
 	if _, err := s.store.CompletePairingFriend(friend.ID, store.PairingFriendInput{
-		Alias:       placeholder,
-		DisplayName: displayName,
+		Alias:       friend.Alias,
+		DisplayName: friend.DisplayName,
 		PeerPublic:  peerPubHex,
 		PSK:         psk,
 		WhipURLs:    whipURLs,
@@ -482,21 +565,7 @@ func (s *Service) handleInternalJoin(w http.ResponseWriter, r *http.Request) {
 		s.failJoinAfterResponse(w, r, req.InviteID, http.StatusInternalServerError, "保存配对信息失败", nil)
 		return
 	}
-
 	writePairJSON(w, http.StatusOK, joinWireResponse{PSK: psk})
-	flushResponse(w)
-	waitRequestDone(r, responseDrainWait)
-
-	if _, err := s.store.CompletePairingFriend(friend.ID, store.PairingFriendInput{
-		Alias:       alias,
-		DisplayName: displayName,
-		PeerPublic:  peerPubHex,
-		PSK:         psk,
-		WhipURLs:    whipURLs,
-		Enabled:     true,
-	}); err != nil {
-		log.Printf("we-local: 配对完成后更新好友别名失败: %v", err)
-	}
 }
 
 func (s *Service) respondInviteFailure(w http.ResponseWriter, r *http.Request, inviteID string, err error, data map[string]any) {
@@ -508,42 +577,14 @@ func (s *Service) respondInviteFailure(w http.ResponseWriter, r *http.Request, i
 	}
 	flushResponse(w)
 	waitRequestDone(r, responseDrainWait)
-	s.deletePlaceholderFriend(inviteID)
+	s.Cleanup()
 }
 
 func (s *Service) failJoinAfterResponse(w http.ResponseWriter, r *http.Request, inviteID string, status int, message string, data map[string]any) {
 	writePairError(w, status, message, data)
 	flushResponse(w)
 	waitRequestDone(r, responseDrainWait)
-	s.deletePlaceholderFriend(inviteID)
-}
-
-func (s *Service) deletePlaceholderFriend(inviteID string) {
-	alias := PlaceholderAlias(inviteID)
-	friends, err := s.store.ListFriends()
-	if err != nil {
-		return
-	}
-	for _, f := range friends {
-		if f.Alias == alias && f.PairingCode != "" {
-			_ = s.store.DeleteFriend(f.ID)
-			return
-		}
-	}
-}
-
-func inviteIDFromPlaceholder(alias string) (string, bool) {
-	if !strings.HasPrefix(alias, "pair-") {
-		return "", false
-	}
-	id := strings.TrimPrefix(alias, "pair-")
-	if len(id) != 16 {
-		return "", false
-	}
-	if _, err := hex.DecodeString(id); err != nil {
-		return "", false
-	}
-	return id, true
+	s.Cleanup()
 }
 
 func (s *Service) ServeInvite(w http.ResponseWriter, r *http.Request) {
@@ -551,7 +592,43 @@ func (s *Service) ServeInvite(w http.ResponseWriter, r *http.Request) {
 		writePairError(w, http.StatusMethodNotAllowed, "仅支持 POST", nil)
 		return
 	}
-	resp, err := s.CreateInvite()
+	r.Body = http.MaxBytesReader(w, r.Body, maxWireBodyBytes)
+	var req InviteRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
+		writePairError(w, http.StatusBadRequest, "请求体格式错误", nil)
+		return
+	}
+	if strings.TrimSpace(req.Alias) == "" {
+		writePairError(w, http.StatusBadRequest, "请填写别名", map[string]any{"alias": "请填写别名"})
+		return
+	}
+	resp, err := s.CreateInvite(InviteOptions{
+		Alias:       req.Alias,
+		DisplayName: req.DisplayName,
+		Profile:     req.Profile,
+	})
+	if err != nil {
+		data := errorData(err)
+		switch {
+		case errors.Is(err, ErrInvalidAlias), errors.Is(err, ErrAliasTaken):
+			data = map[string]any{"alias": publicErrorMessage(err)}
+		case errors.Is(err, ErrInvalidName):
+			data = map[string]any{"display_name": publicErrorMessage(err)}
+		case errors.Is(err, ErrProfileNotFound):
+			data = map[string]any{"profile": publicErrorMessage(err)}
+		}
+		writePairError(w, errorStatus(err), publicErrorMessage(err), data)
+		return
+	}
+	writePairJSON(w, http.StatusOK, resp)
+}
+
+func (s *Service) ServeInvites(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		writePairError(w, http.StatusMethodNotAllowed, "仅支持 GET", nil)
+		return
+	}
+	resp, err := s.ListInvites()
 	if err != nil {
 		writePairError(w, errorStatus(err), publicErrorMessage(err), errorData(err))
 		return
@@ -642,8 +719,9 @@ func errorStatus(err error) int {
 		return http.StatusTooManyRequests
 	case errors.Is(err, ErrInvalidLink), errors.Is(err, ErrUnsupportedVersion),
 		errors.Is(err, ErrInvalidCode), errors.Is(err, ErrInvalidInput),
-		errors.Is(err, ErrNoWhipURLs), errors.Is(err, ErrHandshakeMissing),
-		errors.Is(err, ErrPeerKeyMismatch):
+		errors.Is(err, ErrInvalidAlias), errors.Is(err, ErrAliasTaken), errors.Is(err, ErrInvalidName),
+		errors.Is(err, ErrProfileNotFound), errors.Is(err, ErrNoWhipURLs),
+		errors.Is(err, ErrHandshakeMissing), errors.Is(err, ErrPeerKeyMismatch):
 		return http.StatusBadRequest
 	case errors.Is(err, ErrTunnel):
 		return http.StatusBadGateway
@@ -686,6 +764,14 @@ func publicErrorMessage(err error) string {
 		return "无法连接好友，请确认邀请链接与链路状态"
 	case errors.Is(err, ErrFriendNotFound):
 		return "好友记录不存在"
+	case errors.Is(err, ErrInvalidAlias):
+		return "别名格式无效，需为小写字母、数字或 -，长度 1-32"
+	case errors.Is(err, ErrAliasTaken):
+		return "别名已存在"
+	case errors.Is(err, ErrInvalidName):
+		return "显示名称不能超过 100 个字符"
+	case errors.Is(err, ErrProfileNotFound):
+		return "策略方案不存在"
 	default:
 		if err == nil {
 			return ""

@@ -24,6 +24,7 @@ type fakeStore struct {
 	settings store.Settings
 	friends  []store.Friend
 	linkers  []store.Linker
+	profiles []store.PolicyProfile
 	nextID   int
 }
 
@@ -35,6 +36,10 @@ func (s *fakeStore) ListFriends() ([]store.Friend, error) {
 
 func (s *fakeStore) ListLinkers() ([]store.Linker, error) {
 	return append([]store.Linker(nil), s.linkers...), nil
+}
+
+func (s *fakeStore) ListProfiles() ([]store.PolicyProfile, error) {
+	return append([]store.PolicyProfile(nil), s.profiles...), nil
 }
 
 func (s *fakeStore) FindFriend(id string) (*store.Friend, error) {
@@ -58,6 +63,7 @@ func (s *fakeStore) CreatePairingFriend(in store.PairingFriendInput) (*store.Fri
 		PeerPublic:      in.PeerPublic,
 		PSK:             in.PSK,
 		PairingCode:     in.PairingCode,
+		Profile:         in.Profile,
 		WhipURLs:        append([]string(nil), in.WhipURLs...),
 		Enabled:         in.Enabled,
 	}
@@ -151,14 +157,14 @@ func newTestService(linkers ...store.Linker) (*Service, *fakeStore, *fakeNode, *
 
 func TestCreateInviteRequiresWhipURL(t *testing.T) {
 	svc, _, _, _ := newTestService()
-	if _, err := svc.CreateInvite(); !errors.Is(err, ErrNoWhipURLs) {
+	if _, err := svc.CreateInvite(InviteOptions{Alias: "bob"}); !errors.Is(err, ErrNoWhipURLs) {
 		t.Fatalf("CreateInvite without linker err = %v, want ErrNoWhipURLs", err)
 	}
 	svc, _, _, _ = newTestService(
 		store.Linker{ID: "l1", Linker: "ws://link/1", Disabled: true, Whip: "wss://whip/1"},
 		store.Linker{ID: "l2", Linker: "ws://link/2", Whip: ""},
 	)
-	if _, err := svc.CreateInvite(); !errors.Is(err, ErrNoWhipURLs) {
+	if _, err := svc.CreateInvite(InviteOptions{Alias: "bob"}); !errors.Is(err, ErrNoWhipURLs) {
 		t.Fatalf("CreateInvite with disabled linkers err = %v, want ErrNoWhipURLs", err)
 	}
 }
@@ -175,7 +181,8 @@ func TestCreateInviteAndServeInviteHTTP(t *testing.T) {
 		t.Fatal("internal _pair handler not registered")
 	}
 
-	req := httptest.NewRequest(http.MethodPost, "/api/welocal/pair/invite", nil)
+	reqBody, _ := json.Marshal(InviteRequest{Alias: "bob"})
+	req := httptest.NewRequest(http.MethodPost, "/api/welocal/pair/invite", bytes.NewReader(reqBody))
 	rec := httptest.NewRecorder()
 	svc.ServeInvite(rec, req)
 	if rec.Code != http.StatusOK {
@@ -202,7 +209,7 @@ func TestCreateInviteAndServeInviteHTTP(t *testing.T) {
 		t.Fatalf("placeholder friends = %+v", st.friends)
 	}
 	f := st.friends[0]
-	if f.Alias != PlaceholderAlias(resp.InviteID) || f.PairingCode != link.Secret || f.PeerPublic != "" {
+	if f.Alias != "bob" || f.PairingCode != link.Secret || f.PeerPublic != "" {
 		t.Fatalf("placeholder friend = %+v", f)
 	}
 
@@ -227,7 +234,7 @@ func joinInternalRequest(t *testing.T, req joinWireRequest) *http.Request {
 
 func TestInternalJoinSuccessAndReuse(t *testing.T) {
 	svc, st, _, _ := newTestService(store.Linker{ID: "l1", Linker: "ws://link/1", Whip: "wss://whip/1"})
-	inv, err := svc.CreateInvite()
+	inv, err := svc.CreateInvite(InviteOptions{Alias: "bob", DisplayName: "Bob"})
 	if err != nil {
 		t.Fatalf("CreateInvite: %v", err)
 	}
@@ -285,7 +292,7 @@ func TestInternalJoinSuccessAndReuse(t *testing.T) {
 
 func TestInternalJoinAllowsEmptyWhipURLs(t *testing.T) {
 	svc, st, _, _ := newTestService(store.Linker{ID: "l1", Linker: "ws://link/1", Whip: "wss://whip/1"})
-	inv, err := svc.CreateInvite()
+	inv, err := svc.CreateInvite(InviteOptions{Alias: "bob"})
 	if err != nil {
 		t.Fatalf("CreateInvite: %v", err)
 	}
@@ -351,7 +358,7 @@ func TestInternalJoinExpiredCleanup(t *testing.T) {
 	svc, st, _, _ := newTestService(store.Linker{ID: "l1", Linker: "ws://link/1", Whip: "wss://whip/1"})
 	now := time.Date(2026, 12, 19, 0, 0, 0, 0, time.UTC)
 	svc.manager.now = func() time.Time { return now }
-	inv, err := svc.CreateInvite()
+	inv, err := svc.CreateInvite(InviteOptions{Alias: "bob"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -377,7 +384,7 @@ func TestInternalJoinExpiredCleanup(t *testing.T) {
 
 func TestInternalJoinWrongCodeAttempts(t *testing.T) {
 	svc, st, _, _ := newTestService(store.Linker{ID: "l1", Linker: "ws://link/1", Whip: "wss://whip/1"})
-	inv, err := svc.CreateInvite()
+	inv, err := svc.CreateInvite(InviteOptions{Alias: "bob"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -423,7 +430,7 @@ func TestInternalJoinWrongCodeAttempts(t *testing.T) {
 
 func TestInternalJoinMissingHandshakeAndKeyMismatch(t *testing.T) {
 	svc, st, _, _ := newTestService(store.Linker{ID: "l1", Linker: "ws://link/1", Whip: "wss://whip/1"})
-	inv, err := svc.CreateInvite()
+	inv, err := svc.CreateInvite(InviteOptions{Alias: "bob"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -441,7 +448,7 @@ func TestInternalJoinMissingHandshakeAndKeyMismatch(t *testing.T) {
 		t.Fatalf("placeholder friend not cleaned: %+v", st.friends)
 	}
 
-	inv2, err := svc.CreateInvite()
+	inv2, err := svc.CreateInvite(InviteOptions{Alias: "carol"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -467,7 +474,7 @@ func TestInternalJoinMissingHandshakeAndKeyMismatch(t *testing.T) {
 func TestServeJoinErrorMapping(t *testing.T) {
 	svc, _, node, _ := newTestService(store.Linker{ID: "l1", Linker: "ws://link/1", Whip: "wss://whip/1"})
 	svc.manager.now = func() time.Time { return time.Now() }
-	inv, err := svc.CreateInvite()
+	inv, err := svc.CreateInvite(InviteOptions{Alias: "bob"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -510,8 +517,140 @@ func (s *fakeStore) fromManager(svc *Service, inviteID, pubHex string) error {
 	if err != nil {
 		return err
 	}
-	if !svc.manager.SetPeerPublicByAlias(PlaceholderAlias(inv.ID), pub) {
+	if !svc.manager.SetPeerPublicByAlias(inv.Alias, pub) {
 		return fmt.Errorf("invite %q not found by alias", inviteID)
 	}
 	return nil
+}
+
+func TestCreateInviteWithOptionsAndListInvites(t *testing.T) {
+	svc, st, _, _ := newTestService(store.Linker{ID: "l1", Linker: "ws://link/1", Whip: "wss://whip/1"})
+	st.profiles = []store.PolicyProfile{{ID: "p1", Name: "工作"}}
+
+	resp, err := svc.CreateInvite(InviteOptions{
+		Alias:       "bob",
+		DisplayName: "Bob",
+		Profile:     "p1",
+	})
+	if err != nil {
+		t.Fatalf("CreateInviteWithOptions: %v", err)
+	}
+	if resp.Alias != "bob" || resp.DisplayName != "Bob" || resp.Profile != "p1" {
+		t.Fatalf("invite response = %+v", resp)
+	}
+	if len(st.friends) != 1 || st.friends[0].Alias != "bob" || st.friends[0].DisplayName != "Bob" ||
+		st.friends[0].Profile != "p1" {
+		t.Fatalf("pending friend = %+v", st.friends)
+	}
+
+	list, err := svc.ListInvites()
+	if err != nil {
+		t.Fatalf("ListInvites: %v", err)
+	}
+	if len(list.Items) != 1 || list.Items[0].InviteID != resp.InviteID ||
+		list.Items[0].Alias != "bob" || list.Items[0].DisplayName != "Bob" ||
+		list.Items[0].Profile != "p1" || list.Items[0].Link != resp.Link {
+		t.Fatalf("invite list = %+v", list)
+	}
+
+	rec := httptest.NewRecorder()
+	svc.ServeInvites(rec, httptest.NewRequest(http.MethodGet, "/api/welocal/pair/invites", nil))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("ServeInvites status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	var body InviteListResponse
+	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+		t.Fatalf("decode invite list: %v", err)
+	}
+	if len(body.Items) != 1 || body.Items[0].InviteID != resp.InviteID {
+		t.Fatalf("ServeInvites body = %+v", body)
+	}
+}
+
+func TestCreateInviteValidation(t *testing.T) {
+	svc, st, _, _ := newTestService(store.Linker{ID: "l1", Linker: "ws://link/1", Whip: "wss://whip/1"})
+	st.profiles = []store.PolicyProfile{{ID: "p1", Name: "工作"}}
+	if _, err := svc.CreateInvite(InviteOptions{Alias: "Bad Alias"}); !errors.Is(err, ErrInvalidAlias) {
+		t.Fatalf("invalid alias err = %v, want ErrInvalidAlias", err)
+	}
+	if _, err := svc.CreateInvite(InviteOptions{Alias: "bob", Profile: "missing"}); !errors.Is(err, ErrProfileNotFound) {
+		t.Fatalf("missing profile err = %v, want ErrProfileNotFound", err)
+	}
+	if _, err := svc.CreateInvite(InviteOptions{Alias: "bob"}); err != nil {
+		t.Fatalf("first create: %v", err)
+	}
+	if _, err := svc.CreateInvite(InviteOptions{Alias: "bob"}); !errors.Is(err, ErrAliasTaken) {
+		t.Fatalf("duplicate alias err = %v, want ErrAliasTaken", err)
+	}
+
+	rec := httptest.NewRecorder()
+	svc.ServeInvite(rec, httptest.NewRequest(http.MethodPost, "/api/welocal/pair/invite", strings.NewReader(`{}`)))
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("empty alias status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestInternalJoinKeepsConfiguredAliasAndDisplayName(t *testing.T) {
+	svc, st, _, _ := newTestService(store.Linker{ID: "l1", Linker: "ws://link/1", Whip: "wss://whip/1"})
+	st.profiles = []store.PolicyProfile{{ID: "p1", Name: "工作"}}
+	inv, err := svc.CreateInvite(InviteOptions{Alias: "bob", DisplayName: "Bob", Profile: "p1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	bPub := strings.Repeat("ab", 32)
+	pubBytes, _ := hex.DecodeString(bPub)
+	if !svc.manager.SetPeerPublicByAlias("bob", pubBytes) {
+		t.Fatal("SetPeerPublicByAlias failed")
+	}
+
+	rec := httptest.NewRecorder()
+	svc.handleInternalJoin(rec, joinInternalRequest(t, joinWireRequest{
+		InviteID:    inv.InviteID,
+		Code:        inv.Code,
+		PublicKey:   bPub,
+		DisplayName: "Remote Name",
+		WhipURLs:    []string{"wss://whip/b"},
+	}))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("join status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	if len(st.friends) != 1 {
+		t.Fatalf("friends = %+v", st.friends)
+	}
+	f := st.friends[0]
+	if f.Alias != "bob" || f.DisplayName != "Bob" || f.Profile != "p1" || f.PairingCode != "" || f.PeerPublic != bPub {
+		t.Fatalf("completed friend = %+v", f)
+	}
+}
+
+func TestInternalJoinKeepsUnsetDisplayName(t *testing.T) {
+	svc, st, _, _ := newTestService(store.Linker{ID: "l1", Linker: "ws://link/1", Whip: "wss://whip/1"})
+	inv, err := svc.CreateInvite(InviteOptions{Alias: "bob"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	bPub := strings.Repeat("ab", 32)
+	pubBytes, _ := hex.DecodeString(bPub)
+	if !svc.manager.SetPeerPublicByAlias("bob", pubBytes) {
+		t.Fatal("SetPeerPublicByAlias failed")
+	}
+
+	rec := httptest.NewRecorder()
+	svc.handleInternalJoin(rec, joinInternalRequest(t, joinWireRequest{
+		InviteID:    inv.InviteID,
+		Code:        inv.Code,
+		PublicKey:   bPub,
+		DisplayName: "Remote Name",
+		WhipURLs:    []string{"wss://whip/b"},
+	}))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("join status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	if len(st.friends) != 1 {
+		t.Fatalf("friends = %+v", st.friends)
+	}
+	f := st.friends[0]
+	if f.Alias != "bob" || f.DisplayName != "" {
+		t.Fatalf("completed friend = %+v, want alias bob and empty display_name", f)
+	}
 }

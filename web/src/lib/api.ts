@@ -8,6 +8,8 @@ import type {
 	LinkerPatch,
 	LinkerRecord,
 	ListResponse,
+	PairInviteInput,
+	PairInviteListResponse,
 	PairInviteResponse,
 	PairJoinInput,
 	PairJoinResponse,
@@ -28,6 +30,7 @@ const LINKERS_URL = '/api/collections/linkers/records';
 const PROFILES_URL = '/api/collections/profiles/records';
 const SETTINGS_URL = '/api/collections/settings/records';
 const PAIR_INVITE_URL = '/api/welocal/pair/invite';
+const PAIR_INVITES_URL = '/api/welocal/pair/invites';
 const PAIR_JOIN_URL = '/api/welocal/pair/join';
 
 export class ApiError extends Error {
@@ -170,8 +173,13 @@ export function getFriendServices(id: string, fetcher?: FetchLike): Promise<Frie
 	);
 }
 
-export function createPairInvite(): Promise<PairInviteResponse> {
-	return request<PairInviteResponse>('POST', PAIR_INVITE_URL);
+export async function listPairInvites(fetcher?: FetchLike): Promise<PairInviteResponse[]> {
+	const data = await request<PairInviteListResponse>('GET', PAIR_INVITES_URL, undefined, fetcher);
+	return data.items;
+}
+
+export function createPairInvite(input: PairInviteInput): Promise<PairInviteResponse> {
+	return request<PairInviteResponse>('POST', PAIR_INVITE_URL, input);
 }
 
 export function joinPairInvite(input: PairJoinInput): Promise<PairJoinResponse> {

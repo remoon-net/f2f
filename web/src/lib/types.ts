@@ -164,6 +164,19 @@ export interface PairInviteResponse {
 	link: string;
 	code: string;
 	expires_at: string;
+	alias: string;
+	display_name: string;
+	profile: string;
+}
+
+export interface PairInviteInput {
+	alias: string;
+	display_name?: string;
+	profile?: string;
+}
+
+export interface PairInviteListResponse {
+	items: PairInviteResponse[];
 }
 
 export interface PairFriendInfo {

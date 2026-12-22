@@ -30,7 +30,7 @@ func waitText(t *testing.T, tt *ui.Tester, text string) {
 func TestViewShowsEntriesAndOpensURL(t *testing.T) {
 	friends := []store.Friend{
 		{Alias: "alice", DisplayName: "Alice", PSK: "aa", Enabled: true},
-		{Alias: "pair-0123456789abcdef", Enabled: true},
+		{Alias: "pair-0123456789abcdef", PairingCode: "secret", Enabled: true},
 	}
 	services := []store.Service{
 		{Name: "@", Enabled: true},

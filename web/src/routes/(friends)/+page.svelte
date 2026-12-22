@@ -42,10 +42,8 @@
 		};
 	});
 
-	const pairingAliasPattern = /^pair-[0-9a-f]{16}$/;
-
 	function isPendingPairingFriend(friend: FriendRecord): boolean {
-		return !friend.has_psk && pairingAliasPattern.test(friend.alias);
+		return !friend.has_psk && !friend.peer_public && Boolean(friend.pairing_code);
 	}
 
 	const realFriends = $derived(data.friends.filter((friend) => !isPendingPairingFriend(friend)));

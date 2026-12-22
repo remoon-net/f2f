@@ -2,7 +2,6 @@ package mobileui
 
 import (
 	"fmt"
-	"regexp"
 	"strings"
 
 	"remoon.net/we/internal/store"
@@ -28,14 +27,10 @@ type Entry struct {
 	URL      string
 }
 
-// pairingAliasPattern matches placeholder aliases created while a pairing
-// invite is pending; they are hidden from the entry list until paired.
-var pairingAliasPattern = regexp.MustCompile(`^pair-[0-9a-f]{16}$`)
-
-// IsPendingPairingFriend reports whether f is an unfinished pairing
-// placeholder (no PSK yet and a generated alias).
+// IsPendingPairingFriend reports whether f is an unfinished pairing record
+// (pairing code set, no peer key or PSK yet).
 func IsPendingPairingFriend(f store.Friend) bool {
-	return f.PSK == "" && pairingAliasPattern.MatchString(f.Alias)
+	return f.PSK == "" && f.PeerPublic == "" && f.PairingCode != ""
 }
 
 // VisibleFriends returns the enabled friends worth showing: pairing

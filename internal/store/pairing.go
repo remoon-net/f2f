@@ -15,6 +15,7 @@ type PairingFriendInput struct {
 	PeerPublic      string
 	PairingCode     string
 	PSK             string
+	Profile         string
 	WhipURLs        []string
 	Enabled         bool
 }
@@ -62,6 +63,9 @@ func (s *Store) CreatePairingFriend(in PairingFriendInput) (*Friend, error) {
 	rec.Set("peer_public", in.PeerPublic)
 	rec.Set("pairing_code", in.PairingCode)
 	rec.Set("psk", in.PSK)
+	if in.Profile != "" {
+		rec.Set("profile", in.Profile)
+	}
 	if in.WhipURLs != nil {
 		rec.Set("whip_urls", in.WhipURLs)
 	}

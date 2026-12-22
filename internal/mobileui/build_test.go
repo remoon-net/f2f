@@ -12,8 +12,8 @@ func TestBuildEntries(t *testing.T) {
 		{Alias: "alice", DisplayName: "Alice", PSK: "aa", Enabled: true},
 		{Alias: "bob", Enabled: true},
 		{Alias: "carol", DisplayName: "Carol", PSK: "bb", Enabled: false},
-		{Alias: "pair-0123456789abcdef", Enabled: true},
-		{Alias: "pair-0123456789abcdef", PSK: "cc", DisplayName: "Dave", Enabled: true},
+		{Alias: "pair-0123456789abcdef", PairingCode: "secret", Enabled: true},
+		{Alias: "pair-0123456789abcdef", PSK: "cc", PeerPublic: "pub", DisplayName: "Dave", Enabled: true},
 	}
 	services := []store.Service{
 		{Name: "@", Title: "主页代理", Upstream: "127.0.0.1:8080", Enabled: true},
@@ -56,10 +56,11 @@ func TestIsPendingPairingFriend(t *testing.T) {
 		f    store.Friend
 		want bool
 	}{
-		{"pending placeholder", store.Friend{Alias: "pair-0123456789abcdef"}, true},
-		{"paired placeholder alias", store.Friend{Alias: "pair-0123456789abcdef", PSK: "aa"}, false},
+		{"pending custom alias", store.Friend{Alias: "bob", PairingCode: "secret"}, true},
+		{"pending placeholder", store.Friend{Alias: "pair-0123456789abcdef", PairingCode: "secret"}, true},
+		{"paired placeholder alias", store.Friend{Alias: "pair-0123456789abcdef", PSK: "aa", PeerPublic: "pub"}, false},
 		{"manual friend without psk", store.Friend{Alias: "alice"}, false},
-		{"non-pairing alias", store.Friend{Alias: "pair-nothex"}, false},
+		{"manual friend with pairing code and peer key", store.Friend{Alias: "alice", PairingCode: "secret", PeerPublic: "pub"}, false},
 	}
 	for _, tc := range cases {
 		if got := IsPendingPairingFriend(tc.f); got != tc.want {

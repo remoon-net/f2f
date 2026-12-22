@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"math/big"
+	"sort"
 	"sync"
 	"time"
 )
@@ -31,14 +32,18 @@ var (
 )
 
 type Invite struct {
-	ID         string
-	Secret     string
-	Code       string
-	ExpiresAt  time.Time
-	Attempts   int
-	PeerPublic []byte
-	FriendID   string
-	Alias      string
+	ID          string
+	Secret      string
+	Code        string
+	Link        string
+	DisplayName string
+	Profile     string
+	CreatedAt   time.Time
+	ExpiresAt   time.Time
+	Attempts    int
+	PeerPublic  []byte
+	FriendID    string
+	Alias       string
 }
 
 func (i Invite) Expired(now time.Time) bool { return !now.Before(i.ExpiresAt) }
@@ -79,11 +84,13 @@ func (m *Manager) Create() (Invite, error) {
 	if err != nil {
 		return Invite{}, err
 	}
+	now := m.now()
 	inv := &Invite{
 		ID:        id,
 		Secret:    secret,
 		Code:      code,
-		ExpiresAt: m.now().Add(InviteTTL),
+		CreatedAt: now,
+		ExpiresAt: now.Add(InviteTTL),
 	}
 	m.mu.Lock()
 	m.invites[id] = inv
@@ -145,6 +152,45 @@ func (m *Manager) SetFriend(id, friendID, alias string) error {
 	inv.FriendID = friendID
 	inv.Alias = alias
 	return nil
+}
+
+// SetDetails attaches presentation metadata to an active invite.
+func (m *Manager) SetDetails(id, link, displayName, profile string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	inv, ok := m.invites[id]
+	if !ok {
+		return ErrInviteNotFound
+	}
+	if inv.Expired(m.now()) {
+		delete(m.invites, id)
+		return ErrInviteExpired
+	}
+	inv.Link = link
+	inv.DisplayName = displayName
+	inv.Profile = profile
+	return nil
+}
+
+// List returns snapshots of all unexpired invites ordered by creation time.
+func (m *Manager) List() []Invite {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	now := m.now()
+	out := make([]Invite, 0, len(m.invites))
+	for _, inv := range m.invites {
+		if inv.Expired(now) {
+			continue
+		}
+		out = append(out, inv.snapshot())
+	}
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].CreatedAt.Equal(out[j].CreatedAt) {
+			return out[i].ID < out[j].ID
+		}
+		return out[i].CreatedAt.Before(out[j].CreatedAt)
+	})
+	return out
 }
 
 // Consume verifies the code and removes the invite atomically on success.

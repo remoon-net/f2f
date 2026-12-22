@@ -561,6 +561,10 @@ func registerPairRoutes(r *router.Router[*core.RequestEvent], svc *pair.Service)
 		svc.ServeInvite(e.Response, e.Request)
 		return nil
 	})
+	r.GET("/api/welocal/pair/invites", func(e *core.RequestEvent) error {
+		svc.ServeInvites(e.Response, e.Request)
+		return nil
+	})
 	r.POST("/api/welocal/pair/join", func(e *core.RequestEvent) error {
 		svc.ServeJoin(e.Response, e.Request)
 		return nil
