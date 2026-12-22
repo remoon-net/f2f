@@ -1,10 +1,14 @@
 {
-	"servers": {
+	"mcpServers": {
 		"svelte": {
+			"type": "stdio",
 			"command": "npx",
 			"args": [
 				"--yes",
 				"@sveltejs/mcp"
+			],
+			"tools": [
+				"*"
 			]
 		}
 	}
