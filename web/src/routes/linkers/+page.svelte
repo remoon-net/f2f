@@ -213,18 +213,19 @@
 								</div>
 							</div>
 
-							<dl class="mt-4 grid gap-3 text-xs sm:grid-cols-2">
-								<div class="space-y-1">
-									<dt class="text-slate-500">Linker URL</dt>
-									<dd class="break-all font-mono text-slate-700 dark:text-slate-300">
-										{linker.linker}
-									</dd>
-								</div>
+							<dl class="mt-4 grid gap-3 text-xs">
 								<div class="space-y-1">
 									<dt class="text-slate-500">Whip URL</dt>
 									<dd class="break-all font-mono text-slate-700 dark:text-slate-300">
 										{#if linker.whip}
-											{linker.whip}
+											<a
+												href={linker.whip}
+												target="_blank"
+												rel="noreferrer"
+												class="font-mono text-brand-700 underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 dark:text-brand-300"
+											>
+												{linker.whip}
+											</a>
 										{:else}
 											<span class="font-sans text-slate-500">未配置</span>
 										{/if}
