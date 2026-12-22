@@ -5,12 +5,14 @@
 	import Button from '#lib/components/Button.svelte';
 	import FieldError from '#lib/components/FieldError.svelte';
 	import Input from '#lib/components/Input.svelte';
+	import QrScannerDialog from '#lib/components/QrScannerDialog.svelte';
 	import Textarea from '#lib/components/Textarea.svelte';
 
 	let joinForm = $state({ link: '', code: '' });
 	let joining = $state(false);
 	let joinError = $state<string | null>(null);
 	let joinFieldErrors = $state<Record<string, string>>({});
+	let scannerOpen = $state(false);
 
 	async function submitJoin(event: SubmitEvent) {
 		event.preventDefault();
@@ -44,6 +46,15 @@
 		joinError = null;
 		joinFieldErrors = {};
 	}
+
+	function handleScannedLink(link: string) {
+		joinForm.link = link;
+		if (joinFieldErrors.link) {
+			const { link: _link, ...rest } = joinFieldErrors;
+			joinFieldErrors = rest;
+		}
+		notifications.success('已识别邀请二维码，请补全 6 位配对码');
+	}
 </script>
 
 <form class="space-y-4" onsubmit={submitJoin}>
@@ -56,9 +67,17 @@
 		</p>
 	{/if}
 	<div class="space-y-1.5">
-		<label for="pair-join-link" class="block text-sm font-medium text-slate-800 dark:text-slate-200">
-			邀请链接 <span class="text-rose-600 dark:text-rose-400">*</span>
-		</label>
+		<div class="flex flex-wrap items-center justify-between gap-2">
+			<label
+				for="pair-join-link"
+				class="block text-sm font-medium text-slate-800 dark:text-slate-200"
+			>
+				邀请链接 <span class="text-rose-600 dark:text-rose-400">*</span>
+			</label>
+			<Button size="sm" disabled={joining} onclick={() => (scannerOpen = true)}>
+				扫描二维码
+			</Button>
+		</div>
 		<Textarea
 			id="pair-join-link"
 			bind:value={joinForm.link}
@@ -106,3 +125,5 @@
 		</Button>
 	</div>
 </form>
+
+<QrScannerDialog bind:open={scannerOpen} onscanned={handleScannedLink} />
