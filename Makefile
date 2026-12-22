@@ -1,7 +1,7 @@
 PNPM ?= pnpm
 GO ?= go
 
-.PHONY: help install web run test build vet check packages android dev-android
+.PHONY: help install web run test build vet check packages linux windows android dev-android
 
 help: ## 显示可用目标
 	@grep -E '^[a-zA-Z_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "%-14s %s\n", $$1, $$2}'
@@ -31,8 +31,13 @@ check: ## 全量检查（提交前跑）
 	$(PNPM) -C web check
 	$(PNPM) -C web build
 
-packages: web ## 构建 Linux deb 与 Windows 安装程序
-	$(GO) tool mygo build -platform linux/amd64,windows/amd64
+packages: linux windows ## 构建 Linux deb 与 Windows 安装程序
+
+linux: web ## 构建 Linux deb 安装包
+	$(GO) tool mygo build -platform linux/amd64
+
+windows: web ## 构建 Windows 安装程序
+	$(GO) tool mygo build -platform windows/amd64
 
 android: web ## 构建 Android 签名包（通用 APK/AAB + 按 ABI 拆分的 APK，交互输入密码）
 	@password="$$MYGO_ANDROID_KEYSTORE_PASSWORD"; \

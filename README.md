@@ -70,8 +70,11 @@ WantedBy=multi-user.target
 
 ```sh
 # Linux deb 与 Windows 安装程序
-pnpm -C web build
-go tool mygo build -platform linux/amd64,windows/amd64
+make packages
+
+# 单独构建
+make linux    # Linux deb 安装包
+make windows  # Windows 安装程序
 
 # Android 签名包：通用 APK/AAB + 按 ABI 拆分的 APK（交互输入密码）
 make android
