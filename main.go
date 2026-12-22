@@ -123,6 +123,7 @@ func run() error {
 
 	coord := node.NewWithPort(sdkNode, st, port)
 	pairSvc := pair.NewService(st, sdkNode, coord)
+	pairSvc.RegisterPocketBaseHooks(pb)
 	friendInfoSvc := friendinfo.NewService(st, sdkNode, userprefs.Port)
 
 	pbHandler, err := startPocketBase(pb, pairSvc, friendInfoSvc, port, pbArgs)
@@ -557,14 +558,6 @@ func registerPairRoutes(r *router.Router[*core.RequestEvent], svc *pair.Service)
 	if svc == nil {
 		return
 	}
-	r.POST("/api/welocal/pair/invite", func(e *core.RequestEvent) error {
-		svc.ServeInvite(e.Response, e.Request)
-		return nil
-	})
-	r.GET("/api/welocal/pair/invites", func(e *core.RequestEvent) error {
-		svc.ServeInvites(e.Response, e.Request)
-		return nil
-	})
 	r.POST("/api/welocal/pair/join", func(e *core.RequestEvent) error {
 		svc.ServeJoin(e.Response, e.Request)
 		return nil

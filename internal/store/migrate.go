@@ -49,7 +49,7 @@ func migrateUp(app core.App) error {
 		&core.BoolField{Name: "has_psk"},
 		&core.JSONField{Name: "whip_urls"},
 		&core.BoolField{Name: "enabled"},
-		&core.SelectField{Name: "do_action", Values: []string{actionReconnect, actionDisconnect}},
+		&core.SelectField{Name: "do_action", Values: []string{actionReconnect, actionDisconnect, actionRegenerateCode}},
 		&core.AutodateField{Name: "created", OnCreate: true},
 		&core.AutodateField{Name: "updated", OnCreate: true, OnUpdate: true},
 	)

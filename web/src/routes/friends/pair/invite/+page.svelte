@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
 	import QRCode from 'qrcode';
-	import { errorMessage, listPairInvites } from '#lib/api.js';
+	import { errorMessage, listPairInvites, regeneratePairInviteCode } from '#lib/api.js';
 	import { directPolicyLabel } from '#lib/directPolicy.js';
 	import { notifications } from '#lib/notifications.svelte.js';
 	import type { PairInviteResponse } from '#lib/types.js';
@@ -19,11 +19,10 @@
 	let qrImages = $state<Record<string, string>>({});
 	const qrPending = new Set<string>();
 	let copyingID = $state<string | null>(null);
+	let regeneratingID = $state<string | null>(null);
 
 	const visibleInvites = $derived(
-		invites
-			.filter((item) => new Date(item.expires_at).getTime() > clock)
-			.sort((a, b) => new Date(b.expires_at).getTime() - new Date(a.expires_at).getTime())
+		invites.slice().sort((a, b) => new Date(b.expires_at).getTime() - new Date(a.expires_at).getTime())
 	);
 
 	$effect(() => {
@@ -112,6 +111,29 @@
 		} finally {
 			copyingID = null;
 		}
+	}
+
+	async function regenerateCode(item: PairInviteResponse) {
+		if (regeneratingID) {
+			return;
+		}
+		regeneratingID = item.invite_id;
+		try {
+			const updated = await regeneratePairInviteCode(item.invite_id);
+			invites = invites.map((current) =>
+				current.invite_id === updated.invite_id ? updated : current
+			);
+			clock = Date.now();
+			notifications.success('已重新生成配对码');
+		} catch (error) {
+			notifications.error(errorMessage(error));
+		} finally {
+			regeneratingID = null;
+		}
+	}
+
+	function isExpired(item: PairInviteResponse): boolean {
+		return new Date(item.expires_at).getTime() <= clock;
 	}
 
 	function profileLabel(profileID: string): string {
@@ -224,16 +246,30 @@
 							<dl class="grid gap-4 sm:grid-cols-2">
 								<div class="space-y-1">
 									<dt class="text-xs text-slate-500">6 位配对码</dt>
-									<dd
-										class="font-mono text-2xl font-semibold tracking-[0.3em] text-brand-700 dark:text-brand-300"
-									>
-										{item.code}
+									<dd class="flex flex-wrap items-center gap-2">
+										<span
+											class="font-mono text-2xl font-semibold tracking-[0.3em] text-brand-700 dark:text-brand-300"
+										>
+											{item.code}
+										</span>
+										<Button
+											size="sm"
+											onclick={() => void regenerateCode(item)}
+											loading={regeneratingID === item.invite_id}
+											disabled={regeneratingID !== null && regeneratingID !== item.invite_id}
+										>
+											重新生成配对码
+										</Button>
 									</dd>
 								</div>
 								<div class="space-y-1">
 									<dt class="text-xs text-slate-500">有效期</dt>
-									<dd class="text-sm text-slate-800 dark:text-slate-200">
-										剩余 {remainingLabel(item)}
+									<dd
+										class="text-sm {isExpired(item)
+											? 'text-rose-600 dark:text-rose-300'
+											: 'text-slate-800 dark:text-slate-200'}"
+									>
+										{isExpired(item) ? '已过期' : `剩余 ${remainingLabel(item)}`}
 										<span class="mt-0.5 block text-xs text-slate-500">
 											到期时间 {expiresLabel(item)}
 										</span>

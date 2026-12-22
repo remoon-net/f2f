@@ -41,8 +41,39 @@ type Store struct {
 	handlersMu sync.RWMutex
 	handlers   []EventHandler
 
+	actionsMu sync.RWMutex
+	actions   map[string]map[string]func(recordID string) error
+
 	serviceValidatorMu sync.RWMutex
 	serviceValidator   ServiceConfigValidator
+}
+
+// OnAction registers a handler invoked before the record update is saved for a
+// do_action value. It allows callers to update runtime state so that the saved
+// record response enrichment reflects the action result.
+func (s *Store) OnAction(collection, action string, fn func(recordID string) error) {
+	if fn == nil {
+		return
+	}
+	s.actionsMu.Lock()
+	if s.actions == nil {
+		s.actions = make(map[string]map[string]func(recordID string) error)
+	}
+	if s.actions[collection] == nil {
+		s.actions[collection] = make(map[string]func(recordID string) error)
+	}
+	s.actions[collection][action] = fn
+	s.actionsMu.Unlock()
+}
+
+func (s *Store) runAction(collection, action, recordID string) error {
+	s.actionsMu.RLock()
+	fn := s.actions[collection][action]
+	s.actionsMu.RUnlock()
+	if fn == nil {
+		return nil
+	}
+	return fn(recordID)
 }
 
 // SetServiceConfigValidator installs a validator invoked during service record

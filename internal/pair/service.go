@@ -28,7 +28,6 @@ const (
 	PairServiceName = "_pair"
 
 	joinRequestTimeout = 5 * time.Second
-	responseDrainWait  = 300 * time.Millisecond
 	maxWireBodyBytes   = 64 << 10
 
 	aliasPattern      = `^[a-z0-9-]{1,32}$`
@@ -60,6 +59,7 @@ type Store interface {
 	CreatePairingFriend(in store.PairingFriendInput) (*store.Friend, error)
 	CompletePairingFriend(id string, in store.PairingFriendInput) (*store.Friend, error)
 	DeleteFriend(id string) error
+	OnAction(collection, action string, fn func(recordID string) error)
 }
 
 // TunnelNode is the subset of *sdk.Node used by the pairing service.
@@ -87,12 +87,6 @@ type InviteResponse struct {
 
 type InviteListResponse struct {
 	Items []InviteResponse `json:"items"`
-}
-
-type InviteRequest struct {
-	Alias       string `json:"alias"`
-	DisplayName string `json:"display_name"`
-	Profile     string `json:"profile"`
 }
 
 type InviteOptions struct {
@@ -166,7 +160,7 @@ func NewService(st Store, node TunnelNode, router InternalServiceRouter) *Servic
 
 // Register wires the OnPaired callback and the internal _pair sdk service.
 func (s *Service) Register() error {
-	s.Cleanup()
+	s.syncPendingInvites()
 	if s.node != nil {
 		s.node.SetOnPaired(s.handlePaired)
 	}
@@ -182,34 +176,66 @@ func (s *Service) handlePaired(name string, peerPublic []byte) {
 	s.manager.SetPeerPublicByAlias(name, peerPublic)
 }
 
-// Cleanup removes expired invites and orphaned pending pairing friends.
-func (s *Service) Cleanup() {
+// syncPendingInvites keeps in-memory invite state aligned with pending friend
+// records in the store. Pending records are never deleted automatically.
+func (s *Service) syncPendingInvites() {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	for _, inv := range s.manager.CleanupExpired() {
-		if inv.FriendID != "" {
-			_ = s.store.DeleteFriend(inv.FriendID)
-		}
-	}
 	friends, err := s.store.ListFriends()
 	if err != nil {
 		return
 	}
-	active := make(map[string]struct{}, len(s.manager.List()))
-	for _, inv := range s.manager.List() {
-		if inv.FriendID != "" {
-			active[inv.FriendID] = struct{}{}
-		}
-	}
+	active := make(map[string]struct{}, len(friends))
 	for _, f := range friends {
-		if f.PairingCode == "" || f.PeerPublic != "" {
+		if f.PairingCode == "" || f.PeerPublic != "" || f.PSK != "" {
 			continue
 		}
-		if _, ok := active[f.ID]; ok {
-			continue
-		}
-		_ = s.store.DeleteFriend(f.ID)
+		active[f.ID] = struct{}{}
+		_, _ = s.ensureInviteForFriend(f)
 	}
+	for _, inv := range s.manager.List() {
+		if _, ok := active[inv.ID]; !ok {
+			s.manager.Delete(inv.ID)
+		}
+	}
+}
+
+func (s *Service) ensureInviteForFriend(f store.Friend) (Invite, error) {
+	inv, err := s.manager.Ensure(f.ID, f.PairingCode, f.Alias)
+	if err != nil {
+		return Invite{}, err
+	}
+	link := inv.Link
+	if link == "" {
+		settings, err := s.store.GetSettings()
+		if err != nil {
+			return Invite{}, err
+		}
+		whipURLs, err := s.enabledWhipURLs()
+		if err != nil {
+			return Invite{}, err
+		}
+		link, err = FormatLink(LinkPayload{
+			Version:   LinkVersion,
+			ID:        f.ID,
+			Name:      settings.Name,
+			PublicKey: f.IdentityPublic,
+			WhipURLs:  whipURLs,
+			Secret:    f.PairingCode,
+		})
+		if err != nil {
+			return Invite{}, err
+		}
+	}
+	if link != inv.Link || inv.DisplayName != f.DisplayName || inv.Profile != f.Profile {
+		if err := s.manager.SetDetails(f.ID, link, f.DisplayName, f.Profile); err != nil {
+			return Invite{}, err
+		}
+		inv.Link = link
+		inv.DisplayName = f.DisplayName
+		inv.Profile = f.Profile
+	}
+	return inv, nil
 }
 
 func (s *Service) enabledWhipURLs() ([]string, error) {
@@ -264,8 +290,6 @@ func (s *Service) CreateInvite(opts InviteOptions) (InviteResponse, error) {
 		}
 	}
 
-	s.Cleanup()
-
 	whipURLs, err := s.enabledWhipURLs()
 	if err != nil {
 		return InviteResponse{}, err
@@ -287,13 +311,12 @@ func (s *Service) CreateInvite(opts InviteOptions) (InviteResponse, error) {
 		}
 	}
 
-	inv, err := s.manager.Create()
+	secret, err := randomToken(32)
 	if err != nil {
 		return InviteResponse{}, err
 	}
 	priv, pub, err := store.GenerateIdentityKeyPair()
 	if err != nil {
-		s.manager.Delete(inv.ID)
 		return InviteResponse{}, err
 	}
 	friend, err := s.store.CreatePairingFriend(store.PairingFriendInput{
@@ -301,65 +324,74 @@ func (s *Service) CreateInvite(opts InviteOptions) (InviteResponse, error) {
 		DisplayName:     displayName,
 		IdentityPrivate: priv,
 		IdentityPublic:  pub,
-		PairingCode:     inv.Secret,
+		PairingCode:     secret,
 		Profile:         profile,
 		Enabled:         true,
 	})
 	if err != nil {
-		s.manager.Delete(inv.ID)
 		return InviteResponse{}, err
 	}
-	if err := s.manager.SetFriend(inv.ID, friend.ID, alias); err != nil {
+	inv, err := s.manager.Ensure(friend.ID, secret, alias)
+	if err != nil {
 		_ = s.store.DeleteFriend(friend.ID)
-		s.manager.Delete(inv.ID)
 		return InviteResponse{}, err
 	}
 	link, err := FormatLink(LinkPayload{
 		Version:   LinkVersion,
-		ID:        inv.ID,
+		ID:        friend.ID,
 		Name:      settings.Name,
 		PublicKey: pub,
 		WhipURLs:  whipURLs,
-		Secret:    inv.Secret,
+		Secret:    secret,
 	})
 	if err != nil {
 		_ = s.store.DeleteFriend(friend.ID)
-		s.manager.Delete(inv.ID)
+		s.manager.Delete(friend.ID)
 		return InviteResponse{}, err
 	}
-	if err := s.manager.SetDetails(inv.ID, link, displayName, profile); err != nil {
+	if err := s.manager.SetDetails(friend.ID, link, displayName, profile); err != nil {
 		_ = s.store.DeleteFriend(friend.ID)
-		s.manager.Delete(inv.ID)
+		s.manager.Delete(friend.ID)
 		return InviteResponse{}, err
 	}
-	return InviteResponse{
-		InviteID:    inv.ID,
-		Link:        link,
-		Code:        inv.Code,
-		ExpiresAt:   inv.ExpiresAt,
-		Alias:       alias,
-		DisplayName: displayName,
-		Profile:     profile,
-	}, nil
+	inv.Link = link
+	inv.DisplayName = displayName
+	inv.Profile = profile
+	return inviteResponse(inv), nil
 }
 
-// ListInvites returns all unexpired pending pairing invites.
+// ListInvites returns all pending pairing invites, including expired ones.
 func (s *Service) ListInvites() (InviteListResponse, error) {
-	s.Cleanup()
+	s.syncPendingInvites()
 	invites := s.manager.List()
 	items := make([]InviteResponse, 0, len(invites))
 	for _, inv := range invites {
-		items = append(items, InviteResponse{
-			InviteID:    inv.ID,
-			Link:        inv.Link,
-			Code:        inv.Code,
-			ExpiresAt:   inv.ExpiresAt,
-			Alias:       inv.Alias,
-			DisplayName: inv.DisplayName,
-			Profile:     inv.Profile,
-		})
+		items = append(items, inviteResponse(inv))
 	}
 	return InviteListResponse{Items: items}, nil
+}
+
+// RegenerateInviteCode issues a fresh 6-digit code and refreshes expiry,
+// invalidating the previous code without changing the invite link.
+func (s *Service) RegenerateInviteCode(inviteID string) (InviteResponse, error) {
+	s.syncPendingInvites()
+	inv, err := s.manager.RegenerateCode(strings.TrimSpace(inviteID))
+	if err != nil {
+		return InviteResponse{}, err
+	}
+	return inviteResponse(inv), nil
+}
+
+func inviteResponse(inv Invite) InviteResponse {
+	return InviteResponse{
+		InviteID:    inv.ID,
+		Link:        inv.Link,
+		Code:        inv.Code,
+		ExpiresAt:   inv.ExpiresAt,
+		Alias:       inv.Alias,
+		DisplayName: inv.DisplayName,
+		Profile:     inv.Profile,
+	}
 }
 
 // Join joins a remote invite using its link and 6-digit confirmation code.
@@ -568,72 +600,12 @@ func (s *Service) handleInternalJoin(w http.ResponseWriter, r *http.Request) {
 	writePairJSON(w, http.StatusOK, joinWireResponse{PSK: psk})
 }
 
-func (s *Service) respondInviteFailure(w http.ResponseWriter, r *http.Request, inviteID string, err error, data map[string]any) {
-	status := errorStatus(err)
-	writePairError(w, status, publicErrorMessage(err), data)
-	if !errors.Is(err, ErrInviteNotFound) && !errors.Is(err, ErrInviteExpired) &&
-		!errors.Is(err, ErrTooManyAttempts) {
-		return
-	}
-	flushResponse(w)
-	waitRequestDone(r, responseDrainWait)
-	s.Cleanup()
+func (s *Service) respondInviteFailure(w http.ResponseWriter, _ *http.Request, _ string, err error, data map[string]any) {
+	writePairError(w, errorStatus(err), publicErrorMessage(err), data)
 }
 
-func (s *Service) failJoinAfterResponse(w http.ResponseWriter, r *http.Request, inviteID string, status int, message string, data map[string]any) {
+func (s *Service) failJoinAfterResponse(w http.ResponseWriter, _ *http.Request, _ string, status int, message string, data map[string]any) {
 	writePairError(w, status, message, data)
-	flushResponse(w)
-	waitRequestDone(r, responseDrainWait)
-	s.Cleanup()
-}
-
-func (s *Service) ServeInvite(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		writePairError(w, http.StatusMethodNotAllowed, "仅支持 POST", nil)
-		return
-	}
-	r.Body = http.MaxBytesReader(w, r.Body, maxWireBodyBytes)
-	var req InviteRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil && !errors.Is(err, io.EOF) {
-		writePairError(w, http.StatusBadRequest, "请求体格式错误", nil)
-		return
-	}
-	if strings.TrimSpace(req.Alias) == "" {
-		writePairError(w, http.StatusBadRequest, "请填写别名", map[string]any{"alias": "请填写别名"})
-		return
-	}
-	resp, err := s.CreateInvite(InviteOptions{
-		Alias:       req.Alias,
-		DisplayName: req.DisplayName,
-		Profile:     req.Profile,
-	})
-	if err != nil {
-		data := errorData(err)
-		switch {
-		case errors.Is(err, ErrInvalidAlias), errors.Is(err, ErrAliasTaken):
-			data = map[string]any{"alias": publicErrorMessage(err)}
-		case errors.Is(err, ErrInvalidName):
-			data = map[string]any{"display_name": publicErrorMessage(err)}
-		case errors.Is(err, ErrProfileNotFound):
-			data = map[string]any{"profile": publicErrorMessage(err)}
-		}
-		writePairError(w, errorStatus(err), publicErrorMessage(err), data)
-		return
-	}
-	writePairJSON(w, http.StatusOK, resp)
-}
-
-func (s *Service) ServeInvites(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodGet {
-		writePairError(w, http.StatusMethodNotAllowed, "仅支持 GET", nil)
-		return
-	}
-	resp, err := s.ListInvites()
-	if err != nil {
-		writePairError(w, errorStatus(err), publicErrorMessage(err), errorData(err))
-		return
-	}
-	writePairJSON(w, http.StatusOK, resp)
 }
 
 func (s *Service) ServeJoin(w http.ResponseWriter, r *http.Request) {
@@ -801,17 +773,4 @@ func writePairError(w http.ResponseWriter, status int, message string, data map[
 		"message": message,
 		"data":    data,
 	})
-}
-
-func flushResponse(w http.ResponseWriter) {
-	_ = http.NewResponseController(w).Flush()
-}
-
-func waitRequestDone(r *http.Request, timeout time.Duration) {
-	timer := time.NewTimer(timeout)
-	defer timer.Stop()
-	select {
-	case <-r.Context().Done():
-	case <-timer.C:
-	}
 }

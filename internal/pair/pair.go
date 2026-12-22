@@ -106,7 +106,6 @@ func (m *Manager) Get(id string) (Invite, error) {
 		return Invite{}, ErrInviteNotFound
 	}
 	if inv.Expired(m.now()) {
-		delete(m.invites, id)
 		return Invite{}, ErrInviteExpired
 	}
 	return inv.snapshot(), nil
@@ -122,13 +121,14 @@ func (m *Manager) VerifyCode(id, code string) (Invite, error) {
 		return Invite{}, ErrInviteNotFound
 	}
 	if inv.Expired(m.now()) {
-		delete(m.invites, id)
 		return Invite{}, ErrInviteExpired
+	}
+	if inv.Attempts >= MaxAttempts {
+		return Invite{}, ErrTooManyAttempts
 	}
 	if subtle.ConstantTimeCompare([]byte(inv.Code), []byte(code)) != 1 {
 		inv.Attempts++
 		if inv.Attempts >= MaxAttempts {
-			delete(m.invites, id)
 			return Invite{}, ErrTooManyAttempts
 		}
 		return Invite{}, ErrInvalidCode
@@ -145,10 +145,6 @@ func (m *Manager) SetFriend(id, friendID, alias string) error {
 	if !ok {
 		return ErrInviteNotFound
 	}
-	if inv.Expired(m.now()) {
-		delete(m.invites, id)
-		return ErrInviteExpired
-	}
 	inv.FriendID = friendID
 	inv.Alias = alias
 	return nil
@@ -162,10 +158,6 @@ func (m *Manager) SetDetails(id, link, displayName, profile string) error {
 	if !ok {
 		return ErrInviteNotFound
 	}
-	if inv.Expired(m.now()) {
-		delete(m.invites, id)
-		return ErrInviteExpired
-	}
 	inv.Link = link
 	inv.DisplayName = displayName
 	inv.Profile = profile
@@ -176,12 +168,8 @@ func (m *Manager) SetDetails(id, link, displayName, profile string) error {
 func (m *Manager) List() []Invite {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	now := m.now()
 	out := make([]Invite, 0, len(m.invites))
 	for _, inv := range m.invites {
-		if inv.Expired(now) {
-			continue
-		}
 		out = append(out, inv.snapshot())
 	}
 	sort.Slice(out, func(i, j int) bool {
@@ -202,13 +190,14 @@ func (m *Manager) Consume(id, code string) (Invite, error) {
 		return Invite{}, ErrInviteNotFound
 	}
 	if inv.Expired(m.now()) {
-		delete(m.invites, id)
 		return Invite{}, ErrInviteExpired
+	}
+	if inv.Attempts >= MaxAttempts {
+		return Invite{}, ErrTooManyAttempts
 	}
 	if subtle.ConstantTimeCompare([]byte(inv.Code), []byte(code)) != 1 {
 		inv.Attempts++
 		if inv.Attempts >= MaxAttempts {
-			delete(m.invites, id)
 			return Invite{}, ErrTooManyAttempts
 		}
 		return Invite{}, ErrInvalidCode
@@ -241,7 +230,6 @@ func (m *Manager) SetPeerPublic(id string, peerPublic []byte) error {
 		return ErrInviteNotFound
 	}
 	if inv.Expired(m.now()) {
-		delete(m.invites, id)
 		return ErrInviteExpired
 	}
 	inv.PeerPublic = append([]byte(nil), peerPublic...)
@@ -269,24 +257,56 @@ func (m *Manager) Delete(id string) {
 	m.mu.Unlock()
 }
 
-// Cleanup removes expired invites and returns how many were removed.
-func (m *Manager) Cleanup() int {
-	return len(m.CleanupExpired())
-}
-
-// CleanupExpired removes expired invites and returns their snapshots.
-func (m *Manager) CleanupExpired() []Invite {
+// Ensure registers an invite for an existing pending friend if absent and
+// returns its snapshot. Existing invites keep their current code and expiry.
+func (m *Manager) Ensure(id, secret, alias string) (Invite, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
+	if inv, ok := m.invites[id]; ok {
+		return inv.snapshot(), nil
+	}
+	code, err := randomCode()
+	if err != nil {
+		return Invite{}, err
+	}
 	now := m.now()
-	var removed []Invite
-	for id, inv := range m.invites {
-		if inv.Expired(now) {
-			removed = append(removed, inv.snapshot())
-			delete(m.invites, id)
+	inv := &Invite{
+		ID:        id,
+		Secret:    secret,
+		Code:      code,
+		CreatedAt: now,
+		ExpiresAt: now.Add(InviteTTL),
+		FriendID:  id,
+		Alias:     alias,
+	}
+	m.invites[id] = inv
+	return inv.snapshot(), nil
+}
+
+// RegenerateCode replaces the 6-digit code, resets attempts and refreshes the
+// expiry while keeping the invite link and handshake secret unchanged.
+func (m *Manager) RegenerateCode(id string) (Invite, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	inv, ok := m.invites[id]
+	if !ok {
+		return Invite{}, ErrInviteNotFound
+	}
+	var code string
+	for {
+		next, err := randomCode()
+		if err != nil {
+			return Invite{}, err
+		}
+		if next != inv.Code {
+			code = next
+			break
 		}
 	}
-	return removed
+	inv.Code = code
+	inv.Attempts = 0
+	inv.ExpiresAt = m.now().Add(InviteTTL)
+	return inv.snapshot(), nil
 }
 
 func (m *Manager) Len() int {

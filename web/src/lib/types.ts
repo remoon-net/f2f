@@ -60,6 +60,9 @@ export interface FriendRecord {
 	on_demand: boolean;
 	enabled: boolean;
 	do_action?: string;
+	invite_link?: string;
+	invite_code?: string;
+	invite_expires_at?: string;
 	created?: string;
 	updated?: string;
 }
@@ -173,10 +176,6 @@ export interface PairInviteInput {
 	alias: string;
 	display_name?: string;
 	profile?: string;
-}
-
-export interface PairInviteListResponse {
-	items: PairInviteResponse[];
 }
 
 export interface PairFriendInfo {

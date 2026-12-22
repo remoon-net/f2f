@@ -3,11 +3,13 @@ package node
 import (
 	"context"
 	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"io"
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -52,6 +54,7 @@ func newPairTestInstance(t *testing.T, marker string, linker *mockLinker, ep str
 
 	coord := newCoordinator(node, st, NewServiceForwarder(caddy.Listener.Addr().String()))
 	pairSvc := pair.NewService(st, node, coord)
+	pairSvc.RegisterPocketBaseHooks(app)
 	st.OnEvent(coord.HandleEvent)
 	if err := coord.Sync(); err != nil {
 		t.Fatalf("initial Sync: %v", err)
@@ -315,13 +318,16 @@ func TestPairingFailureCases(t *testing.T) {
 	if !errors.As(lastErr, &remote) || remote.Status != http.StatusTooManyRequests {
 		t.Fatalf("third wrong code err = %v, want RemoteError 429", lastErr)
 	}
-	waitFriend(t, a, func(friends []store.Friend) bool { return len(friends) == 0 }, 3*time.Second)
+	waitFriend(t, a, func(friends []store.Friend) bool { return len(friends) == 1 }, 3*time.Second)
+	if got := a.friends(t); got[0].Alias != "bob" || got[0].PairingCode == "" {
+		t.Fatalf("A pending friend after failed join = %+v", got)
+	}
 	if got := b.friends(t); len(got) != 0 {
 		t.Fatalf("B friends after failed join = %+v", got)
 	}
 
 	// correct code works once, then reuse fails
-	inv2, err := a.pair.CreateInvite(pair.InviteOptions{Alias: "bob", DisplayName: "Bob"})
+	inv2, err := a.pair.CreateInvite(pair.InviteOptions{Alias: "carol", DisplayName: "Carol"})
 	if err != nil {
 		t.Fatalf("CreateInvite 2: %v", err)
 	}
@@ -351,5 +357,66 @@ func TestPairingFailureCases(t *testing.T) {
 	// invalid link fails locally
 	if _, err := b.pair.Join(context.Background(), pair.JoinRequest{Link: "http://bad", Code: "123456"}); !errors.Is(err, pair.ErrInvalidLink) {
 		t.Fatalf("invalid link err = %v, want ErrInvalidLink", err)
+	}
+}
+
+func TestPairInviteViaFriendsCollectionAPI(t *testing.T) {
+	linker := newMockLinker(t)
+	a := newPairTestInstance(t, "A", linker, "ep-a")
+	a.setDisplayName(t, "Alice")
+
+	status, raw := doAPI(t, a.mux, a.token, http.MethodPost, "/api/collections/friends/records", map[string]any{
+		"alias":        "bob",
+		"display_name": "Bob",
+		"do_action":    "pair",
+	})
+	if status != http.StatusOK {
+		t.Fatalf("create pending friend status = %d, body = %s", status, raw)
+	}
+	var created map[string]any
+	if err := json.Unmarshal(raw, &created); err != nil {
+		t.Fatalf("decode created friend: %v; body = %s", err, raw)
+	}
+	friendID, _ := created["id"].(string)
+	link, _ := created["invite_link"].(string)
+	code, _ := created["invite_code"].(string)
+	expires, _ := created["invite_expires_at"].(string)
+	if friendID == "" || !strings.HasPrefix(link, "we-local://pair?d=") ||
+		len(code) != 6 || expires == "" || created["do_action"] != "" ||
+		created["pairing_code"] == "" || created["peer_public"] != "" {
+		t.Fatalf("created pending friend = %v", created)
+	}
+
+	filter := url.QueryEscape(`pairing_code != "" && peer_public = "" && has_psk = false`)
+	status, raw = doAPI(t, a.mux, a.token, http.MethodGet, "/api/collections/friends/records?perPage=200&filter="+filter, nil)
+	if status != http.StatusOK {
+		t.Fatalf("list pending friends status = %d, body = %s", status, raw)
+	}
+	var list struct {
+		TotalItems int              `json:"totalItems"`
+		Items      []map[string]any `json:"items"`
+	}
+	if err := json.Unmarshal(raw, &list); err != nil {
+		t.Fatalf("decode pending friends: %v; body = %s", err, raw)
+	}
+	if list.TotalItems != 1 || len(list.Items) != 1 || list.Items[0]["id"] != friendID ||
+		list.Items[0]["invite_code"] != code || list.Items[0]["invite_link"] != link ||
+		list.Items[0]["invite_expires_at"] != expires {
+		t.Fatalf("pending friends list = %+v", list)
+	}
+
+	status, raw = doAPI(t, a.mux, a.token, http.MethodPatch, "/api/collections/friends/records/"+friendID, map[string]any{
+		"do_action": "regenerate_code",
+	})
+	if status != http.StatusOK {
+		t.Fatalf("regenerate code status = %d, body = %s", status, raw)
+	}
+	var updated map[string]any
+	if err := json.Unmarshal(raw, &updated); err != nil {
+		t.Fatalf("decode updated friend: %v; body = %s", err, raw)
+	}
+	newCode, _ := updated["invite_code"].(string)
+	if newCode == "" || newCode == code || updated["invite_link"] != link || updated["do_action"] != "" {
+		t.Fatalf("updated pending friend = %v (old code %q)", updated, code)
 	}
 }

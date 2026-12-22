@@ -93,6 +93,8 @@ func (s *fakeStore) CompletePairingFriend(id string, in store.PairingFriendInput
 	return nil, fmt.Errorf("friend %q not found", id)
 }
 
+func (s *fakeStore) OnAction(string, string, func(string) error) {}
+
 func (s *fakeStore) DeleteFriend(id string) error {
 	for i := range s.friends {
 		if s.friends[i].ID == id {
@@ -169,7 +171,7 @@ func TestCreateInviteRequiresWhipURL(t *testing.T) {
 	}
 }
 
-func TestCreateInviteAndServeInviteHTTP(t *testing.T) {
+func TestCreateInviteAndRegisterInternalService(t *testing.T) {
 	svc, st, _, router := newTestService(
 		store.Linker{ID: "l1", Linker: "ws://link/1", Whip: "wss://whip/1"},
 		store.Linker{ID: "l2", Linker: "ws://link/2", Whip: "wss://whip/2"},
@@ -181,16 +183,9 @@ func TestCreateInviteAndServeInviteHTTP(t *testing.T) {
 		t.Fatal("internal _pair handler not registered")
 	}
 
-	reqBody, _ := json.Marshal(InviteRequest{Alias: "bob"})
-	req := httptest.NewRequest(http.MethodPost, "/api/welocal/pair/invite", bytes.NewReader(reqBody))
-	rec := httptest.NewRecorder()
-	svc.ServeInvite(rec, req)
-	if rec.Code != http.StatusOK {
-		t.Fatalf("ServeInvite status = %d, body = %s", rec.Code, rec.Body.String())
-	}
-	var resp InviteResponse
-	if err := json.Unmarshal(rec.Body.Bytes(), &resp); err != nil {
-		t.Fatalf("decode invite response: %v; body = %s", err, rec.Body.String())
+	resp, err := svc.CreateInvite(InviteOptions{Alias: "bob"})
+	if err != nil {
+		t.Fatalf("CreateInvite: %v", err)
 	}
 	if resp.InviteID == "" || resp.Code == "" || !strings.HasPrefix(resp.Link, "we-local://pair?d=") {
 		t.Fatalf("invite response = %+v", resp)
@@ -206,17 +201,11 @@ func TestCreateInviteAndServeInviteHTTP(t *testing.T) {
 		t.Fatalf("link payload = %+v", link)
 	}
 	if len(st.friends) != 1 {
-		t.Fatalf("placeholder friends = %+v", st.friends)
+		t.Fatalf("pending friends = %+v", st.friends)
 	}
 	f := st.friends[0]
 	if f.Alias != "bob" || f.PairingCode != link.Secret || f.PeerPublic != "" {
-		t.Fatalf("placeholder friend = %+v", f)
-	}
-
-	rec = httptest.NewRecorder()
-	svc.ServeInvite(rec, httptest.NewRequest(http.MethodGet, "/api/welocal/pair/invite", nil))
-	if rec.Code != http.StatusMethodNotAllowed {
-		t.Fatalf("GET invite status = %d, want 405", rec.Code)
+		t.Fatalf("pending friend = %+v", f)
 	}
 }
 
@@ -377,8 +366,8 @@ func TestInternalJoinExpiredCleanup(t *testing.T) {
 	if rec.Code != http.StatusGone {
 		t.Fatalf("expired status = %d, body = %s", rec.Code, rec.Body.String())
 	}
-	if len(st.friends) != 0 {
-		t.Fatalf("placeholder friend not cleaned: %+v", st.friends)
+	if len(st.friends) != 1 {
+		t.Fatalf("pending friend should be retained after expiry: %+v", st.friends)
 	}
 }
 
@@ -423,8 +412,8 @@ func TestInternalJoinWrongCodeAttempts(t *testing.T) {
 			}
 		}
 	}
-	if len(st.friends) != 0 {
-		t.Fatalf("placeholder friend not cleaned after max attempts: %+v", st.friends)
+	if len(st.friends) != 1 {
+		t.Fatalf("pending friend should be retained after max attempts: %+v", st.friends)
 	}
 }
 
@@ -444,8 +433,8 @@ func TestInternalJoinMissingHandshakeAndKeyMismatch(t *testing.T) {
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("missing handshake status = %d, body = %s", rec.Code, rec.Body.String())
 	}
-	if len(st.friends) != 0 {
-		t.Fatalf("placeholder friend not cleaned: %+v", st.friends)
+	if len(st.friends) != 1 {
+		t.Fatalf("pending friend should be retained after missing handshake: %+v", st.friends)
 	}
 
 	inv2, err := svc.CreateInvite(InviteOptions{Alias: "carol"})
@@ -466,8 +455,8 @@ func TestInternalJoinMissingHandshakeAndKeyMismatch(t *testing.T) {
 	if rec.Code != http.StatusBadRequest {
 		t.Fatalf("key mismatch status = %d, body = %s", rec.Code, rec.Body.String())
 	}
-	if len(st.friends) != 0 {
-		t.Fatalf("placeholder friend not cleaned after mismatch: %+v", st.friends)
+	if len(st.friends) != 2 {
+		t.Fatalf("pending friend should be retained after mismatch: %+v", st.friends)
 	}
 }
 
@@ -553,18 +542,6 @@ func TestCreateInviteWithOptionsAndListInvites(t *testing.T) {
 		t.Fatalf("invite list = %+v", list)
 	}
 
-	rec := httptest.NewRecorder()
-	svc.ServeInvites(rec, httptest.NewRequest(http.MethodGet, "/api/welocal/pair/invites", nil))
-	if rec.Code != http.StatusOK {
-		t.Fatalf("ServeInvites status = %d, body = %s", rec.Code, rec.Body.String())
-	}
-	var body InviteListResponse
-	if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
-		t.Fatalf("decode invite list: %v", err)
-	}
-	if len(body.Items) != 1 || body.Items[0].InviteID != resp.InviteID {
-		t.Fatalf("ServeInvites body = %+v", body)
-	}
 }
 
 func TestCreateInviteValidation(t *testing.T) {
@@ -583,10 +560,8 @@ func TestCreateInviteValidation(t *testing.T) {
 		t.Fatalf("duplicate alias err = %v, want ErrAliasTaken", err)
 	}
 
-	rec := httptest.NewRecorder()
-	svc.ServeInvite(rec, httptest.NewRequest(http.MethodPost, "/api/welocal/pair/invite", strings.NewReader(`{}`)))
-	if rec.Code != http.StatusBadRequest {
-		t.Fatalf("empty alias status = %d, body = %s", rec.Code, rec.Body.String())
+	if _, err := svc.CreateInvite(InviteOptions{}); !errors.Is(err, ErrInvalidAlias) {
+		t.Fatalf("empty alias err = %v, want ErrInvalidAlias", err)
 	}
 }
 
@@ -652,5 +627,64 @@ func TestInternalJoinKeepsUnsetDisplayName(t *testing.T) {
 	f := st.friends[0]
 	if f.Alias != "bob" || f.DisplayName != "" {
 		t.Fatalf("completed friend = %+v, want alias bob and empty display_name", f)
+	}
+}
+
+func TestListInvitesRebuildsPendingAndRegenerateCode(t *testing.T) {
+	svc, st, _, _ := newTestService(store.Linker{ID: "l1", Linker: "ws://link/1", Whip: "wss://whip/1"})
+	inv, err := svc.CreateInvite(InviteOptions{Alias: "bob", DisplayName: "Bob"})
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Simulate a restart: in-memory invite state is lost while the pending
+	// friend record remains in the store.
+	restarted := NewService(st, &fakeNode{peers: make(map[string]sdk.PeerConfig)}, &fakeRouter{})
+	list, err := restarted.ListInvites()
+	if err != nil {
+		t.Fatalf("ListInvites: %v", err)
+	}
+	if len(list.Items) != 1 {
+		t.Fatalf("rebuilt invites = %+v", list.Items)
+	}
+	rebuilt := list.Items[0]
+	if rebuilt.InviteID != inv.InviteID || rebuilt.Alias != "bob" || rebuilt.DisplayName != "Bob" ||
+		rebuilt.Link != inv.Link || rebuilt.Code == "" || rebuilt.Profile != "" {
+		t.Fatalf("rebuilt invite = %+v, original = %+v", rebuilt, inv)
+	}
+
+	regenerated, err := restarted.RegenerateInviteCode(inv.InviteID)
+	if err != nil {
+		t.Fatalf("RegenerateInviteCode: %v", err)
+	}
+	if regenerated.Code == rebuilt.Code || regenerated.Link != rebuilt.Link ||
+		regenerated.Alias != "bob" || !regenerated.ExpiresAt.After(time.Now()) {
+		t.Fatalf("regenerated invite = %+v, old = %+v", regenerated, rebuilt)
+	}
+
+	bPub := strings.Repeat("ab", 32)
+	pubBytes, _ := hex.DecodeString(bPub)
+	if !restarted.manager.SetPeerPublicByAlias("bob", pubBytes) {
+		t.Fatal("SetPeerPublicByAlias failed")
+	}
+	rec := httptest.NewRecorder()
+	restarted.handleInternalJoin(rec, joinInternalRequest(t, joinWireRequest{
+		InviteID:  inv.InviteID,
+		Code:      rebuilt.Code,
+		PublicKey: bPub,
+		WhipURLs:  []string{"wss://whip/b"},
+	}))
+	if rec.Code != http.StatusBadRequest {
+		t.Fatalf("old code status = %d, body = %s", rec.Code, rec.Body.String())
+	}
+	rec = httptest.NewRecorder()
+	restarted.handleInternalJoin(rec, joinInternalRequest(t, joinWireRequest{
+		InviteID:  inv.InviteID,
+		Code:      regenerated.Code,
+		PublicKey: bPub,
+		WhipURLs:  []string{"wss://whip/b"},
+	}))
+	if rec.Code != http.StatusOK {
+		t.Fatalf("new code status = %d, body = %s", rec.Code, rec.Body.String())
 	}
 }

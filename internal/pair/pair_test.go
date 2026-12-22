@@ -60,27 +60,32 @@ func TestManagerInviteLifecycle(t *testing.T) {
 	if _, err := m.VerifyCode(inv.ID, wrong); !errors.Is(err, ErrTooManyAttempts) {
 		t.Fatalf("third wrong code err = %v, want ErrTooManyAttempts", err)
 	}
-	if m.Len() != 0 {
-		t.Fatalf("Len after failed attempts = %d, want 0", m.Len())
+	if m.Len() != 1 {
+		t.Fatalf("Len after max attempts = %d, want 1", m.Len())
 	}
-	if _, err := m.VerifyCode(inv.ID, inv.Code); !errors.Is(err, ErrInviteNotFound) {
-		t.Fatalf("verify after removal err = %v, want ErrInviteNotFound", err)
+	if _, err := m.VerifyCode(inv.ID, inv.Code); !errors.Is(err, ErrTooManyAttempts) {
+		t.Fatalf("verify after max attempts err = %v, want ErrTooManyAttempts", err)
 	}
-
-	inv2, err := m.Create()
+	regen, err := m.RegenerateCode(inv.ID)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("RegenerateCode: %v", err)
 	}
-	if _, err := m.VerifyCode(inv2.ID, inv2.Code); err != nil {
-		t.Fatalf("correct code err = %v", err)
+	if regen.Code == inv.Code || regen.Attempts != 0 {
+		t.Fatalf("regenerated invite = %+v, old code = %q", regen, inv.Code)
 	}
-	m.Delete(inv2.ID)
+	if _, err := m.VerifyCode(inv.ID, inv.Code); !errors.Is(err, ErrInvalidCode) {
+		t.Fatalf("old code after regenerate err = %v, want ErrInvalidCode", err)
+	}
+	if _, err := m.VerifyCode(inv.ID, regen.Code); err != nil {
+		t.Fatalf("new code err = %v", err)
+	}
+	m.Delete(inv.ID)
 	if m.Len() != 0 {
 		t.Fatalf("Len after delete = %d, want 0", m.Len())
 	}
 }
 
-func TestManagerInviteExpiry(t *testing.T) {
+func TestManagerInviteExpiryAndRegenerate(t *testing.T) {
 	m := NewManager()
 	now := time.Date(2026, 12, 19, 0, 0, 0, 0, time.UTC)
 	m.now = func() time.Time { return now }
@@ -96,34 +101,29 @@ func TestManagerInviteExpiry(t *testing.T) {
 	if _, err := m.Get(inv.ID); !errors.Is(err, ErrInviteExpired) {
 		t.Fatalf("Get after TTL err = %v, want ErrInviteExpired", err)
 	}
-	if m.Len() != 0 {
-		t.Fatalf("Len after expiry = %d, want 0", m.Len())
+	if m.Len() != 1 {
+		t.Fatalf("Len after expiry = %d, want 1", m.Len())
 	}
-
-	inv2, err := m.Create()
-	if err != nil {
-		t.Fatal(err)
+	if len(m.List()) != 1 {
+		t.Fatalf("List after expiry = %d, want 1", len(m.List()))
 	}
-	now = now.Add(InviteTTL - time.Second)
-	if _, err := m.VerifyCode(inv2.ID, inv2.Code); err != nil {
-		t.Fatalf("VerifyCode before expiry err = %v", err)
-	}
-	now = now.Add(2 * time.Second)
-	if _, err := m.VerifyCode(inv2.ID, inv2.Code); !errors.Is(err, ErrInviteExpired) {
+	if _, err := m.VerifyCode(inv.ID, inv.Code); !errors.Is(err, ErrInviteExpired) {
 		t.Fatalf("VerifyCode after expiry err = %v, want ErrInviteExpired", err)
 	}
-	if removed := m.Cleanup(); removed != 0 {
-		t.Fatalf("Cleanup removed %d, want 0", removed)
-	}
 
-	inv3, err := m.Create()
+	regen, err := m.RegenerateCode(inv.ID)
 	if err != nil {
-		t.Fatal(err)
+		t.Fatalf("RegenerateCode: %v", err)
 	}
-	_ = inv3
-	now = now.Add(InviteTTL)
-	if removed := m.Cleanup(); removed != 1 {
-		t.Fatalf("Cleanup removed %d, want 1", removed)
+	if regen.Code == inv.Code || regen.Attempts != 0 || !regen.ExpiresAt.After(now) ||
+		regen.Link != inv.Link || regen.Secret != inv.Secret || regen.ID != inv.ID {
+		t.Fatalf("regenerated invite = %+v, old = %+v", regen, inv)
+	}
+	if _, err := m.VerifyCode(inv.ID, inv.Code); !errors.Is(err, ErrInvalidCode) {
+		t.Fatalf("old code after regenerate err = %v, want ErrInvalidCode", err)
+	}
+	if _, err := m.VerifyCode(inv.ID, regen.Code); err != nil {
+		t.Fatalf("new code err = %v", err)
 	}
 }
 

@@ -165,7 +165,7 @@ func TestMigrationCreatesCollectionsAndDefaultSettings(t *testing.T) {
 		}
 	}
 	doAction, ok := friendsCol.Fields.GetByName("do_action").(*core.SelectField)
-	if !ok || len(doAction.Values) != 2 || doAction.Values[0] != actionReconnect || doAction.Values[1] != actionDisconnect {
+	if !ok || len(doAction.Values) != 3 || doAction.Values[0] != actionReconnect || doAction.Values[1] != actionDisconnect || doAction.Values[2] != actionRegenerateCode {
 		t.Errorf("friends.do_action = %#v", doAction)
 	}
 	profilesCol, err := app.FindCollectionByNameOrId(profilesCollection)

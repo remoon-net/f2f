@@ -9,7 +9,6 @@ import type {
 	LinkerRecord,
 	ListResponse,
 	PairInviteInput,
-	PairInviteListResponse,
 	PairInviteResponse,
 	PairJoinInput,
 	PairJoinResponse,
@@ -29,8 +28,6 @@ const SERVICES_URL = '/api/collections/services/records';
 const LINKERS_URL = '/api/collections/linkers/records';
 const PROFILES_URL = '/api/collections/profiles/records';
 const SETTINGS_URL = '/api/collections/settings/records';
-const PAIR_INVITE_URL = '/api/welocal/pair/invite';
-const PAIR_INVITES_URL = '/api/welocal/pair/invites';
 const PAIR_JOIN_URL = '/api/welocal/pair/join';
 
 export class ApiError extends Error {
@@ -173,13 +170,44 @@ export function getFriendServices(id: string, fetcher?: FetchLike): Promise<Frie
 	);
 }
 
-export async function listPairInvites(fetcher?: FetchLike): Promise<PairInviteResponse[]> {
-	const data = await request<PairInviteListResponse>('GET', PAIR_INVITES_URL, undefined, fetcher);
-	return data.items;
+function pairInviteFromFriend(record: FriendRecord): PairInviteResponse {
+	return {
+		invite_id: record.id,
+		link: record.invite_link ?? '',
+		code: record.invite_code ?? '',
+		expires_at: record.invite_expires_at ?? '',
+		alias: record.alias,
+		display_name: record.display_name ?? '',
+		profile: record.profile ?? ''
+	};
 }
 
-export function createPairInvite(input: PairInviteInput): Promise<PairInviteResponse> {
-	return request<PairInviteResponse>('POST', PAIR_INVITE_URL, input);
+export async function listPairInvites(fetcher?: FetchLike): Promise<PairInviteResponse[]> {
+	const filter = encodeURIComponent('pairing_code != "" && peer_public = "" && has_psk = false');
+	const data = await request<ListResponse<FriendRecord>>(
+		'GET',
+		`${FRIENDS_URL}?perPage=200&sort=alias&filter=${filter}`,
+		undefined,
+		fetcher
+	);
+	return data.items.map(pairInviteFromFriend);
+}
+
+export async function createPairInvite(input: PairInviteInput): Promise<PairInviteResponse> {
+	const record = await request<FriendRecord>('POST', FRIENDS_URL, {
+		...input,
+		do_action: 'pair'
+	});
+	return pairInviteFromFriend(record);
+}
+
+export async function regeneratePairInviteCode(inviteID: string): Promise<PairInviteResponse> {
+	const record = await request<FriendRecord>(
+		'PATCH',
+		`${FRIENDS_URL}/${encodeURIComponent(inviteID)}`,
+		{ do_action: 'regenerate_code' }
+	);
+	return pairInviteFromFriend(record);
 }
 
 export function joinPairInvite(input: PairJoinInput): Promise<PairJoinResponse> {

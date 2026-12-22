@@ -13,17 +13,20 @@ import (
 )
 
 const (
-	actionReload     = "reload"
-	actionReconnect  = "reconnect"
-	actionDisconnect = "disconnect"
+	actionReload         = "reload"
+	actionReconnect      = "reconnect"
+	actionDisconnect     = "disconnect"
+	actionRegenerateCode = "regenerate_code"
 
-	ActionReload     = actionReload
-	ActionReconnect  = actionReconnect
-	ActionDisconnect = actionDisconnect
+	ActionReload         = actionReload
+	ActionReconnect      = actionReconnect
+	ActionDisconnect     = actionDisconnect
+	ActionRegenerateCode = actionRegenerateCode
+	ActionPair           = "pair"
 )
 
 var allowedActions = map[string][]string{
-	friendsCollection:  {actionReconnect, actionDisconnect},
+	friendsCollection:  {actionReconnect, actionDisconnect, actionRegenerateCode},
 	servicesCollection: {actionReload},
 	linkersCollection:  {actionReconnect, actionDisconnect},
 }
@@ -113,8 +116,14 @@ func (s *Store) handleUpdateRequest(e *core.RecordRequestEvent) error {
 	e.Record.Set("do_action", "")
 	collection := e.Collection.Name
 	recordID := e.Record.Id
+	if err := s.runAction(collection, action, recordID); err != nil {
+		return err
+	}
 	if err := e.Next(); err != nil {
 		return err
+	}
+	if action == actionRegenerateCode {
+		return nil
 	}
 	return s.emit(Event{Collection: collection, RecordID: recordID, Action: action})
 }
