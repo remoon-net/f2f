@@ -37,8 +37,12 @@
 		switch (linker.status) {
 			case 'connecting':
 				return '连接中';
+			case 'connected':
+				return '已连接';
 			case 'stopped':
 				return '已停止';
+			case 'error':
+				return '连接失败';
 			case 'disabled':
 				return '已禁用';
 			default:
@@ -53,8 +57,12 @@
 		switch (linker.status) {
 			case 'connecting':
 				return 'border-brand-500/30 bg-brand-500/10 text-brand-700 dark:text-brand-300';
+			case 'connected':
+				return 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300';
 			case 'stopped':
 				return 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300';
+			case 'error':
+				return 'border-rose-500/30 bg-rose-500/10 text-rose-700 dark:text-rose-300';
 			default:
 				return 'border-slate-300 bg-slate-100 text-slate-600 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-400';
 		}

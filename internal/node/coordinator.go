@@ -21,6 +21,8 @@ import (
 
 const (
 	LinkerStatusConnecting = "connecting"
+	LinkerStatusConnected  = "connected"
+	LinkerStatusError      = "error"
 	LinkerStatusStopped    = "stopped"
 	LinkerStatusDisabled   = "disabled"
 
@@ -45,6 +47,7 @@ type SDKNode interface {
 	SetDeviceOptions(sdk.DeviceOptions) error
 	SetLinkURLs([]string) error
 	SetServices(map[string]http.Handler) error
+	LinkStatuses() map[string]sdk.LinkStatus
 }
 
 // ConfigStore is the subset of *store.Store used by the coordinator.
@@ -87,6 +90,7 @@ type Coordinator struct {
 	disconnectedLinkers   map[string]bool
 	forceReconnectLinkers map[string]bool
 	appliedLinkerStatus   map[string]string
+	linkStates            map[string]string
 
 	peerAccess map[string]map[string]struct{}
 }
@@ -118,7 +122,7 @@ func (c *Coordinator) SetLocalPort(port int) error {
 }
 
 func newCoordinator(n SDKNode, st ConfigStore, forwarder *ServiceForwarder) *Coordinator {
-	return &Coordinator{
+	c := &Coordinator{
 		node:                  n,
 		store:                 st,
 		forwarder:             forwarder,
@@ -130,8 +134,10 @@ func newCoordinator(n SDKNode, st ConfigStore, forwarder *ServiceForwarder) *Coo
 		disconnectedLinkers:   make(map[string]bool),
 		forceReconnectLinkers: make(map[string]bool),
 		appliedLinkerStatus:   make(map[string]string),
+		linkStates:            make(map[string]string),
 		peerAccess:            make(map[string]map[string]struct{}),
 	}
+	return c
 }
 
 // HandleEvent applies store mutations and do_action requests to the node.
@@ -179,6 +185,23 @@ func (c *Coordinator) Sync() error {
 	if err != nil {
 		return err
 	}
+	return c.applyLinkerStatusUpdates(updates)
+}
+
+// RefreshLinkerStatus polls the node for live device link states and writes
+// changed linker statuses to the store.
+func (c *Coordinator) RefreshLinkerStatus() error {
+	c.mu.Lock()
+	c.refreshLinkStatesLocked()
+	updates, err := c.linkerStatusUpdatesLocked()
+	c.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	return c.applyLinkerStatusUpdates(updates)
+}
+
+func (c *Coordinator) applyLinkerStatusUpdates(updates []linkerStatusUpdate) error {
 	for _, u := range updates {
 		if err := c.store.SetLinkerStatus(u.id, u.status); err != nil {
 			c.mu.Lock()
@@ -424,10 +447,10 @@ func (c *Coordinator) syncLinkersLocked() ([]linkerStatusUpdate, error) {
 	if err != nil {
 		return nil, err
 	}
+	c.refreshLinkStatesLocked()
 
 	type linkerEntry struct {
 		rec    store.Linker
-		status string
 		active bool
 	}
 	existingIDs := make(map[string]struct{}, len(linkers))
@@ -440,12 +463,9 @@ func (c *Coordinator) syncLinkersLocked() ([]linkerStatusUpdate, error) {
 		case l.Disabled:
 			delete(c.disconnectedLinkers, l.ID)
 			delete(c.forceReconnectLinkers, l.ID)
-			entry.status = LinkerStatusDisabled
 		case c.disconnectedLinkers[l.ID]:
 			delete(c.forceReconnectLinkers, l.ID)
-			entry.status = LinkerStatusStopped
 		default:
-			entry.status = LinkerStatusConnecting
 			entry.active = true
 			desired[l.Linker] = struct{}{}
 		}
@@ -488,13 +508,40 @@ func (c *Coordinator) syncLinkersLocked() ([]linkerStatusUpdate, error) {
 		c.linksApplied = true
 	}
 
-	updates := make([]linkerStatusUpdate, 0, len(entries))
-	for _, entry := range entries {
-		if c.appliedLinkerStatus[entry.rec.ID] == entry.status {
+	return c.linkerStatusUpdatesLocked()
+}
+
+func (c *Coordinator) refreshLinkStatesLocked() {
+	statuses := c.node.LinkStatuses()
+	states := make(map[string]string, len(statuses))
+	for linkURL, st := range statuses {
+		switch {
+		case st.Connected:
+			states[linkURL] = LinkerStatusConnected
+		case st.Err != nil:
+			states[linkURL] = LinkerStatusError
+		default:
+			states[linkURL] = LinkerStatusConnecting
+		}
+	}
+	c.linkStates = states
+}
+
+func (c *Coordinator) linkerStatusUpdatesLocked() ([]linkerStatusUpdate, error) {
+	linkers, err := c.store.ListLinkers()
+	if err != nil {
+		return nil, err
+	}
+	updates := make([]linkerStatusUpdate, 0, len(linkers))
+	existingIDs := make(map[string]struct{}, len(linkers))
+	for _, l := range linkers {
+		existingIDs[l.ID] = struct{}{}
+		status := c.linkerStatusLocked(l)
+		if c.appliedLinkerStatus[l.ID] == status {
 			continue
 		}
-		c.appliedLinkerStatus[entry.rec.ID] = entry.status
-		updates = append(updates, linkerStatusUpdate{id: entry.rec.ID, status: entry.status})
+		c.appliedLinkerStatus[l.ID] = status
+		updates = append(updates, linkerStatusUpdate{id: l.ID, status: status})
 	}
 	for id := range c.appliedLinkerStatus {
 		if _, ok := existingIDs[id]; !ok {
@@ -502,6 +549,19 @@ func (c *Coordinator) syncLinkersLocked() ([]linkerStatusUpdate, error) {
 		}
 	}
 	return updates, nil
+}
+
+func (c *Coordinator) linkerStatusLocked(rec store.Linker) string {
+	switch {
+	case rec.Disabled:
+		return LinkerStatusDisabled
+	case c.disconnectedLinkers[rec.ID]:
+		return LinkerStatusStopped
+	}
+	if status, ok := c.linkStates[rec.Linker]; ok {
+		return status
+	}
+	return LinkerStatusConnecting
 }
 
 func peerConfigFromFriend(f store.Friend, direct relay.DirectConfig) (sdk.PeerConfig, error) {

@@ -2,6 +2,7 @@ package node
 
 import (
 	"encoding/hex"
+	"errors"
 	"net/http"
 	"reflect"
 	"strings"
@@ -22,6 +23,7 @@ type fakeNode struct {
 	deviceOptions []sdk.DeviceOptions
 	linkURLSets   [][]string
 	serviceSets   []map[string]http.Handler
+	linkStatuses  map[string]sdk.LinkStatus
 }
 
 func (n *fakeNode) AddPeer(p sdk.PeerConfig) error {
@@ -68,6 +70,22 @@ func (n *fakeNode) SetServices(services map[string]http.Handler) error {
 	}
 	n.serviceSets = append(n.serviceSets, copied)
 	return nil
+}
+
+func (n *fakeNode) LinkStatuses() map[string]sdk.LinkStatus {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	out := make(map[string]sdk.LinkStatus, len(n.linkStatuses))
+	for linkURL, st := range n.linkStatuses {
+		out[linkURL] = st
+	}
+	return out
+}
+
+func (n *fakeNode) setLinkStatuses(statuses map[string]sdk.LinkStatus) {
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	n.linkStatuses = statuses
 }
 
 func (n *fakeNode) serviceSnapshot() []map[string]http.Handler {
@@ -273,6 +291,54 @@ func TestCoordinatorSyncMappingAndDiff(t *testing.T) {
 	}
 	if fs.statusUpdates["l-1"] != LinkerStatusDisabled || fs.statusUpdates["l-2"] != LinkerStatusConnecting {
 		t.Fatalf("status updates = %+v", fs.statusUpdates)
+	}
+}
+
+func TestCoordinatorTracksLinkerConnectionStatus(t *testing.T) {
+	linkURL := "ws://link/1"
+	fs := &fakeStore{
+		linkers: []store.Linker{{ID: "l-1", Linker: linkURL}},
+	}
+	fn := &fakeNode{}
+	c := New(fn, fs)
+	if err := c.Sync(); err != nil {
+		t.Fatalf("Sync: %v", err)
+	}
+	if fs.statusUpdates["l-1"] != LinkerStatusConnecting {
+		t.Fatalf("initial status = %q", fs.statusUpdates["l-1"])
+	}
+
+	fn.setLinkStatuses(map[string]sdk.LinkStatus{linkURL: {Connected: true}})
+	if err := c.RefreshLinkerStatus(); err != nil {
+		t.Fatalf("RefreshLinkerStatus: %v", err)
+	}
+	if fs.statusUpdates["l-1"] != LinkerStatusConnected {
+		t.Fatalf("status after connect = %q", fs.statusUpdates["l-1"])
+	}
+
+	fn.setLinkStatuses(map[string]sdk.LinkStatus{linkURL: {Err: errors.New("dial failed")}})
+	if err := c.RefreshLinkerStatus(); err != nil {
+		t.Fatalf("RefreshLinkerStatus after error: %v", err)
+	}
+	if fs.statusUpdates["l-1"] != LinkerStatusError {
+		t.Fatalf("status after error = %q", fs.statusUpdates["l-1"])
+	}
+
+	// Disabling the linker clears runtime state; re-enabling starts connecting.
+	fn.setLinkStatuses(nil)
+	fs.linkers[0].Disabled = true
+	if err := c.Sync(); err != nil {
+		t.Fatalf("Sync after disable: %v", err)
+	}
+	if fs.statusUpdates["l-1"] != LinkerStatusDisabled {
+		t.Fatalf("status after disable = %q", fs.statusUpdates["l-1"])
+	}
+	fs.linkers[0].Disabled = false
+	if err := c.Sync(); err != nil {
+		t.Fatalf("Sync after enable: %v", err)
+	}
+	if fs.statusUpdates["l-1"] != LinkerStatusConnecting {
+		t.Fatalf("status after enable = %q", fs.statusUpdates["l-1"])
 	}
 }
 

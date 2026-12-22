@@ -82,6 +82,23 @@ func waitForShutdown(ctx context.Context) {
 	<-ctx.Done()
 }
 
+const linkStatusPollInterval = 2 * time.Second
+
+func pollLinkerStatus(ctx context.Context, coord *node.Coordinator) {
+	ticker := time.NewTicker(linkStatusPollInterval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			if err := coord.RefreshLinkerStatus(); err != nil {
+				log.Printf("刷新 Linker 状态失败: %v", err)
+			}
+		}
+	}
+}
+
 func run() error {
 	mygo.App.SetName("we-local")
 	headless, pbArgs := parseHeadlessArgs(os.Args[1:])
@@ -128,6 +145,9 @@ func run() error {
 	if err := pairSvc.Register(); err != nil {
 		return fmt.Errorf("注册配对服务失败: %w", err)
 	}
+	statusCtx, stopStatusPoll := context.WithCancel(context.Background())
+	defer stopStatusPoll()
+	go pollLinkerStatus(statusCtx, coord)
 
 	caddymod.SetRuntime(&caddymod.Runtime{
 		PB:     pbHandler,
