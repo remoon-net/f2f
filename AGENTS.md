@@ -64,7 +64,7 @@
 - `MYGO_LDFLAGS=-checklinkname=0` 是 Android 构建必需：`github.com/wlynxg/anet`（pion ICE 间接依赖）用 `//go:linkname` 引用 `net.zoneCache`，Go 1.23+ 链接器默认拒绝；`mygo dev` 是否同样需要待验证。
 - Android 上 PocketBase 的 SQLite 驱动用 `github.com/mattn/go-sqlite3`（cgo）：构建需 `GOFLAGS=-tags=no_default_driver`，并在 `dbconnect_android.go` 提供 `pocketbase.Config.DBConnect`。原因：PocketBase 默认的纯 Go 驱动 `modernc.org/libc v1.80.1` 在 linux/amd64 上对 `AT_SYMLINK_NOFOLLOW` 直接调用 `SYS_lstat`(6)/`stat`(4)，被 Android seccomp 拦截（SIGSYS 崩溃，Waydroid x86_64 实测）；桌面端仍用默认驱动。
 - MyGo 配置不要设置 `buildCommand`：配置了前端相关字段会触发 `bindings` 推断并构建/运行 app 生成 TypeScript 客户端，桌面构建会启动 PocketBase/Caddy，Android `no_default_driver` 构建会 panic；前端仍用 `pnpm -C web build` 单独构建（go:embed）。
-- Android 签名：`mygo.config.ts` 的 `android.keystore` 指向 `$HOME/well-net.jks`（alias `well-net`，与 `../well-android` 一致）；`make android` 交互读取密码并仅在子进程设置 `MYGO_ANDROID_KEYSTORE_PASSWORD`（CI 也可从外部环境变量传入），密码不写入仓库。未设置 `MYGO_ANDROID_KEYSTORE_PASSWORD` 时配置退回 debug key 签名，包名改为 `net.remoon.we.debug`（`mygo.config.ts` 里按该环境变量分支），避免与正式包冲突。
+- Android 签名：`mygo.config.ts` 的 `android.keystore` 指向 `$HOME/well-net.jks`（alias `well-net`，与 `../well-android` 一致）；`make android` 交互读取密码并仅在子进程设置 `MYGO_ANDROID_KEYSTORE_PASSWORD`（CI 也可从外部环境变量传入），密码不写入仓库。未设置 `MYGO_ANDROID_KEYSTORE_PASSWORD` 时配置退回 debug key 签名，应用名改为 `we local debug`、包名改为 `net.remoon.we.debug`（`mygo.config.ts` 里按该环境变量分支），避免与正式包冲突。
 
 ## Svelte AI 工具
 - 工作区已接入 Svelte 官方 AI 工具：本地 MCP 配置在 `.vscode/mcp.json`，skills 在 `.github/skills/`，Svelte 子代理在 `.github/agents/svelte-file-editor.agent.md`。

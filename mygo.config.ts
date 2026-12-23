@@ -2,7 +2,8 @@
 const release = !!process.env.MYGO_ANDROID_KEYSTORE_PASSWORD;
 
 export default {
-  name: "we local",
+  // 没给签名密码时出 debug 版本：名字带 debug、包名 .debug、用 debug key 签名。
+  name: release ? "we local" : "we local debug",
   slug: "we-local",
   identifier: "net.remoon.we",
   version: "0.3.1",
@@ -19,7 +20,7 @@ export default {
   android: {
     minSdk: 26,
     cleartextLocalhost: true,
-    // 没给签名密码时出 debug 签名包，包名带 .debug 避免与正式包冲突。
+    permissions: ["REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"],
     ...(release
       ? { keystore: `${process.env.HOME}/well-net.jks`, keyAlias: "well-net" }
       : { identifier: "net.remoon.we.debug" }),
