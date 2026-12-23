@@ -27,11 +27,22 @@ func validateSettingRecord(rec *core.Record) error {
 		err = validateProfileSetting(raw)
 	case settingKeyStunURLs:
 		err = validateStringArraySetting(raw)
+	case settingKeyLocalListen:
+		err = validateBoolSetting(raw)
 	}
 	if err != nil {
 		return validation.Errors{"value": err}
 	}
 	return nil
+}
+
+func validateBoolSetting(raw string) error {
+	switch strings.TrimSpace(raw) {
+	case "true", "false":
+		return nil
+	default:
+		return validation.NewError("validation_invalid_boolean", "value 必须为布尔值")
+	}
 }
 
 func validateStringSetting(raw string, max int) error {

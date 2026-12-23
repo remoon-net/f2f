@@ -50,6 +50,7 @@ type Runtime struct {
 	Web    http.Handler
 	Home   http.Handler
 	Tunnel http.Handler
+	Whip   http.Handler
 	Info   HomeInfoProvider
 }
 

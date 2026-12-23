@@ -22,11 +22,24 @@ type ServiceRoute struct {
 
 type ServiceRouteProvider func() ([]ServiceRoute, error)
 
+// CaddyfileOptions controls optional generated site blocks.
+type CaddyfileOptions struct {
+	// LocalListen enables the direct whip site block used by other nodes.
+	LocalListen bool
+}
+
 // BuildCaddyfile returns the base Caddyfile with the dynamic service routes
-// generated from services on the given local port. The base Caddyfile stays
-// the fixed routing source; only service site blocks, the "@" homepage proxy
-// and the local port are substituted.
+// generated from services on the given local port. Local listening is off by
+// default; use BuildCaddyfileWithOptions to enable it.
 func BuildCaddyfile(base []byte, services []ServiceRoute, port int) ([]byte, error) {
+	return BuildCaddyfileWithOptions(base, services, port, CaddyfileOptions{})
+}
+
+// BuildCaddyfileWithOptions returns the base Caddyfile with the dynamic service
+// routes generated from services on the given local port. The base Caddyfile
+// stays the fixed routing source; only service site blocks, the "@" homepage
+// proxy, the local port and the optional local listen block are substituted.
+func BuildCaddyfileWithOptions(base []byte, services []ServiceRoute, port int, opts CaddyfileOptions) ([]byte, error) {
 	if port < 1 || port > 65535 {
 		return nil, fmt.Errorf("端口 %d 无效", port)
 	}
@@ -56,6 +69,13 @@ func BuildCaddyfile(base []byte, services []ServiceRoute, port int) ([]byte, err
 	if port != defaultPort {
 		text = strings.ReplaceAll(text, fmt.Sprintf(":%d", defaultPort), fmt.Sprintf(":%d", port))
 	}
+	if !opts.LocalListen {
+		var err error
+		text, err = removeSiteBlock(text, fmt.Sprintf("http://:%d {", port))
+		if err != nil {
+			return nil, err
+		}
+	}
 	if hasHome && (homeRoute.Upstream != "" || homeRoute.Caddyfile != "") {
 		var err error
 		text, err = applyHomeRoute(text, homeRoute, port)
@@ -66,10 +86,54 @@ func BuildCaddyfile(base []byte, services []ServiceRoute, port int) ([]byte, err
 	var b strings.Builder
 	b.WriteString(text)
 	for _, svc := range serviceRoutes {
-		fmt.Fprintf(&b, "\n\nhttp://%s.we-net.localhost:%d {\n\tbind 127.0.0.1\n\n%s\n}", svc.Name, port, siteBlockBody(svc))
+		fmt.Fprintf(&b, "\n\nhttp://%s.we-net.localhost:%d {\n\tbind 0.0.0.0\n\n%s\n}", svc.Name, port, siteBlockBody(svc))
 	}
 	b.WriteString("\n")
 	return []byte(b.String()), nil
+}
+
+func removeSiteBlock(text, addr string) (string, error) {
+	start := strings.Index(text, addr)
+	if start < 0 {
+		return text, nil
+	}
+	openRel := strings.IndexByte(text[start:], '{')
+	if openRel < 0 {
+		return "", fmt.Errorf("%s 站点块无效", addr)
+	}
+	open := start + openRel
+	depth := 0
+	end := -1
+	for i := open; i < len(text); i++ {
+		switch text[i] {
+		case '{':
+			depth++
+		case '}':
+			depth--
+			if depth == 0 {
+				end = i
+			}
+		}
+		if end >= 0 {
+			break
+		}
+	}
+	if end < 0 {
+		return "", fmt.Errorf("%s 站点块未闭合", addr)
+	}
+	prefix := text[:start]
+	if lineStart := strings.LastIndex(prefix, "\n") + 1; strings.HasPrefix(strings.TrimSpace(prefix[lineStart:]), "#") {
+		prefix = prefix[:lineStart]
+	}
+	prefix = strings.TrimRight(prefix, " \t\n")
+	rest := strings.TrimLeft(text[end+1:], "\n")
+	if prefix == "" {
+		return rest, nil
+	}
+	if rest == "" {
+		return prefix, nil
+	}
+	return prefix + "\n\n" + rest, nil
 }
 
 func normalizeServiceRoute(svc ServiceRoute) (ServiceRoute, error) {
@@ -163,11 +227,12 @@ func applyHomeRoute(text string, route ServiceRoute, port int) (string, error) {
 // ServiceRouter rebuilds the Caddyfile from the current service routes and
 // hot-reloads Caddy. Failed builds/loads leave the previous config untouched.
 type ServiceRouter struct {
-	mu       sync.Mutex
-	base     []byte
-	provider ServiceRouteProvider
-	load     func([]byte) error
-	port     int
+	mu          sync.Mutex
+	base        []byte
+	provider    ServiceRouteProvider
+	load        func([]byte) error
+	port        int
+	localListen bool
 }
 
 func NewServiceRouter(base []byte, provider ServiceRouteProvider, port int) *ServiceRouter {
@@ -197,6 +262,18 @@ func (r *ServiceRouter) SetPort(port int) error {
 	return nil
 }
 
+func (r *ServiceRouter) LocalListen() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.localListen
+}
+
+func (r *ServiceRouter) SetLocalListen(enabled bool) {
+	r.mu.Lock()
+	r.localListen = enabled
+	r.mu.Unlock()
+}
+
 func (r *ServiceRouter) Reload() error {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -204,7 +281,7 @@ func (r *ServiceRouter) Reload() error {
 	if err != nil {
 		return err
 	}
-	content, err := BuildCaddyfile(r.base, routes, r.port)
+	content, err := BuildCaddyfileWithOptions(r.base, routes, r.port, CaddyfileOptions{LocalListen: r.localListen})
 	if err != nil {
 		return err
 	}

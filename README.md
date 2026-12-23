@@ -12,7 +12,7 @@ we-local 的桌面/移动 GUI 前端：单个 Go 程序内嵌 Caddy（唯一路�
 
 ## 访问地址
 
-默认端口 `7799`（可在原生设置界面修改，仅监听 `127.0.0.1`）：
+默认端口 `7799`（可在原生设置界面修改，监听 `0.0.0.0`）：
 
 | 用途 | 地址 |
 |---|---|
@@ -22,6 +22,7 @@ we-local 的桌面/移动 GUI 前端：单个 Go 程序内嵌 Caddy（唯一路�
 | 我的主页元数据 | `http://we.localhost:7799/.well-known/we-local.json` |
 | 好友主页 | `http://<alias>.we.localhost:7799/` |
 | 我的服务 | `http://<name>.we-net.localhost:7799/` |
+| 其他节点直连 whip | `ws://<本机地址>:7799/api/salt/whip/<任意>`（无需 salt linker，填到好友的 `whip_urls`；默认关闭，在管理面板「连接器」页开启） |
 
 首次启动会自动创建初始超级管理员：`admin@we-net.localhost` / `admin@we-net.localhost`。
 

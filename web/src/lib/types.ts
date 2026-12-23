@@ -24,6 +24,7 @@ export interface SiteSettings {
 	name: string;
 	profile: Profile;
 	stunUrls: string[];
+	localListen: boolean;
 	rows: Record<string, SettingRecord>;
 }
 

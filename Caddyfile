@@ -5,7 +5,7 @@
 }
 
 http://we-net.localhost:7799 {
-	bind 127.0.0.1
+	bind 0.0.0.0
 
 	@pb path /api /api/* /_ /_/*
 	route @pb {
@@ -18,7 +18,7 @@ http://we-net.localhost:7799 {
 }
 
 http://we.localhost:7799 {
-	bind 127.0.0.1
+	bind 0.0.0.0
 
 	route {
 		welocal_home
@@ -28,7 +28,7 @@ http://we.localhost:7799 {
 # 自己暴露的服务：后续由配置生成本机 upstream 的 reverse_proxy，
 # 骨架阶段由 welocal_home 返回“服务未配置”。
 http://*.we-net.localhost:7799 {
-	bind 127.0.0.1
+	bind 0.0.0.0
 
 	route {
 		welocal_home
@@ -36,7 +36,7 @@ http://*.we-net.localhost:7799 {
 }
 
 http://*.we.localhost:7799 {
-	bind 127.0.0.1
+	bind 0.0.0.0
 
 	route {
 		welocal_tunnel
@@ -44,9 +44,19 @@ http://*.we.localhost:7799 {
 }
 
 http://*.*.we.localhost:7799 {
-	bind 127.0.0.1
+	bind 0.0.0.0
 
 	route {
 		welocal_tunnel
+	}
+}
+
+# 其他节点直连 whip（无需 salt linker）
+http://:7799 {
+	bind 0.0.0.0
+
+	@whip path /api/salt/whip/*
+	route @whip {
+		welocal_whip
 	}
 }

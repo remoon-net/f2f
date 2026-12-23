@@ -197,6 +197,75 @@ func TestServiceRouterReload(t *testing.T) {
 	}
 }
 
+func TestBuildCaddyfileLocalListenToggle(t *testing.T) {
+	base := loadBaseCaddyfile(t)
+	off, err := BuildCaddyfile(base, nil, 7799)
+	if err != nil {
+		t.Fatalf("BuildCaddyfile: %v", err)
+	}
+	offText := string(off)
+	if strings.Contains(offText, "http://:7799") || strings.Contains(offText, "welocal_whip") {
+		t.Fatalf("local listen block should be disabled by default:\n%s", offText)
+	}
+	if err := ValidateCaddyfile(off); err != nil {
+		t.Fatalf("ValidateCaddyfile off: %v", err)
+	}
+
+	on, err := BuildCaddyfileWithOptions(base, nil, 7799, CaddyfileOptions{LocalListen: true})
+	if err != nil {
+		t.Fatalf("BuildCaddyfileWithOptions: %v", err)
+	}
+	onText := string(on)
+	if !strings.Contains(onText, "http://:7799") || !strings.Contains(onText, "welocal_whip") {
+		t.Fatalf("local listen block should be enabled:\n%s", onText)
+	}
+	if err := ValidateCaddyfile(on); err != nil {
+		t.Fatalf("ValidateCaddyfile on: %v", err)
+	}
+
+	custom, err := BuildCaddyfileWithOptions(base, nil, 18080, CaddyfileOptions{LocalListen: true})
+	if err != nil {
+		t.Fatalf("BuildCaddyfileWithOptions custom port: %v", err)
+	}
+	if !strings.Contains(string(custom), "http://:18080") || strings.Contains(string(custom), ":7799") {
+		t.Fatalf("local listen block missing custom port:\n%s", custom)
+	}
+}
+
+func TestServiceRouterLocalListenReload(t *testing.T) {
+	base := loadBaseCaddyfile(t)
+	var loaded []string
+	router := newServiceRouter(base, func() ([]ServiceRoute, error) {
+		return nil, nil
+	}, 7799, func(content []byte) error {
+		loaded = append(loaded, string(content))
+		return nil
+	})
+
+	if err := router.Reload(); err != nil {
+		t.Fatalf("initial Reload: %v", err)
+	}
+	if strings.Contains(loaded[0], "welocal_whip") {
+		t.Fatalf("local listen should be off by default: %s", loaded[0])
+	}
+
+	router.SetLocalListen(true)
+	if err := router.Reload(); err != nil {
+		t.Fatalf("Reload after enable: %v", err)
+	}
+	if !strings.Contains(loaded[1], "welocal_whip") {
+		t.Fatalf("local listen should be enabled: %s", loaded[1])
+	}
+
+	router.SetLocalListen(false)
+	if err := router.Reload(); err != nil {
+		t.Fatalf("Reload after disable: %v", err)
+	}
+	if strings.Contains(loaded[2], "welocal_whip") {
+		t.Fatalf("local listen should be disabled again: %s", loaded[2])
+	}
+}
+
 func TestBuildCaddyfileRejectsInvalidService(t *testing.T) {
 	base := loadBaseCaddyfile(t)
 	if _, err := BuildCaddyfile(base, []ServiceRoute{{Name: "", Upstream: "127.0.0.1:8080"}}, 7799); err == nil {
@@ -265,7 +334,7 @@ func TestBuildCaddyfileCustomOnlyService(t *testing.T) {
 		t.Fatalf("BuildCaddyfile: %v", err)
 	}
 	text := string(content)
-	wantBlock := "http://static.we-net.localhost:7799 {\n\tbind 127.0.0.1\n\n\tfile_server /srv/static\n}"
+	wantBlock := "http://static.we-net.localhost:7799 {\n\tbind 0.0.0.0\n\n\tfile_server /srv/static\n}"
 	if !strings.Contains(text, wantBlock) {
 		t.Errorf("custom-only service block missing:\n%s", text)
 	}

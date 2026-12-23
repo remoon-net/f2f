@@ -24,7 +24,7 @@ func TestCaddyfileAdapts(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := string(cfg)
-	for _, want := range []string{"welocal_pb", "welocal_web", "welocal_home", "welocal_tunnel", "*.*.we.localhost"} {
+	for _, want := range []string{"welocal_pb", "welocal_web", "welocal_home", "welocal_tunnel", "welocal_whip", "*.*.we.localhost"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("adapted config missing %q", want)
 		}
@@ -36,6 +36,18 @@ func TestPBWithoutRuntime(t *testing.T) {
 	req, _ := http.NewRequest(http.MethodGet, "http://we-net.localhost/api/health", nil)
 	rec := httptest.NewRecorder()
 	if err := new(PB).ServeHTTP(rec, req, nil); err != nil {
+		t.Fatal(err)
+	}
+	if rec.Code != http.StatusServiceUnavailable {
+		t.Fatalf("status = %d, want 503", rec.Code)
+	}
+}
+
+func TestWhipWithoutRuntime(t *testing.T) {
+	SetRuntime(nil)
+	req, _ := http.NewRequest(http.MethodGet, "http://192.0.2.1:7799/api/salt/whip/ep", nil)
+	rec := httptest.NewRecorder()
+	if err := new(Whip).ServeHTTP(rec, req, nil); err != nil {
 		t.Fatal(err)
 	}
 	if rec.Code != http.StatusServiceUnavailable {

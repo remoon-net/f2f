@@ -4,7 +4,8 @@
 		deleteLinker,
 		errorMessage,
 		runLinkerAction,
-		updateLinker
+		updateLinker,
+		updateSettingValue
 	} from '#lib/api.js';
 	import { notifications } from '#lib/notifications.svelte.js';
 	import type { LinkerRecord } from '#lib/types.js';
@@ -20,11 +21,31 @@
 
 	let pending = $state<Record<string, boolean>>({});
 
+	let localListenPending = $state(false);
 	let deleteTarget = $state<LinkerRecord | null>(null);
 	let deleteDialogOpen = $state(false);
 	let deleting = $state(false);
 
 	const linkers = $derived(data.linkers);
+	const localListen = $derived(data.settings?.localListen ?? false);
+	const localListenRecord = $derived(data.settings?.rows.local_listen ?? null);
+
+	async function setLocalListen(enabled: boolean) {
+		if (localListenPending || !localListenRecord) {
+			return;
+		}
+		localListenPending = true;
+		try {
+			await updateSettingValue(localListenRecord.id, enabled);
+			notifications.success(enabled ? '已开启本地监听' : '已关闭本地监听');
+			await invalidate('app:linkers');
+			await invalidate('app:settings');
+		} catch (error) {
+			notifications.error(errorMessage(error));
+		} finally {
+			localListenPending = false;
+		}
+	}
 
 	function linkerLabel(linker: LinkerRecord): string {
 		return linker.name || linker.linker;
@@ -155,6 +176,33 @@
 			</div>
 		</Card>
 	{:else}
+		<Card
+			title="本地监听"
+			description="开启后其他节点可直接连接本机 whip 地址，无需 salt linker；默认关闭。"
+		>
+			{#if data.settingsError}
+				<p class="text-sm text-rose-600 dark:text-rose-300">{data.settingsError}</p>
+			{:else}
+				<div class="flex flex-wrap items-center justify-between gap-4">
+					<p class="text-sm text-slate-600 dark:text-slate-400">
+						{localListen ? '已开启，其他节点可通过本机 whip 地址直连。' : '已关闭，其他节点无法通过本机 whip 地址直连。'}
+					</p>
+					<Switch
+						checked={localListen}
+						label="开启本地监听"
+						disabled={localListenPending || !localListenRecord}
+						onchange={(next) => void setLocalListen(next)}
+					/>
+				</div>
+				<p class="mt-3 text-xs text-slate-500">
+					示例：<code class="break-all font-mono text-slate-700 dark:text-slate-300"
+						>ws://0.0.0.0:7799/api/salt/whip/local</code
+					>
+					（其他节点连接时把 0.0.0.0 换为可访问的 IP 或域名，端口以实际监听端口为准）
+				</p>
+			{/if}
+		</Card>
+
 		<Card title="Linker 列表" description={`共 ${linkers.length} 个 Linker`}>
 			{#if linkers.length === 0}
 				<EmptyState title="还没有 Linker" description="添加设备入站 linker 后，好友才能通过隧道连接本机并互访服务。">

@@ -241,6 +241,9 @@ func TestMigrationCreatesCollectionsAndDefaultSettings(t *testing.T) {
 	if len(settings.StunURLs) != 1 || settings.StunURLs[0] != "stun:stun.remoon.net:80" {
 		t.Errorf("default stun_urls = %#v", settings.StunURLs)
 	}
+	if settings.LocalListen {
+		t.Errorf("default local_listen = true, want false")
+	}
 
 	if err := st.EnsureDefaults(); err != nil {
 		t.Fatal(err)
@@ -902,6 +905,7 @@ func TestSettingsAPIAndValidation(t *testing.T) {
 		{settingKeyName, "alice"},
 		{settingKeyProfile, map[string]string{"title": "Alice", "bio": "hi", "avatar": "https://example.com/a.png"}},
 		{settingKeyStunURLs, []string{"stun:stun.example.com:3478"}},
+		{settingKeyLocalListen, true},
 	}
 	for _, u := range updates {
 		status, raw := env.do(t, http.MethodPatch, "/api/collections/settings/records/"+settingID(t, u.key), map[string]any{
@@ -925,6 +929,9 @@ func TestSettingsAPIAndValidation(t *testing.T) {
 	if len(got.StunURLs) != 1 || got.StunURLs[0] != "stun:stun.example.com:3478" {
 		t.Errorf("stun_urls = %#v", got.StunURLs)
 	}
+	if !got.LocalListen {
+		t.Errorf("local_listen = false, want true")
+	}
 
 	invalid := []struct {
 		name  string
@@ -934,6 +941,7 @@ func TestSettingsAPIAndValidation(t *testing.T) {
 		{"long name", settingKeyName, strings.Repeat("a", 101)},
 		{"bad name type", settingKeyName, 123},
 		{"bad profile", settingKeyProfile, map[string]any{"title": 123}},
+		{"bad local listen", settingKeyLocalListen, "yes"},
 	}
 	for _, tc := range invalid {
 		status, raw := env.do(t, http.MethodPatch, "/api/collections/settings/records/"+settingID(t, tc.key), map[string]any{

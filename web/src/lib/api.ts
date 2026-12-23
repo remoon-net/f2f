@@ -341,6 +341,10 @@ function parseStringArray(value: unknown): string[] {
 	return value.filter((item): item is string => typeof item === 'string');
 }
 
+function parseBoolean(value: unknown): boolean {
+	return typeof value === 'boolean' ? value : false;
+}
+
 export async function getSiteSettings(fetcher?: FetchLike): Promise<SiteSettings> {
 	const records = await listSettings(fetcher);
 	const rows: Record<string, SettingRecord> = {};
@@ -350,10 +354,12 @@ export async function getSiteSettings(fetcher?: FetchLike): Promise<SiteSettings
 	const nameRecord = rows.name;
 	const profileRecord = rows.profile;
 	const stunRecord = rows.stun_urls;
+	const localListenRecord = rows.local_listen;
 	return {
 		rows,
 		name: typeof nameRecord?.value === 'string' ? nameRecord.value : '',
 		profile: parseProfile(profileRecord?.value),
-		stunUrls: parseStringArray(stunRecord?.value)
+		stunUrls: parseStringArray(stunRecord?.value),
+		localListen: parseBoolean(localListenRecord?.value)
 	};
 }

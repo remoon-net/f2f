@@ -15,9 +15,10 @@ type Profile struct {
 }
 
 type Settings struct {
-	Name     string   `json:"name"`
-	Profile  Profile  `json:"profile"`
-	StunURLs []string `json:"stun_urls"`
+	Name        string   `json:"name"`
+	Profile     Profile  `json:"profile"`
+	StunURLs    []string `json:"stun_urls"`
+	LocalListen bool     `json:"local_listen"`
 }
 
 type Service struct {
@@ -103,9 +104,10 @@ func (s *Store) EnsureDefaults() error {
 }
 
 const (
-	settingKeyName     = "name"
-	settingKeyProfile  = "profile"
-	settingKeyStunURLs = "stun_urls"
+	settingKeyName        = "name"
+	settingKeyProfile     = "profile"
+	settingKeyStunURLs    = "stun_urls"
+	settingKeyLocalListen = "local_listen"
 
 	// homeServiceName is the special services entry that configures the
 	// homepage reverse proxy target instead of the built-in welocal_home.
@@ -116,6 +118,7 @@ var defaultSettingKeys = []string{
 	settingKeyName,
 	settingKeyProfile,
 	settingKeyStunURLs,
+	settingKeyLocalListen,
 }
 
 func ensureSettingsRecords(app core.App) (map[string]*core.Record, error) {
@@ -168,6 +171,8 @@ func defaultSettingValue(key string) any {
 		return Profile{}
 	case settingKeyStunURLs:
 		return []string{"stun:stun.remoon.net:80"}
+	case settingKeyLocalListen:
+		return false
 	default:
 		return []string{}
 	}
@@ -179,8 +184,9 @@ func (s *Store) GetSettings() (Settings, error) {
 		return Settings{}, err
 	}
 	settings := Settings{
-		Name:     settingRecordString(records[settingKeyName]),
-		StunURLs: settingRecordStrings(records[settingKeyStunURLs]),
+		Name:        settingRecordString(records[settingKeyName]),
+		StunURLs:    settingRecordStrings(records[settingKeyStunURLs]),
+		LocalListen: settingRecordBool(records[settingKeyLocalListen]),
 	}
 	if rec := records[settingKeyProfile]; rec != nil {
 		_ = rec.UnmarshalJSONField("value", &settings.Profile)
@@ -195,6 +201,15 @@ func settingRecordString(rec *core.Record) string {
 	var s string
 	_ = rec.UnmarshalJSONField("value", &s)
 	return s
+}
+
+func settingRecordBool(rec *core.Record) bool {
+	if rec == nil {
+		return false
+	}
+	var b bool
+	_ = rec.UnmarshalJSONField("value", &b)
+	return b
 }
 
 func settingRecordStrings(rec *core.Record) []string {

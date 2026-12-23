@@ -27,6 +27,7 @@ import (
 	"ganigeorgiev.com/pocketbase/pocketbase/tools/router"
 	"github.com/egoist/mygo"
 
+	"remoon.net/we-local/relay"
 	"remoon.net/we-local/sdk"
 	"remoon.net/we/internal/caddymod"
 	"remoon.net/we/internal/friendinfo"
@@ -156,16 +157,35 @@ func run() error {
 		PB:     pbHandler,
 		Web:    webHandler,
 		Tunnel: newTunnelHandler(sdkNode),
+		Whip: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			relay.ServeWhip(r.Context(), w, r, sdkNode.HandleCarrier)
+		}),
 		Info: func() (caddymod.HomeInfo, error) {
 			return homeInfo.Info("")
 		},
 	})
 
+	initialSettings, err := st.GetSettings()
+	if err != nil {
+		return fmt.Errorf("读取设置失败: %w", err)
+	}
 	routes := caddymod.NewServiceRouter(caddyfile, newServiceRouteProvider(st), port)
+	routes.SetLocalListen(initialSettings.LocalListen)
 	st.SetServiceConfigValidator(newServiceConfigValidator(caddyfile, routes.Port))
 	st.OnEvent(func(ev store.Event) error {
 		if ev.Collection == store.CollectionServices || ev.Collection == store.CollectionProfiles {
 			homeInfo.ClearDiscoveryCache()
+		}
+		if ev.Collection == store.CollectionSettings {
+			settings, err := st.GetSettings()
+			if err != nil {
+				return err
+			}
+			if routes.LocalListen() == settings.LocalListen {
+				return nil
+			}
+			routes.SetLocalListen(settings.LocalListen)
+			return routes.Reload()
 		}
 		if ev.Collection != store.CollectionServices {
 			return nil
