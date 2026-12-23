@@ -168,7 +168,7 @@ we-local 的桌面 GUI 前端：Go 单程序。内嵌 Caddy 作唯一路由前�
   - `name`：可选名称（≤100）
   - `disabled`（bool，默认 false）：禁用该 linker
   - `status`（text，可选）：运行时状态（阶段 2 写入）
-  - `linker`（URL，必填，`ws://`、`wss://` 或 `ssh://user:pass@sshd.host:22/80/127.0.0.1`）：设备入站 linker link URL（we-local `device.linkURLs`；ssh 为反向 SSH 端口转发）
+  - `linker`（URL，必填，`ws://`、`wss://`、`http://`、`https://` 或 `ssh://user:pass@sshd.host:22/80/127.0.0.1`）：设备入站 linker link URL（we-local `device.linkURLs`；ssh 为反向 SSH 端口转发）
   - `whip`（URL，可选）：对应 whip 地址
   - `do_action`（select，可选，枚举 `reconnect`/`disconnect`）：执行类操作入口，见「do_action 机制」；阶段 2 生效
 - `profiles`（策略方案，阶段 6/7）

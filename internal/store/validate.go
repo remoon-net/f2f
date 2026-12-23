@@ -109,13 +109,13 @@ func validateLinkerRecord(rec *core.Record) error {
 	if raw == "" {
 		return nil
 	}
-	invalid := validation.NewError("validation_invalid_linker_url", "linker 必须为 ws://、wss:// 或 ssh:// 链接")
+	invalid := validation.NewError("validation_invalid_linker_url", "linker 必须为 ws://、wss://、http://、https:// 或 ssh:// 链接")
 	u, err := url.Parse(raw)
 	if err != nil || u.Host == "" {
 		return validation.Errors{"linker": invalid}
 	}
 	switch u.Scheme {
-	case "ws", "wss":
+	case "ws", "wss", "http", "https":
 		return nil
 	case "ssh":
 		if err := validateSSHLinkerURL(u); err != nil {

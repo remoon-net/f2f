@@ -1012,13 +1012,21 @@ func TestLinkersAPIAndValidation(t *testing.T) {
 		"name":   "ssh",
 		"linker": "ssh://tunnel:secret@sshd.example.com:22/8080/127.0.0.1",
 	})
+	create(map[string]any{
+		"name":   "plain",
+		"linker": "http://linker-p.example.com/api/salt/link/ep4/tok",
+	})
+	create(map[string]any{
+		"name":   "tls",
+		"linker": "https://linker-t.example.com/api/salt/link/ep5/tok",
+	})
 
 	for _, invalid := range []struct {
 		name string
 		body map[string]any
 	}{
 		{"empty linker", map[string]any{"linker": ""}},
-		{"http scheme", map[string]any{"linker": "http://linker.example.com/api/salt/link/ep/tok"}},
+		{"ftp scheme", map[string]any{"linker": "ftp://linker.example.com/api/salt/link/ep/tok"}},
 		{"missing host", map[string]any{"linker": "wss:///api/salt/link/ep/tok"}},
 		{"ssh missing user", map[string]any{"linker": "ssh://:secret@sshd.example.com:22/80"}},
 		{"ssh missing password", map[string]any{"linker": "ssh://tunnel@sshd.example.com:22/80"}},
@@ -1042,17 +1050,22 @@ func TestLinkersAPIAndValidation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(linkers) != 4 || linkers[0].Linker != "ssh://tunnel:secret@sshd.example.com:22/8080/127.0.0.1" ||
-		linkers[1].Linker != "ws://127.0.0.1:8080/api/salt/link/ep3/tok" ||
-		linkers[2].Linker != "wss://linker-a.example.com/api/salt/link/ep1/tok" ||
-		linkers[3].Linker != "wss://linker-b.example.com/api/salt/link/ep2/tok" {
+	if len(linkers) != 6 || linkers[0].Linker != "http://linker-p.example.com/api/salt/link/ep4/tok" ||
+		linkers[1].Linker != "https://linker-t.example.com/api/salt/link/ep5/tok" ||
+		linkers[2].Linker != "ssh://tunnel:secret@sshd.example.com:22/8080/127.0.0.1" ||
+		linkers[3].Linker != "ws://127.0.0.1:8080/api/salt/link/ep3/tok" ||
+		linkers[4].Linker != "wss://linker-a.example.com/api/salt/link/ep1/tok" ||
+		linkers[5].Linker != "wss://linker-b.example.com/api/salt/link/ep2/tok" {
 		t.Fatalf("ListLinkers = %#v", linkers)
 	}
-	if linkers[0].Name != "ssh" {
-		t.Errorf("ssh linker fields = %#v", linkers[0])
+	if linkers[0].Name != "plain" || linkers[1].Name != "tls" {
+		t.Errorf("http(s) linker fields = %#v / %#v", linkers[0], linkers[1])
 	}
-	if linkers[3].Name != "backup" || linkers[3].Whip != "https://linker-b.example.com/api/salt/whip/ep2/tok" {
-		t.Errorf("linker fields = %#v", linkers[3])
+	if linkers[2].Name != "ssh" {
+		t.Errorf("ssh linker fields = %#v", linkers[2])
+	}
+	if linkers[5].Name != "backup" || linkers[5].Whip != "https://linker-b.example.com/api/salt/whip/ep2/tok" {
+		t.Errorf("linker fields = %#v", linkers[5])
 	}
 
 	firstID, _ := first["id"].(string)
@@ -1102,7 +1115,7 @@ func TestLinkersAPIAndValidation(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(remaining) != 3 {
+	if len(remaining) != 5 {
 		t.Fatalf("remaining linkers = %#v", remaining)
 	}
 }

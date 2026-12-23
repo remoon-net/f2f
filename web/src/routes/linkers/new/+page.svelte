@@ -23,7 +23,7 @@
 
 	<Card
 		title="Linker 信息"
-		description="Linker URL 必填，支持 ws://、wss:// 或 ssh://user:pass@sshd.host:22/80/127.0.0.1 反向 SSH 隧道。"
+		description="Linker URL 必填，支持 ws://、wss://、http://、https:// 或 ssh://user:pass@sshd.host:22/80/127.0.0.1 反向 SSH 隧道。"
 	>
 		<LinkerForm
 			onSaved={() => void goto('/linkers/')}
