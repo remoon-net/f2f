@@ -29,8 +29,7 @@ func (testSDKConfig) Domain() string { return "we.localhost" }
 func (testSDKConfig) Profiles() map[string]sdk.Profile {
 	return map[string]sdk.Profile{
 		"default": {
-			Direct:        relay.DirectConfig{Policy: relay.PolicyAuto},
-			TransportMode: sdk.DefaultTransportMode,
+			Direct: relay.DirectConfig{Policy: relay.PolicyAuto},
 		},
 	}
 }

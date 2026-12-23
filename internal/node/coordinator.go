@@ -30,8 +30,6 @@ const (
 	homeInboundService = "home"
 	defaultLocalPort   = 7799
 
-	transportMode = tunnel.TransportRelay | tunnel.TransportDirect
-
 	sessionIdleTimeout = 120 * time.Second
 )
 
@@ -336,7 +334,6 @@ func buildSDKProfiles(profiles []store.PolicyProfile, stun []string) (map[string
 				STUN:   append([]string(nil), stun...),
 				Policy: relay.Policy(policy),
 			},
-			TransportMode: transportMode,
 		}
 		if p.IsDefault {
 			defaultProfile = p.ID

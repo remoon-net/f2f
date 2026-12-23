@@ -246,7 +246,7 @@ func TestCoordinatorSyncMappingAndDiff(t *testing.T) {
 	}
 	profile := profiles["p-default"]
 	if !reflect.DeepEqual(profile.Direct.STUN, []string{"stun:a:3478"}) ||
-		profile.Direct.Policy != relay.PolicyAuto || profile.TransportMode != transportMode {
+		profile.Direct.Policy != relay.PolicyAuto {
 		t.Fatalf("default profile = %+v", profile)
 	}
 	if len(adds) != 2 || adds[0].Name != "alice" || adds[1].Name != "carol" {
@@ -513,11 +513,6 @@ func TestCoordinatorMapsFriendDirectPolicy(t *testing.T) {
 		profiles["p-relay"].Direct.Policy != relay.PolicyRelayOnly ||
 		profiles["p-direct"].Direct.Policy != relay.PolicyDirectOnly {
 		t.Fatalf("sdk profiles = %+v", profiles)
-	}
-	for name, p := range profiles {
-		if p.TransportMode != transportMode {
-			t.Fatalf("profile %q transport mode = %d, want %d", name, p.TransportMode, transportMode)
-		}
 	}
 	if len(devices) != 1 || devices[0].Session.IdleTimeout != sessionIdleTimeout {
 		t.Fatalf("device options = %+v", devices)
