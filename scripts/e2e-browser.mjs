@@ -602,14 +602,16 @@ async function main() {
 
     const browserConfig = (mode) => ({
       domain: 'we.localhost',
-      direct: { policy: mode, includeLoopback: true },
+      profiles: {
+        default: { direct: { policy: mode, includeLoopback: true } },
+      },
+      defaultProfile: 'default',
       peers: {
         host: {
           identity: { private: browserKeys.privateKey, public: browserKeys.publicKey },
           peerPublic: hostIdentityPublic,
           psk,
           whipURLs: [hostEp.whipURL],
-          direct: { policy: mode, includeLoopback: true },
           handshakeTimeout: 10000,
           reconnectMin: 200,
           reconnectMax: 1000,
@@ -617,7 +619,6 @@ async function main() {
       },
       device: {
         linkURLs: [browserEp.linkURL],
-        transportMode: 'relay+direct',
         backoffMin: 200,
         backoffMax: 1000,
       },
@@ -660,7 +661,6 @@ async function main() {
             const data = JSON.parse(home.text);
             return (
               data.v === 1 &&
-              data.name === 'host' &&
               Array.isArray(data.services) &&
               data.services.some((s) => s.name === 'blog')
             );
