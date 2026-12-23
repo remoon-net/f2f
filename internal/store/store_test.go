@@ -238,7 +238,7 @@ func TestMigrationCreatesCollectionsAndDefaultSettings(t *testing.T) {
 	if settings.Profile != (Profile{}) {
 		t.Errorf("default profile = %+v", settings.Profile)
 	}
-	if settings.StunURLs == nil || len(settings.StunURLs) != 0 {
+	if len(settings.StunURLs) != 1 || settings.StunURLs[0] != "stun:stun.remoon.net:80" {
 		t.Errorf("default stun_urls = %#v", settings.StunURLs)
 	}
 

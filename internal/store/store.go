@@ -166,6 +166,8 @@ func defaultSettingValue(key string) any {
 		return ""
 	case settingKeyProfile:
 		return Profile{}
+	case settingKeyStunURLs:
+		return []string{"stun:stun.remoon.net:80"}
 	default:
 		return []string{}
 	}

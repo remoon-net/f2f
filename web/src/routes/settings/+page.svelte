@@ -15,6 +15,7 @@
 	let saving = $state(false);
 	let nameError = $state<string | null>(null);
 	let profileError = $state<string | null>(null);
+	let stunError = $state<string | null>(null);
 	let missingDefaultsError = $state<string | null>(null);
 
 	let form = $state({
@@ -24,6 +25,11 @@
 		avatar: ''
 	});
 
+	let nextStunRowID = 0;
+	let stunRows = $state([{ id: nextStunRowID++, value: '' }]);
+	let dragIndex = $state<number | null>(null);
+	let dragOverIndex = $state<number | null>(null);
+
 	let syncedSignature = '';
 
 	$effect(() => {
@@ -31,7 +37,7 @@
 		if (!value) {
 			return;
 		}
-		const signature = JSON.stringify([value.name, value.profile]);
+		const signature = JSON.stringify([value.name, value.profile, value.stunUrls]);
 		if (signature !== syncedSignature) {
 			syncedSignature = signature;
 			form = {
@@ -40,8 +46,58 @@
 				bio: value.profile.bio,
 				avatar: value.profile.avatar
 			};
+			const urls = value.stunUrls.map((url) => url.trim()).filter(Boolean);
+			stunRows = (urls.length > 0 ? urls : ['']).map((url) => ({
+				id: nextStunRowID++,
+				value: url
+			}));
 		}
 	});
+
+	const currentStunURLs = $derived(
+		stunRows
+			.map((row) => row.value.trim())
+			.filter(Boolean)
+	);
+
+	function addStunRow() {
+		stunRows.push({ id: nextStunRowID++, value: '' });
+	}
+
+	function removeStunRow(index: number) {
+		stunRows.splice(index, 1);
+	}
+
+	function startStunDrag(event: DragEvent, index: number) {
+		dragIndex = index;
+		dragOverIndex = index;
+		if (event.dataTransfer) {
+			event.dataTransfer.effectAllowed = 'move';
+			event.dataTransfer.setData('text/plain', String(index));
+		}
+	}
+
+	function dragOverStunRow(event: DragEvent, index: number) {
+		if (dragIndex === null) {
+			return;
+		}
+		event.preventDefault();
+		dragOverIndex = index;
+	}
+
+	function dropStunRow(event: DragEvent, index: number) {
+		event.preventDefault();
+		if (dragIndex !== null && dragIndex !== index) {
+			const [row] = stunRows.splice(dragIndex, 1);
+			stunRows.splice(index, 0, row);
+		}
+		resetStunDrag();
+	}
+
+	function resetStunDrag() {
+		dragIndex = null;
+		dragOverIndex = null;
+	}
 
 	function settingError(error: unknown): string {
 		if (error instanceof ApiError) {
@@ -59,13 +115,15 @@
 		}
 		const nameRow = settings.rows.name;
 		const profileRow = settings.rows.profile;
-		if (!nameRow || !profileRow) {
+		const stunRow = settings.rows.stun_urls;
+		if (!nameRow || !profileRow || !stunRow) {
 			missingDefaultsError = '缺少默认 settings 记录';
 			return;
 		}
 		saving = true;
 		nameError = null;
 		profileError = null;
+		stunError = null;
 		missingDefaultsError = null;
 		try {
 			const results = await Promise.allSettled([
@@ -74,18 +132,28 @@
 					title: form.title,
 					bio: form.bio,
 					avatar: form.avatar.trim()
-				})
+				}),
+				updateSettingValue(stunRow.id, currentStunURLs)
 			]);
-			const [nameResult, profileResult] = results;
+			const [nameResult, profileResult, stunResult] = results;
 			if (nameResult.status === 'rejected') {
 				nameError = settingError(nameResult.reason);
 			}
 			if (profileResult.status === 'rejected') {
 				profileError = settingError(profileResult.reason);
 			}
-			if (nameResult.status === 'fulfilled' && profileResult.status === 'fulfilled') {
+			if (stunResult.status === 'rejected') {
+				stunError = settingError(stunResult.reason);
+			}
+			if (
+				nameResult.status === 'fulfilled' &&
+				profileResult.status === 'fulfilled' &&
+				stunResult.status === 'fulfilled'
+			) {
 				notifications.success('主页设置已保存');
 				await invalidate('app:settings');
+			} else if (nameResult.status === 'fulfilled' && profileResult.status === 'fulfilled') {
+				notifications.error('STUN 设置保存失败');
 			} else if (nameResult.status === 'fulfilled') {
 				notifications.error('主页资料保存失败');
 				await invalidate('app:settings');
@@ -188,6 +256,79 @@
 							rows={4}
 						/>
 						<FieldError message={profileError} />
+					</div>
+
+					<div class="space-y-1.5">
+						<label for="setting-stun-urls-0" class="block text-sm font-medium text-slate-800 dark:text-slate-200">STUN 服务器</label>
+						<ul class="space-y-2">
+							{#each stunRows as row, index (row.id)}
+								<li
+									ondragover={(event) => dragOverStunRow(event, index)}
+									ondrop={(event) => dropStunRow(event, index)}
+									class="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 p-1.5 transition {dragOverIndex ===
+									index && dragIndex !== index
+										? 'border-brand-400 ring-2 ring-brand-400/30'
+										: 'dark:border-slate-800'} dark:bg-slate-950/40"
+								>
+									<span
+										role="button"
+										tabindex="-1"
+										draggable={!saving}
+										ondragstart={(event) => startStunDrag(event, index)}
+										ondragend={resetStunDrag}
+										aria-label={`拖动排序 STUN 服务器 ${index + 1}`}
+										title="拖动排序"
+										class="inline-flex h-8 w-6 shrink-0 cursor-grab items-center justify-center text-slate-400 active:cursor-grabbing"
+									>
+										⋮⋮
+									</span>
+									<Input
+										id={`setting-stun-urls-${index}`}
+										bind:value={row.value}
+										placeholder="stun:stun.remoon.net:80"
+										disabled={saving}
+										invalid={Boolean(stunError)}
+										class="flex-1 font-mono text-xs"
+									/>
+									{#if index === 0}
+										<button
+											type="button"
+											aria-label="添加 STUN 服务器"
+											title="添加 STUN 服务器"
+											disabled={saving}
+											onclick={addStunRow}
+											class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-slate-300 text-base font-medium text-slate-600 transition hover:border-brand-400 hover:text-brand-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:text-slate-300"
+										>
+											+
+										</button>
+									{:else}
+										<button
+											type="button"
+											aria-label={`删除 STUN 服务器 ${index + 1}`}
+											title="删除"
+											disabled={saving}
+											onclick={() => removeStunRow(index)}
+											class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-slate-300 text-rose-600 transition hover:border-rose-400 hover:bg-rose-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:text-rose-400"
+										>
+											<svg
+												viewBox="0 0 24 24"
+												fill="none"
+												stroke="currentColor"
+												stroke-width="1.8"
+												stroke-linecap="round"
+												stroke-linejoin="round"
+												class="h-4 w-4"
+												aria-hidden="true"
+											>
+												<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6" />
+											</svg>
+										</button>
+									{/if}
+								</li>
+							{/each}
+						</ul>
+						<p class="text-xs text-slate-500">一行一个 STUN 地址，左侧拖动可调整顺序；留空表示不使用 STUN（仅 host candidates）</p>
+						<FieldError message={stunError} />
 					</div>
 
 					<div class="flex justify-end">
