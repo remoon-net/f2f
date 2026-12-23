@@ -58,6 +58,7 @@
 - MyGo 自带 `Power.KeepRunning` 在 Android 14+ 仅约 3 分钟（shortService），常驻须自建 `specialUse` 前台服务；原生模块为 beta 特性。
 - 桌面/Android 数据目录都须用 MyGo `PathUserData`（PocketBase 默认放可执行文件旁 `pb_data`，deb 安装在 `/opt/we-local` 普通用户不可写；Android 默认 cwd 不可写）；`mygo.config.ts` 需 `android.cleartextLocalhost`。例外：桌面端在源码目录运行（cwd 有 `module remoon.net/we` 的 go.mod）时用本目录 `./pb_data`，避免与安装版 `~/.config/we-local/pb_data` 冲突；`WE_DATA_DIR` 可覆盖。
 - 验证 Android 后台常驻用 `adb forward tcp:17799 tcp:7799` + `curl -H 'Host: ...' http://127.0.0.1:17799/`，按 Host 路由验证。
+- 小米/红米 HyperOS 的 Greeze（Millet）会在切到其他 App 几分钟后用 `LM FZ` 冻结整个 uid（`/sys/fs/cgroup/apps/uid_<uid>/pid_<pid>/cgroup.freeze`=1），即使有 `specialUse` 前台服务也照冻，端口仍监听但不 accept；仅加 Android doze 白名单/省电策略无限制不够，必须开启 MIUI「自启动管理」里该应用的开关。安卓主页「后台保活」区提供跳转 MIUI 自启动管理和 `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` 省电策略设置。
 - 好友服务访问权限由 `profiles.allowed_services`（多选 relation，空 = 拒绝全部）控制；`home` 入站服务映射 `@` 权限。协调器按好友 ID 派生唯一 loopback `sdk.PeerConfig.IP` 来用入站 `RemoteAddr` 区分好友，不要再让多个好友共用默认 IP `127.0.0.2`。
 - 迁移预置 `@` 主页服务（`upstream`/`caddyfile` 均为空表示内置主页）；默认 profile 预设允许 `@`，存量非默认 profile 保持为空（严格拒绝）。
 - `MYGO_LDFLAGS=-checklinkname=0` 是 Android 构建必需：`github.com/wlynxg/anet`（pion ICE 间接依赖）用 `//go:linkname` 引用 `net.zoneCache`，Go 1.23+ 链接器默认拒绝；`mygo dev` 是否同样需要待验证。

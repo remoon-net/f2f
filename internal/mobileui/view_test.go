@@ -239,6 +239,48 @@ func TestViewSettingsAutoStartCheckbox(t *testing.T) {
 	}
 }
 
+func TestViewKeepAliveGuide(t *testing.T) {
+	ignored := false
+	batteryOpened, autoStartOpened := 0, 0
+	model := NewModel(func() ([]Entry, error) {
+		return BuildEntries(nil, nil, 7799), nil
+	}, Settings{
+		KeepAliveIgnored: func() bool { return ignored },
+		OpenBatterySettings: func() bool {
+			batteryOpened++
+			return true
+		},
+		OpenAutoStartSettings: func() bool {
+			autoStartOpened++
+			return true
+		},
+	})
+	tt := ui.NewTester(View(model), 360, 640)
+	defer tt.Close()
+
+	waitText(t, tt, "后台保活")
+	if !tt.HasText("未忽略电池优化，系统可能冻结后台") {
+		t.Fatalf("missing warning; texts = %q", tt.Texts())
+	}
+	if err := tt.Click("自启动管理"); err != nil {
+		t.Fatalf("click 自启动管理: %v", err)
+	}
+	waitText(t, tt, "请在自启动管理里允许本应用")
+	if autoStartOpened != 1 {
+		t.Fatalf("autoStartOpened = %d, want 1", autoStartOpened)
+	}
+	if err := tt.Click("省电策略"); err != nil {
+		t.Fatalf("click 省电策略: %v", err)
+	}
+	waitText(t, tt, "请把省电策略设为「无限制」")
+	if batteryOpened != 1 {
+		t.Fatalf("batteryOpened = %d, want 1", batteryOpened)
+	}
+	ignored = true
+	model.Refresh()
+	waitText(t, tt, "已忽略电池优化")
+}
+
 func TestViewRefreshReloads(t *testing.T) {
 	var friends []store.Friend
 	model := NewModel(func() ([]Entry, error) {

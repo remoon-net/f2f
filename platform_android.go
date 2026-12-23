@@ -34,6 +34,27 @@ func setupPlatformUI(st *store.Store, settings *appSettings, service *localServi
 		StopService:    service.Stop,
 		GetAutoStart:   userprefs.AutoStart,
 		SetAutoStart:   userprefs.SetAutoStart,
+		KeepAliveIgnored: func() bool {
+			k, err := keeperForSettings()
+			if err != nil {
+				return false
+			}
+			return k.IgnoringBatteryOptimizations()
+		},
+		OpenBatterySettings: func() bool {
+			k, err := keeperForSettings()
+			if err != nil {
+				return false
+			}
+			return k.OpenBatterySettings()
+		},
+		OpenAutoStartSettings: func() bool {
+			k, err := keeperForSettings()
+			if err != nil {
+				return false
+			}
+			return k.OpenAutoStartSettings()
+		},
 	})
 	mygo.App.WhenReady(func() {
 		win := mygo.NewWindow(mygo.WindowOptions{
@@ -52,6 +73,7 @@ func setupPlatformUI(st *store.Store, settings *appSettings, service *localServi
 		// Must start while the app is in front: Android refuses a
 		// foreground service started from the background.
 		startBackgroundKeeper()
+		model.Refresh()
 	})
 }
 
@@ -59,6 +81,13 @@ func setupPlatformUI(st *store.Store, settings *appSettings, service *localServi
 // 设置页暂以「TODO：待实现」占位。
 
 var backgroundKeeper androidbg.Keeper
+
+func keeperForSettings() (androidbg.Keeper, error) {
+	if backgroundKeeper != nil {
+		return backgroundKeeper, nil
+	}
+	return androidbg.NewKeeper()
+}
 
 func startBackgroundKeeper() {
 	k, err := androidbg.NewKeeper()

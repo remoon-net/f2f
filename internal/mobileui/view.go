@@ -24,39 +24,58 @@ type Settings struct {
 	StopService    func() error
 	GetAutoStart   func() bool
 	SetAutoStart   func(auto bool) error
+	// KeepAliveIgnored reports whether the system exempts the app from
+	// battery optimizations; nil hides the keep-alive guide.
+	KeepAliveIgnored func() bool
+	// OpenBatterySettings opens the battery optimization page for the app,
+	// reporting false when it cannot.
+	OpenBatterySettings func() bool
+	// OpenAutoStartSettings opens the vendor's auto-start page, reporting
+	// false when the system has none.
+	OpenAutoStartSettings func() bool
 }
 
 // Model is the state the mobile home view reads. Its tick signal is bumped
 // to ask the view to reload the entries.
 type Model struct {
-	load      Loader
-	tick      *ui.Signal[int]
-	settings  Settings
-	page      *ui.Signal[int]
-	port      *ui.Signal[string]
-	serviceOn *ui.Signal[bool]
-	autoStart *ui.Signal[bool]
-	notice    *ui.Signal[string]
-	noticeErr *ui.Signal[bool]
+	load          Loader
+	tick          *ui.Signal[int]
+	settings      Settings
+	page          *ui.Signal[int]
+	port          *ui.Signal[string]
+	serviceOn     *ui.Signal[bool]
+	autoStart     *ui.Signal[bool]
+	notice        *ui.Signal[string]
+	noticeErr     *ui.Signal[bool]
+	keepIgnored   *ui.Signal[bool]
+	keepNotice    *ui.Signal[string]
+	keepNoticeErr *ui.Signal[bool]
 }
 
 // NewModel makes a Model backed by load.
 func NewModel(load Loader, settings Settings) *Model {
 	return &Model{
-		load:      load,
-		tick:      ui.NewSignal(0),
-		settings:  settings,
-		page:      ui.NewSignal(0),
-		port:      ui.NewSignal(""),
-		serviceOn: ui.NewSignal(false),
-		autoStart: ui.NewSignal(true),
-		notice:    ui.NewSignal(""),
-		noticeErr: ui.NewSignal(false),
+		load:          load,
+		tick:          ui.NewSignal(0),
+		settings:      settings,
+		page:          ui.NewSignal(0),
+		port:          ui.NewSignal(""),
+		serviceOn:     ui.NewSignal(false),
+		autoStart:     ui.NewSignal(true),
+		notice:        ui.NewSignal(""),
+		noticeErr:     ui.NewSignal(false),
+		keepIgnored:   ui.NewSignal(false),
+		keepNotice:    ui.NewSignal(""),
+		keepNoticeErr: ui.NewSignal(false),
 	}
 }
 
 // Refresh asks the view to reload the entries from the store.
 func (m *Model) Refresh() {
+	if m.settings.KeepAliveIgnored != nil {
+		m.keepIgnored.Set(m.settings.KeepAliveIgnored())
+		m.keepNotice.Set("")
+	}
 	m.tick.Update(func(n int) int { return n + 1 })
 }
 
@@ -83,6 +102,11 @@ var (
 	pageTitle = s.Of(s.FontSize(22), s.FontWeight(s.Bold), s.TextColor(s.Palette.Text))
 	noticeOK  = s.Of(s.FontSize(13), s.TextColor(s.Palette.TextMuted))
 	noticeBad = s.Of(s.FontSize(13), s.TextColor(s.Palette.Danger))
+	cardStyle = s.Of(
+		s.Width(s.Fill), s.Gap(8), s.Padding(12, 14), s.Radius(8),
+		s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border),
+	)
+	btnRow = s.Of(s.Width(s.Fill), s.Direction(s.Horizontal), s.Gap(8))
 )
 
 // View returns the view function showing the entry list for m.
@@ -129,10 +153,77 @@ func listView(m *Model) {
 				ui.ScrollView().Style(s.Width(s.Fill), s.Grow(1)).Children(func() {
 					ui.Column().Style(bodyStyle).Children(func() {
 						section("本机", func() []Entry { return FilterKind(entries.Get(), KindAdmin) }, true)
+						if m.keepAliveAvailable() {
+							keepAliveSection(m)
+						}
 						section("我的主页", func() []Entry { return FilterKind(entries.Get(), KindHome) }, true)
 						section("好友", func() []Entry { return FilterKind(entries.Get(), KindFriend) }, false)
 						section("我的服务", func() []Entry { return FilterKind(entries.Get(), KindService) }, false)
 					})
+				})
+			})
+		})
+	})
+}
+
+func (m *Model) keepAliveAvailable() bool {
+	return m.settings.KeepAliveIgnored != nil
+}
+
+func (m *Model) openBatterySettings() {
+	if m.settings.OpenBatterySettings == nil {
+		return
+	}
+	if m.settings.OpenBatterySettings() {
+		m.setKeepNotice("请把省电策略设为「无限制」", false)
+	} else {
+		m.setKeepNotice("无法打开省电设置，请到系统设置允许后台运行", true)
+	}
+}
+
+func (m *Model) openAutoStartSettings() {
+	if m.settings.OpenAutoStartSettings == nil {
+		return
+	}
+	if m.settings.OpenAutoStartSettings() {
+		m.setKeepNotice("请在自启动管理里允许本应用", false)
+	} else {
+		m.setKeepNotice("系统没有自启动管理页，请在应用信息里允许后台运行", true)
+	}
+}
+
+func (m *Model) setKeepNotice(text string, isErr bool) {
+	m.keepNotice.Set(text)
+	m.keepNoticeErr.Set(isErr)
+}
+
+// keepAliveSection guides the user through the system settings that keep the
+// local service reachable while the app is in the background: vendor
+// auto-start and ignoring battery optimizations (MIUI/HyperOS freezes
+// background processes even with a foreground service).
+func keepAliveSection(m *Model) {
+	ui.Column().Style(secStyle).Children(func() {
+		ui.Text("后台保活").Style(secTitle).Role(ui.RoleHeading)
+		ui.Column().Style(cardStyle).Children(func() {
+			ui.Show(m.keepIgnored.Get, func() {
+				ui.Text("已忽略电池优化").Style(noticeOK)
+			}, func() {
+				ui.Text("未忽略电池优化，系统可能冻结后台").Style(noticeBad)
+			})
+			ui.Text("小米/红米手机还需在「自启动管理」允许本应用，否则切到浏览器几分钟后服务会被冻结。").Style(emptyText)
+			ui.Row().Style(btnRow).Children(func() {
+				if m.settings.OpenAutoStartSettings != nil {
+					ui.Button("自启动管理").OnClick(m.openAutoStartSettings)
+				}
+				if m.settings.OpenBatterySettings != nil {
+					ui.Button("省电策略").OnClick(m.openBatterySettings)
+				}
+			})
+			ui.Show(func() bool { return m.keepNotice.Get() != "" }, func() {
+				ui.Show(m.keepNoticeErr.Get, func() {
+					ui.Text(m.keepNotice).Style(noticeBad)
+				}, func() {
+					ui.Text(m.keepNotice).Style(noticeOK)
 				})
 			})
 		})
