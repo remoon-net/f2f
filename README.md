@@ -121,7 +121,7 @@ curl -H 'Host: we-net.localhost:7799' http://127.0.0.1:17799/
 ├── web/                    # SvelteKit 管理面板（adapter-static，go:embed）
 ├── assets/                 # 托盘图标
 ├── resources/              # 应用图标
-└── mygo.json               # MyGo 应用配置
+└── mygo.config.ts          # MyGo 应用配置
 ```
 
 ## 常用命令

@@ -32,7 +32,7 @@
 ## 目录
 - 后端按包划分（进入实现阶段后按 SPEC 设计细化）
 - 前端：`web/`（SvelteKit 静态包，go:embed）
-- 移动端：`internal/mobileui/`（入口列表）、`modules/androidbg/`（Android 前台服务原生模块）、`mygo.json`、`resources/`
+- 移动端：`internal/mobileui/`（入口列表）、`modules/androidbg/`（Android 前台服务原生模块）、`mygo.config.ts`、`resources/`
 - 不要改：`web/build/`、`web/node_modules/`、`dist/`、PocketBase 数据目录等生成物
 
 ## 项目特有约定
@@ -56,14 +56,14 @@
 - PocketBase `ServeEvent.InstallerFunc` 仅在无真实 superuser 时触发；创建真实 superuser 后 PB 会自动删除 installer 占位 superuser（`__pbinstaller@example.com`）。
 - PocketBase relation 字段 `CascadeDelete=false` 删除被引用记录时会清空引用（unset）而不是拒绝删除；需要拒绝删除时在 `OnRecordDeleteRequest` hook 里检查引用并返回 `BadRequestError`（默认 profile 删除保护即用此方式）。
 - MyGo 自带 `Power.KeepRunning` 在 Android 14+ 仅约 3 分钟（shortService），常驻须自建 `specialUse` 前台服务；原生模块为 beta 特性。
-- 桌面/Android 数据目录都须用 MyGo `PathUserData`（PocketBase 默认放可执行文件旁 `pb_data`，deb 安装在 `/opt/we-local` 普通用户不可写；Android 默认 cwd 不可写）；`mygo.json` 需 `android.cleartextLocalhost`。例外：桌面端在源码目录运行（cwd 有 `module remoon.net/we` 的 go.mod）时用本目录 `./pb_data`，避免与安装版 `~/.config/we-local/pb_data` 冲突；`WE_DATA_DIR` 可覆盖。
+- 桌面/Android 数据目录都须用 MyGo `PathUserData`（PocketBase 默认放可执行文件旁 `pb_data`，deb 安装在 `/opt/we-local` 普通用户不可写；Android 默认 cwd 不可写）；`mygo.config.ts` 需 `android.cleartextLocalhost`。例外：桌面端在源码目录运行（cwd 有 `module remoon.net/we` 的 go.mod）时用本目录 `./pb_data`，避免与安装版 `~/.config/we-local/pb_data` 冲突；`WE_DATA_DIR` 可覆盖。
 - 验证 Android 后台常驻用 `adb forward tcp:17799 tcp:7799` + `curl -H 'Host: ...' http://127.0.0.1:17799/`，按 Host 路由验证。
 - 好友服务访问权限由 `profiles.allowed_services`（多选 relation，空 = 拒绝全部）控制；`home` 入站服务映射 `@` 权限。协调器按好友 ID 派生唯一 loopback `sdk.PeerConfig.IP` 来用入站 `RemoteAddr` 区分好友，不要再让多个好友共用默认 IP `127.0.0.2`。
 - 迁移预置 `@` 主页服务（`upstream`/`caddyfile` 均为空表示内置主页）；默认 profile 预设允许 `@`，存量非默认 profile 保持为空（严格拒绝）。
 - `MYGO_LDFLAGS=-checklinkname=0` 是 Android 构建必需：`github.com/wlynxg/anet`（pion ICE 间接依赖）用 `//go:linkname` 引用 `net.zoneCache`，Go 1.23+ 链接器默认拒绝；`mygo dev` 是否同样需要待验证。
 - Android 上 PocketBase 的 SQLite 驱动用 `github.com/mattn/go-sqlite3`（cgo）：构建需 `GOFLAGS=-tags=no_default_driver`，并在 `dbconnect_android.go` 提供 `pocketbase.Config.DBConnect`。原因：PocketBase 默认的纯 Go 驱动 `modernc.org/libc v1.80.1` 在 linux/amd64 上对 `AT_SYMLINK_NOFOLLOW` 直接调用 `SYS_lstat`(6)/`stat`(4)，被 Android seccomp 拦截（SIGSYS 崩溃，Waydroid x86_64 实测）；桌面端仍用默认驱动。
 - MyGo 配置不要设置 `buildCommand`：配置了前端相关字段会触发 `bindings` 推断并构建/运行 app 生成 TypeScript 客户端，桌面构建会启动 PocketBase/Caddy，Android `no_default_driver` 构建会 panic；前端仍用 `pnpm -C web build` 单独构建（go:embed）。
-- Android 签名：`mygo.json` 的 `android.keystore` 指向 `/home/shynome/well-net.jks`（alias `well-net`，与 `../well-android` 一致）；`make android` 交互读取密码并仅在子进程设置 `MYGO_ANDROID_KEYSTORE_PASSWORD`（CI 也可从外部环境变量传入），密码不写入仓库。
+- Android 签名：`mygo.config.ts` 的 `android.keystore` 指向 `$HOME/well-net.jks`（alias `well-net`，与 `../well-android` 一致）；`make android` 交互读取密码并仅在子进程设置 `MYGO_ANDROID_KEYSTORE_PASSWORD`（CI 也可从外部环境变量传入），密码不写入仓库。未设置 `MYGO_ANDROID_KEYSTORE_PASSWORD` 时配置退回 debug key 签名，包名改为 `net.remoon.we.debug`（`mygo.config.ts` 里按该环境变量分支），避免与正式包冲突。
 
 ## Svelte AI 工具
 - 工作区已接入 Svelte 官方 AI 工具：本地 MCP 配置在 `.vscode/mcp.json`，skills 在 `.github/skills/`，Svelte 子代理在 `.github/agents/svelte-file-editor.agent.md`。
