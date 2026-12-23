@@ -12,6 +12,27 @@ if [ -z "$$password" ]; then \
 fi
 endef
 
+define android_password_capture
+password="$(MYGO_ANDROID_KEYSTORE_PASSWORD)"; \
+if [ -z "$$password" ]; then \
+	printf "Android keystore 密码: " >&2; \
+	if [ -t 0 ]; then stty -echo; fi; \
+	IFS= read -r password; \
+	if [ -t 0 ]; then stty echo; fi; \
+	echo >&2; \
+fi; \
+printf '%s' "$$password"
+endef
+
+# android 目标先读一次密码并导出到本次 make 调用，确保同一命令行的
+# `make android packages` 中桌面安装包也按正式名称/包名构建。
+ifneq ($(filter android,$(MAKECMDGOALS)),)
+ifeq ($(MYGO_ANDROID_KEYSTORE_PASSWORD),)
+MYGO_ANDROID_KEYSTORE_PASSWORD := $(shell $(call android_password_capture))
+endif
+export MYGO_ANDROID_KEYSTORE_PASSWORD
+endif
+
 define android_build_universal
 set -e; $(call android_pass); \
 mkdir -p dist/android; \

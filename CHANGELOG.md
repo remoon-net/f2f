@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.4.1] - 2026-12-23
+
+- 修复: `make android packages` 中桌面安装包未继承 Android 签名密码环境变量，导致 Windows/Linux 产物使用 `we local debug` 名称与 debug 包名
+
 ## [0.4.0] - 2026-12-23
 
 - 添加: 好友直连 whip，新增 `welocal_whip` Caddy 指令，其他节点可直接连接 `ws://<地址>:<端口>/api/salt/whip/<标识>` 而无需 salt linker；所有站点改为监听 `0.0.0.0`
