@@ -67,3 +67,7 @@ All configuration and friend information is stored locally in your user director
 - Development and build guide (Chinese): [docs/development.md](./docs/development.md)
 - Requirements and acceptance criteria (Chinese): [SPEC.md](./SPEC.md)
 - Development conventions and notes (Chinese): [AGENTS.md](./AGENTS.md)
+
+## License
+
+GNU General Public License v3.0 — see [LICENSE](./LICENSE).

@@ -67,3 +67,7 @@
 - 开发与构建说明：[docs/development.md](./docs/development.md)
 - 需求与验收标准：[SPEC.md](./SPEC.md)
 - 开发约定与注意事项：[AGENTS.md](./AGENTS.md)
+
+## 许可证
+
+GNU General Public License v3.0，见 [LICENSE](./LICENSE)。
