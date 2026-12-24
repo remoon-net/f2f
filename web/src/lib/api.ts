@@ -1,3 +1,4 @@
+import { t } from './i18n.svelte.js';
 import type {
 	FriendInput,
 	FriendPatch,
@@ -70,7 +71,7 @@ export function errorMessage(error: unknown): string {
 	if (error instanceof Error && error.message) {
 		return error.message;
 	}
-	return '请求失败，请稍后重试';
+	return t('common.requestFailed');
 }
 
 type FetchLike = typeof fetch;
@@ -95,11 +96,11 @@ async function request<T>(
 			cache: 'no-store'
 		});
 	} catch {
-		throw new ApiError(0, '无法连接本机服务');
+		throw new ApiError(0, t('common.connectFailed'));
 	}
 
 	if (!response.ok) {
-		let message = `请求失败（${response.status}）`;
+		let message = t('common.requestStatusFailed', { status: response.status });
 		let data: Record<string, unknown> = {};
 		try {
 			const payload = (await response.json()) as {
@@ -124,7 +125,7 @@ async function request<T>(
 	try {
 		return (await response.json()) as T;
 	} catch {
-		throw new ApiError(response.status, '响应格式错误，请确认后端服务是否正常');
+		throw new ApiError(response.status, t('common.invalidResponse'));
 	}
 }
 

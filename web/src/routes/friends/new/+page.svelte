@@ -2,6 +2,7 @@
 	import { goto } from '$app/navigation';
 	import { ApiError, createFriend, errorMessage } from '#lib/api.js';
 	import { directPolicyLabel } from '#lib/directPolicy.js';
+	import { t } from '#lib/i18n.svelte.js';
 	import { notifications } from '#lib/notifications.svelte.js';
 	import Button from '#lib/components/Button.svelte';
 	import ButtonLink from '#lib/components/ButtonLink.svelte';
@@ -36,14 +37,20 @@
 		{
 			value: '',
 			label: defaultProfile
-				? `默认（${defaultProfile.name} · ${directPolicyLabel(defaultProfile.direct_policy)}）`
-				: '默认'
+				? t('friendManage.defaultProfile', {
+						name: defaultProfile.name,
+						policy: directPolicyLabel(defaultProfile.direct_policy)
+					})
+				: t('friendManage.default')
 		},
 		...data.profiles
 			.filter((profile) => !profile.is_default)
 			.map((profile) => ({
 				value: profile.id,
-				label: `${profile.name}（${directPolicyLabel(profile.direct_policy)}）`
+				label: t('friendManage.profileOption', {
+					name: profile.name,
+					policy: directPolicyLabel(profile.direct_policy)
+				})
 			}))
 	]);
 
@@ -74,7 +81,7 @@
 				profile: form.profile || undefined,
 				enabled: form.enabled
 			});
-			notifications.success(`已添加好友 ${created.alias}`);
+			notifications.success(t('friendNew.addedToast', { alias: created.alias }));
 			await goto('/');
 		} catch (error) {
 			if (error instanceof ApiError) {
@@ -90,24 +97,24 @@
 </script>
 
 <svelte:head>
-	<title>添加好友 · we-local</title>
+	<title>{t('friendNew.pageTitle')}</title>
 </svelte:head>
 
 <div class="space-y-6">
 	<header class="flex flex-wrap items-start justify-between gap-4">
 		<div class="space-y-2">
 			<p class="text-xs font-medium uppercase tracking-widest text-brand-600 dark:text-brand-400">we-local</p>
-			<h1 class="text-2xl font-semibold tracking-tight sm:text-3xl">添加好友</h1>
+			<h1 class="text-2xl font-semibold tracking-tight sm:text-3xl">{t('friendNew.title')}</h1>
 			<p class="text-sm text-slate-600 dark:text-slate-400">
-				填写好友关系的公钥与认证信息，内部密钥由服务端自动生成。
+				{t('friendNew.description')}
 			</p>
 		</div>
-		<ButtonLink href="/">返回好友列表</ButtonLink>
+		<ButtonLink href="/">{t('friendNew.back')}</ButtonLink>
 	</header>
 
 	<Card
-		title="好友信息"
-		description="别名对应 <alias>.we.localhost，PSK 与配对码至少填写一个。"
+		title={t('friendNew.cardTitle')}
+		description={t('friendNew.cardDescription')}
 	>
 		<form class="space-y-5" onsubmit={submit}>
 			{#if formError && Object.keys(fieldErrors).length === 0}
@@ -125,7 +132,7 @@
 						for="friend-alias"
 						class="block text-sm font-medium text-slate-800 dark:text-slate-200"
 					>
-						别名 <span class="text-rose-600 dark:text-rose-400">*</span>
+						{t('friendNew.alias')} <span class="text-rose-600 dark:text-rose-400">*</span>
 					</label>
 					<Input
 						id="friend-alias"
@@ -136,7 +143,7 @@
 						maxlength={32}
 					/>
 					<p class="text-xs text-slate-500">
-						小写字母、数字或 -，长度 1-32，对应 &lt;alias&gt;.we.localhost
+						{t('friendNew.aliasHint')}
 					</p>
 					<FieldError message={fieldErrors.alias} />
 				</div>
@@ -146,7 +153,7 @@
 						for="friend-display-name"
 						class="block text-sm font-medium text-slate-800 dark:text-slate-200"
 					>
-						显示名称
+						{t('friendNew.displayName')}
 					</label>
 					<Input
 						id="friend-display-name"
@@ -165,17 +172,17 @@
 					for="friend-peer-public"
 					class="block text-sm font-medium text-slate-800 dark:text-slate-200"
 				>
-					对方公钥 <span class="text-rose-600 dark:text-rose-400">*</span>
+					{t('friendNew.peerPublic')} <span class="text-rose-600 dark:text-rose-400">*</span>
 				</label>
 				<Input
 					id="friend-peer-public"
 					bind:value={form.peer_public}
-					placeholder="64 位十六进制"
+					placeholder={t('friendNew.peerPublicPlaceholder')}
 					disabled={submitting}
 					invalid={Boolean(fieldErrors.peer_public)}
 					class="font-mono"
 				/>
-				<p class="text-xs text-slate-500">好友在该关系中的 X25519 公钥（hex，32 字节）</p>
+				<p class="text-xs text-slate-500">{t('friendNew.peerPublicHint')}</p>
 				<FieldError message={fieldErrors.peer_public} />
 			</div>
 
@@ -189,12 +196,12 @@
 						id="friend-psk"
 						type="password"
 						bind:value={form.psk}
-						placeholder="64 位十六进制，可选"
+						placeholder={t('friendNew.pskPlaceholder')}
 						disabled={submitting}
 						invalid={Boolean(fieldErrors.psk)}
 						class="font-mono"
 					/>
-					<p class="text-xs text-slate-500">与配对码至少填写一个</p>
+					<p class="text-xs text-slate-500">{t('friendNew.pskHint')}</p>
 					<FieldError message={fieldErrors.psk} />
 				</div>
 
@@ -203,17 +210,17 @@
 						for="friend-pairing-code"
 						class="block text-sm font-medium text-slate-800 dark:text-slate-200"
 					>
-						配对码
+						{t('friendNew.pairingCode')}
 					</label>
 					<Input
 						id="friend-pairing-code"
 						bind:value={form.pairing_code}
-						placeholder="如 6 位数字"
+						placeholder={t('friendNew.pairingCodePlaceholder')}
 						disabled={submitting}
 						invalid={Boolean(fieldErrors.pairing_code)}
 						maxlength={128}
 					/>
-					<p class="text-xs text-slate-500">首次配对时使用，与 PSK 至少填写一个</p>
+					<p class="text-xs text-slate-500">{t('friendNew.pairingCodeHint')}</p>
 					<FieldError message={fieldErrors.pairing_code} />
 				</div>
 			</div>
@@ -228,14 +235,13 @@
 				<Textarea
 					id="friend-whip-urls"
 					bind:value={form.whip_urls}
-					placeholder="wss://linker.example.com/api/salt/whip/ep
-每行一个地址"
+					placeholder={t('friendNew.whipPlaceholder')}
 					disabled={submitting}
 					invalid={Boolean(fieldErrors.whip_urls)}
 					rows={3}
 					class="font-mono"
 				/>
-				<p class="text-xs text-slate-500">出站拨号地址，每行一个；留空表示只接受对方连接</p>
+				<p class="text-xs text-slate-500">{t('friendNew.whipHint')}</p>
 				<FieldError message={fieldErrors.whip_urls} />
 			</div>
 
@@ -244,7 +250,7 @@
 					for="friend-profile"
 					class="block text-sm font-medium text-slate-800 dark:text-slate-200"
 				>
-					策略方案
+					{t('friendNew.profile')}
 				</label>
 				<Select
 					id="friend-profile"
@@ -254,10 +260,10 @@
 					invalid={Boolean(fieldErrors.profile)}
 				/>
 				<p class="text-xs text-slate-500">
-					选择好友的出站直连策略方案，可在 <a
+					{t('friendNew.profileHintBefore')}<a
 						href="/profiles/"
-						class="text-brand-700 underline-offset-2 hover:underline dark:text-brand-300">策略方案</a
-					> 中管理
+						class="text-brand-700 underline-offset-2 hover:underline dark:text-brand-300">{t('nav.profiles')}</a
+					>{t('friendNew.profileHintAfter')}
 				</p>
 				{#if data.profilesError}
 					<p class="text-xs text-rose-600 dark:text-rose-300">{data.profilesError}</p>
@@ -267,17 +273,17 @@
 
 			<div class="flex items-start justify-between gap-3 rounded-lg border border-slate-200 p-3 dark:border-slate-700">
 				<div class="space-y-0.5">
-					<p class="text-sm font-medium text-slate-800 dark:text-slate-200">按需连接</p>
-					<p class="text-xs text-slate-500">仅访问时拨号，空闲 120s 自动断开</p>
+					<p class="text-sm font-medium text-slate-800 dark:text-slate-200">{t('friendManage.onDemand')}</p>
+					<p class="text-xs text-slate-500">{t('friendManage.onDemandHint')}</p>
 				</div>
-				<Switch bind:checked={form.on_demand} ariaLabel="按需连接" disabled={submitting} />
+				<Switch bind:checked={form.on_demand} ariaLabel={t('friendManage.onDemand')} disabled={submitting} />
 			</div>
 
 			<div class="flex flex-wrap items-center justify-between gap-4">
-				<Switch bind:checked={form.enabled} label="创建后立即启用" disabled={submitting} />
+				<Switch bind:checked={form.enabled} label={t('friendNew.enableNow')} disabled={submitting} />
 				<div class="flex items-center gap-2">
-					<ButtonLink variant="ghost" href="/">取消</ButtonLink>
-					<Button variant="primary" type="submit" loading={submitting}>添加好友</Button>
+					<ButtonLink variant="ghost" href="/">{t('common.cancel')}</ButtonLink>
+					<Button variant="primary" type="submit" loading={submitting}>{t('friendNew.title')}</Button>
 				</div>
 			</div>
 		</form>

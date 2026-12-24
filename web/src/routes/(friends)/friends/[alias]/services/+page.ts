@@ -24,7 +24,7 @@ export async function load({ fetch, params, parent, depends }) {
 		return {
 			alias,
 			friend: null,
-			loadError: `好友 ${alias} 不存在`,
+			loadError: null,
 			services: emptyServices()
 		};
 	}

@@ -2,6 +2,7 @@
 	import { invalidate } from '$app/navigation';
 	import { deleteProfile, errorMessage } from '#lib/api.js';
 	import { directPolicyLabel } from '#lib/directPolicy.js';
+	import { t } from '#lib/i18n.svelte.js';
 	import { notifications } from '#lib/notifications.svelte.js';
 	import type { PolicyProfileRecord } from '#lib/types.js';
 	import Button from '#lib/components/Button.svelte';
@@ -18,20 +19,20 @@
 
 	function allowedServicesLabel(profile: PolicyProfileRecord): string {
 		if (profile.allowed_services.length === 0) {
-			return '无（禁止访问所有服务）';
+			return t('profiles.noServices');
 		}
 		if (data.servicesError) {
-			return `${profile.allowed_services.length} 项服务`;
+			return t('profiles.serviceCount', { count: profile.allowed_services.length });
 		}
 		return profile.allowed_services
 			.map((id) => {
 				const service = servicesByID.get(id);
 				if (!service) {
-					return '未知服务';
+					return t('profiles.unknownService');
 				}
 				return service.name === HOME_SERVICE_NAME ? '@' : service.name;
 			})
-			.join('、');
+			.join(t('common.listSeparator'));
 	}
 
 	let deleteTarget = $state<PolicyProfileRecord | null>(null);
@@ -60,7 +61,7 @@
 		deleting = true;
 		try {
 			await deleteProfile(target.id);
-			notifications.success(`已删除策略方案 ${target.name}`);
+			notifications.success(t('profiles.deletedToast', { name: target.name }));
 			deleteDialogOpen = false;
 			deleteTarget = null;
 			await invalidate('app:profiles');
@@ -73,40 +74,40 @@
 </script>
 
 <svelte:head>
-	<title>策略方案 · we-local</title>
+	<title>{t('profiles.pageTitle')}</title>
 </svelte:head>
 
 <div class="space-y-6">
 	<header class="flex flex-wrap items-start justify-between gap-4">
 		<div class="space-y-2">
 			<p class="text-xs font-medium uppercase tracking-widest text-brand-600 dark:text-brand-400">we-local</p>
-			<h1 class="text-2xl font-semibold tracking-tight sm:text-3xl">策略方案</h1>
+			<h1 class="text-2xl font-semibold tracking-tight sm:text-3xl">{t('profiles.title')}</h1>
 			<p class="text-sm text-slate-600 dark:text-slate-400">
-				管理直连策略与可访问服务；好友引用一个策略方案，未指定时使用默认策略方案。
+				{t('profiles.description')}
 			</p>
 		</div>
-		<ButtonLink variant="primary" href="/profiles/new/">添加策略方案</ButtonLink>
+		<ButtonLink variant="primary" href="/profiles/new/">{t('profiles.add')}</ButtonLink>
 	</header>
 
 	<div
 		class="rounded-lg border border-brand-200 bg-brand-50 px-4 py-3 text-xs text-brand-800 dark:border-brand-500/25 dark:bg-brand-500/5 dark:text-brand-200/80"
 	>
-		默认策略方案不可删除；仍被好友引用的策略方案需先解除引用后才能删除。未选择任何服务的策略方案将禁止好友访问所有服务。
+		{t('profiles.notice')}
 	</div>
 
 	{#if data.profilesError}
 		<Card>
 			<div class="flex flex-col items-center gap-4 py-8 text-center">
 				<p class="text-sm text-rose-600 dark:text-rose-300">{data.profilesError}</p>
-				<Button onclick={() => void invalidate('app:profiles')}>重试</Button>
+				<Button onclick={() => void invalidate('app:profiles')}>{t('common.retry')}</Button>
 			</div>
 		</Card>
 	{:else}
-		<Card title="策略方案列表" description={`共 ${profiles.length} 项策略方案`}>
+		<Card title={t('profiles.listTitle')} description={t('profiles.listCount', { count: profiles.length })}>
 			{#if profiles.length === 0}
-				<EmptyState title="还没有策略方案" description="添加策略方案后即可在好友上选择使用。">
+				<EmptyState title={t('profiles.emptyTitle')} description={t('profiles.emptyDescription')}>
 					{#snippet action()}
-						<ButtonLink variant="primary" href="/profiles/new/">添加第一个策略方案</ButtonLink>
+						<ButtonLink variant="primary" href="/profiles/new/">{t('profiles.addFirst')}</ButtonLink>
 					{/snippet}
 				</EmptyState>
 			{:else}
@@ -125,7 +126,7 @@
 											<span
 												class="rounded-full border border-violet-500/30 bg-violet-500/10 px-2 py-0.5 text-[11px] text-violet-700 dark:text-violet-300"
 											>
-												默认
+												{t('profiles.default')}
 											</span>
 										{/if}
 										<span
@@ -135,24 +136,24 @@
 										</span>
 									</div>
 									<p class="text-xs text-slate-500">
-										直连策略：{directPolicyLabel(profile.direct_policy)}
+										{t('profiles.directPolicy', { policy: directPolicyLabel(profile.direct_policy) })}
 									</p>
 									<p class="text-xs text-slate-500">
-										可访问服务：{allowedServicesLabel(profile)}
+										{t('profiles.allowedServices', { services: allowedServicesLabel(profile) })}
 									</p>
 								</div>
 								<div class="flex flex-wrap items-center gap-2">
 									<ButtonLink size="sm" href={`/profiles/${encodeURIComponent(profile.id)}/edit/`}>
-										编辑
+										{t('common.edit')}
 									</ButtonLink>
 									<Button
 										size="sm"
 										variant="danger"
 										disabled={profile.is_default}
-										title={profile.is_default ? '默认策略方案不可删除' : undefined}
+										title={profile.is_default ? t('profiles.defaultCannotDelete') : undefined}
 										onclick={() => askDelete(profile)}
 									>
-										删除
+										{t('common.delete')}
 									</Button>
 								</div>
 							</div>
@@ -166,9 +167,9 @@
 
 <ConfirmDialog
 	bind:open={deleteDialogOpen}
-	title="删除策略方案"
-	description={deleteTarget ? `确定删除策略方案 ${deleteTarget.name} 吗？` : ''}
-	confirmLabel="删除"
+	title={t('profiles.deleteTitle')}
+	description={deleteTarget ? t('profiles.deleteDescription', { name: deleteTarget.name }) : ''}
+	confirmLabel={t('common.delete')}
 	loading={deleting}
 	onconfirm={() => void confirmDelete()}
 	onclose={() => {

@@ -1,12 +1,13 @@
 <script lang="ts">
+	import { t } from '#lib/i18n.svelte.js';
 	import Button from './Button.svelte';
 
 	let {
 		open = $bindable(false),
 		title,
 		description = '',
-		confirmLabel = '确认',
-		cancelLabel = '取消',
+		confirmLabel,
+		cancelLabel,
 		variant = 'danger',
 		loading = false,
 		onconfirm,
@@ -22,6 +23,9 @@
 		onconfirm?: () => void;
 		onclose?: () => void;
 	} = $props();
+
+	const confirmText = $derived(confirmLabel ?? t('common.confirm'));
+	const cancelText = $derived(cancelLabel ?? t('common.cancel'));
 
 	let dialog = $state<HTMLDialogElement | null>(null);
 
@@ -70,8 +74,8 @@
 			{/if}
 		</div>
 		<div class="flex justify-end gap-2">
-			<Button variant="ghost" disabled={loading} onclick={close}>{cancelLabel}</Button>
-			<Button {variant} loading={loading} onclick={confirm}>{confirmLabel}</Button>
+			<Button variant="ghost" disabled={loading} onclick={close}>{cancelText}</Button>
+			<Button {variant} loading={loading} onclick={confirm}>{confirmText}</Button>
 		</div>
 	</div>
 </dialog>

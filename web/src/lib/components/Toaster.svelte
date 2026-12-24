@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { t } from '#lib/i18n.svelte.js';
 	import type { NotificationKind } from '#lib/notifications.svelte.js';
 	import { notifications } from '#lib/notifications.svelte.js';
 
@@ -25,7 +26,7 @@
 			<button
 				type="button"
 				class="rounded p-0.5 opacity-70 transition hover:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-current"
-				aria-label="关闭通知"
+				aria-label={t('toaster.dismiss')}
 				onclick={() => notifications.dismiss(item.id)}
 			>
 				×

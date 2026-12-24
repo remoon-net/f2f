@@ -4,6 +4,7 @@
 		id,
 		name,
 		disabled = false,
+		required = false,
 		invalid = false,
 		options,
 		onchange,
@@ -13,6 +14,7 @@
 		id?: string;
 		name?: string;
 		disabled?: boolean;
+		required?: boolean;
 		invalid?: boolean;
 		options: { value: string; label: string }[];
 		onchange?: (value: string) => void;
@@ -31,6 +33,7 @@
 		{id}
 		{name}
 		{disabled}
+		{required}
 		value={value}
 		onchange={handleChange}
 		aria-invalid={invalid || undefined}

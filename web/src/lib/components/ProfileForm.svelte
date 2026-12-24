@@ -2,7 +2,8 @@
 	import { untrack } from 'svelte';
 	import { invalidate } from '$app/navigation';
 	import { ApiError, createProfile, errorMessage, updateProfile } from '#lib/api.js';
-	import { DIRECT_POLICY_OPTIONS } from '#lib/directPolicy.js';
+	import { directPolicyOptions } from '#lib/directPolicy.js';
+	import { t } from '#lib/i18n.svelte.js';
 	import { notifications } from '#lib/notifications.svelte.js';
 	import { HOME_SERVICE_NAME, type DirectPolicy, type PolicyProfileRecord, type ServiceRecord } from '#lib/types.js';
 	import Button from '#lib/components/Button.svelte';
@@ -25,6 +26,7 @@
 	} = $props();
 
 	const editing = $derived(profile !== null);
+	const directPolicyOptionItems = $derived(directPolicyOptions());
 	const serviceOptions = $derived(
 		[...services].sort((a, b) => {
 			if (a.name === HOME_SERVICE_NAME && b.name !== HOME_SERVICE_NAME) return -1;
@@ -69,14 +71,14 @@
 					direct_policy: form.direct_policy,
 					allowed_services: [...form.allowed_services]
 				});
-				notifications.success(`已更新策略方案 ${form.name.trim()}`);
+				notifications.success(t('profileForm.updatedToast', { name: form.name.trim() }));
 			} else {
 				const created = await createProfile({
 					name: form.name.trim(),
 					direct_policy: form.direct_policy,
 					allowed_services: [...form.allowed_services]
 				});
-				notifications.success(`已添加策略方案 ${created.name}`);
+				notifications.success(t('profileForm.addedToast', { name: created.name }));
 			}
 			await invalidate('app:profiles');
 			onSaved();
@@ -107,23 +109,23 @@
 		<p
 			class="rounded-lg border border-brand-200 bg-brand-50 px-3 py-2 text-xs text-brand-800 dark:border-brand-500/25 dark:bg-brand-500/5 dark:text-brand-200/80"
 		>
-			这是默认策略方案：未指定策略方案的好友会使用它的直连策略与可访问服务；默认策略方案不可删除，也不可取消默认。
+			{t('profileForm.defaultNotice')}
 		</p>
 	{/if}
 
 	<div class="space-y-1.5">
 		<label for="profile-name" class="block text-sm font-medium text-slate-800 dark:text-slate-200">
-			名称 <span class="text-rose-600 dark:text-rose-400">*</span>
+			{t('profileForm.name')} <span class="text-rose-600 dark:text-rose-400">*</span>
 		</label>
 		<Input
 			id="profile-name"
 			bind:value={form.name}
-			placeholder="如 仅中继"
+			placeholder={t('profileForm.namePlaceholder')}
 			disabled={submitting}
 			invalid={Boolean(fieldErrors.name)}
 			maxlength={100}
 		/>
-		<p class="text-xs text-slate-500">在好友的策略方案选择中展示，名称不可重复</p>
+		<p class="text-xs text-slate-500">{t('profileForm.nameHint')}</p>
 		<FieldError message={fieldErrors.name} />
 	</div>
 
@@ -132,35 +134,35 @@
 			for="profile-direct-policy"
 			class="block text-sm font-medium text-slate-800 dark:text-slate-200"
 		>
-			直连策略
+			{t('profileForm.directPolicy')}
 		</label>
 		<Select
 			id="profile-direct-policy"
 			bind:value={form.direct_policy}
-			options={DIRECT_POLICY_OPTIONS}
+			options={directPolicyOptionItems}
 			disabled={submitting}
 			invalid={Boolean(fieldErrors.direct_policy)}
 		/>
 		<p class="text-xs text-slate-500">
-			auto：优先 WebRTC 直连并回退 WS 中继；relay_only：仅 WS 中继；direct_only：仅 WebRTC 直连
+			{t('profileForm.directPolicyHint')}
 		</p>
 		<FieldError message={fieldErrors.direct_policy} />
 	</div>
 
 	<fieldset class="space-y-2">
 		<legend class="block text-sm font-medium text-slate-800 dark:text-slate-200">
-			允许访问的服务
+			{t('profileForm.allowedServices')}
 		</legend>
 		<p class="text-xs text-slate-500">
-			为空时不允许该策略方案下的好友访问任何服务；<code class="rounded bg-brand-500/10 px-1 font-mono">@</code>
-			表示主页服务（含 well-known 发现）。
+			{t('profileForm.allowedServicesHintBefore')}<code class="rounded bg-brand-500/10 px-1 font-mono">@</code>
+			{t('profileForm.allowedServicesHintAfter')}
 		</p>
 		{#if servicesError}
 			<p class="text-sm text-rose-600 dark:text-rose-300" role="alert">
-				服务列表加载失败：{servicesError}
+				{t('profileForm.servicesError', { message: servicesError })}
 			</p>
 		{:else if serviceOptions.length === 0}
-			<p class="text-sm text-slate-500">暂无服务，请先到「服务」页面添加。</p>
+			<p class="text-sm text-slate-500">{t('profileForm.noServices')}</p>
 		{:else}
 			<div class="grid gap-2 sm:grid-cols-2">
 				{#each serviceOptions as service (service.id)}
@@ -186,14 +188,14 @@
 									<span
 										class="rounded-full border border-violet-500/30 bg-violet-500/10 px-1.5 py-0.5 text-[10px] text-violet-700 dark:text-violet-300"
 									>
-										主页服务
+										{t('profileForm.homeService')}
 									</span>
 								{/if}
 								{#if !service.enabled}
 									<span
 										class="rounded-full border border-slate-300 bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-600 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-400"
 									>
-										已禁用
+										{t('profileForm.disabled')}
 									</span>
 								{/if}
 							</span>
@@ -209,9 +211,9 @@
 	</fieldset>
 
 	<div class="flex flex-wrap items-center justify-end gap-2">
-		<Button variant="ghost" disabled={submitting} onclick={onCancel}>取消</Button>
+		<Button variant="ghost" disabled={submitting} onclick={onCancel}>{t('common.cancel')}</Button>
 		<Button variant="primary" type="submit" loading={submitting}>
-			{editing ? '保存修改' : '添加策略方案'}
+			{editing ? t('profileForm.save') : t('profileForm.add')}
 		</Button>
 	</div>
 </form>

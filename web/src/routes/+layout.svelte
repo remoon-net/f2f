@@ -3,6 +3,7 @@
 	import { afterNavigate } from '$app/navigation';
 	import { page } from '$app/state';
 	import appIcon from '#lib/assets/icon.png';
+	import { i18n, htmlLang, t } from '#lib/i18n.svelte.js';
 	import Toaster from '#lib/components/Toaster.svelte';
 	import type { LayoutProps } from './$types';
 
@@ -13,14 +14,18 @@
 	let drawerEl = $state<HTMLDialogElement | null>(null);
 	let closeTimer: ReturnType<typeof setTimeout> | null = null;
 
-	const nav = [
-		{ href: '/', label: '主页' },
-		{ href: '/friends/', label: '好友' },
-		{ href: '/profiles/', label: '策略方案' },
-		{ href: '/services/', label: '服务' },
-		{ href: '/linkers/', label: '连接器' },
-		{ href: '/settings/', label: '设置' }
-	];
+	const nav = $derived([
+		{ href: '/', label: t('nav.home') },
+		{ href: '/friends/', label: t('nav.friends') },
+		{ href: '/profiles/', label: t('nav.profiles') },
+		{ href: '/services/', label: t('nav.services') },
+		{ href: '/linkers/', label: t('nav.linkers') },
+		{ href: '/settings/', label: t('nav.settings') }
+	]);
+
+	$effect(() => {
+		document.documentElement.lang = htmlLang(i18n.locale);
+	});
 
 	function isActive(href: string, pathname: string): boolean {
 		if (href === '/') {
@@ -123,13 +128,13 @@
 		<img src={appIcon} alt="" class="h-8 w-8 rounded-lg" />
 		<span class="leading-tight">
 			<span class="block text-sm font-semibold tracking-wide text-slate-900 dark:text-slate-100">we-local</span>
-			<span class="block text-xs text-slate-500">管理面板</span>
+			<span class="block text-xs text-slate-500">{t('layout.subtitle')}</span>
 		</span>
 	</a>
 {/snippet}
 
 {#snippet navItems(closeOnClick: boolean)}
-	<nav class="flex flex-col gap-1" aria-label="主导航">
+	<nav class="flex flex-col gap-1" aria-label={t('layout.mainNav')}>
 		{#each nav as item (item.href)}
 			{@const active = isActive(item.href, page.url.pathname)}
 			<a
@@ -161,7 +166,7 @@
 		<button
 			type="button"
 			onclick={openNav}
-			aria-label="打开导航"
+			aria-label={t('layout.openNav')}
 			aria-controls="mobile-navigation"
 			aria-expanded={navOpen}
 			class="-ml-1 inline-flex h-9 w-9 items-center justify-center rounded-lg text-slate-600 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
@@ -203,7 +208,7 @@
 				<button
 					type="button"
 					onclick={closeNav}
-					aria-label="关闭导航"
+					aria-label={t('layout.closeNav')}
 					class="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
 				>
 					<svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">

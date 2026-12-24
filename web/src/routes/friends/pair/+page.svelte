@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
+	import { t } from '#lib/i18n.svelte.js';
 	import LoadingState from '#lib/components/LoadingState.svelte';
 
 	onMount(() => {
@@ -8,4 +9,4 @@
 	});
 </script>
 
-<LoadingState label="正在前往配对好友…" />
+<LoadingState label={t('pair.redirectLoading')} />

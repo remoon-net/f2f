@@ -2,6 +2,7 @@
 	import { untrack } from 'svelte';
 	import { invalidate } from '$app/navigation';
 	import { ApiError, createLinker, errorMessage, updateLinker } from '#lib/api.js';
+	import { t } from '#lib/i18n.svelte.js';
 	import { notifications } from '#lib/notifications.svelte.js';
 	import type { LinkerRecord } from '#lib/types.js';
 	import Button from '#lib/components/Button.svelte';
@@ -49,7 +50,7 @@
 					whip: form.whip.trim(),
 					disabled: form.disabled
 				});
-				notifications.success(`已更新 Linker ${form.name.trim() || form.linker.trim()}`);
+				notifications.success(t('linkerForm.updatedToast', { name: form.name.trim() || form.linker.trim() }));
 			} else {
 				const created = await createLinker({
 					name: form.name.trim(),
@@ -57,7 +58,7 @@
 					whip: form.whip.trim(),
 					disabled: form.disabled
 				});
-				notifications.success(`已添加 Linker ${created.name || created.linker}`);
+				notifications.success(t('linkerForm.addedToast', { name: created.name || created.linker }));
 			}
 			await invalidate('app:linkers');
 			onSaved();
@@ -86,7 +87,7 @@
 
 	<div class="space-y-1.5">
 		<label for="linker-name" class="block text-sm font-medium text-slate-800 dark:text-slate-200">
-			名称
+			{t('linkerForm.name')}
 		</label>
 		<Input
 			id="linker-name"
@@ -96,7 +97,7 @@
 			invalid={Boolean(fieldErrors.name)}
 			maxlength={100}
 		/>
-		<p class="text-xs text-slate-500">可选，仅用于在列表中区分该 linker</p>
+		<p class="text-xs text-slate-500">{t('linkerForm.nameHint')}</p>
 		<FieldError message={fieldErrors.name} />
 	</div>
 
@@ -113,7 +114,7 @@
 			class="font-mono"
 		/>
 		<p class="text-xs text-slate-500">
-			设备入站链接，支持 ws://、wss://、http://、https:// 或反向 SSH 隧道 ssh://user:pass@sshd.host:22/80/127.0.0.1
+			{t('linkerForm.linkerHint')}
 		</p>
 		<FieldError message={fieldErrors.linker} />
 	</div>
@@ -130,16 +131,16 @@
 			invalid={Boolean(fieldErrors.whip)}
 			class="font-mono"
 		/>
-		<p class="text-xs text-slate-500">可选；配对邀请会使用已启用 linkers 的 whip 地址</p>
+		<p class="text-xs text-slate-500">{t('linkerForm.whipHint')}</p>
 		<FieldError message={fieldErrors.whip} />
 	</div>
 
 	<div class="flex flex-wrap items-center justify-between gap-4">
-		<Switch bind:checked={form.disabled} label="禁用该 linker" disabled={submitting} />
+		<Switch bind:checked={form.disabled} label={t('linkerForm.disabled')} disabled={submitting} />
 		<div class="flex items-center gap-2">
-			<Button variant="ghost" disabled={submitting} onclick={onCancel}>取消</Button>
+			<Button variant="ghost" disabled={submitting} onclick={onCancel}>{t('common.cancel')}</Button>
 			<Button variant="primary" type="submit" loading={submitting}>
-				{editing ? '保存修改' : '添加 Linker'}
+				{editing ? t('linkerForm.save') : t('linkerForm.add')}
 			</Button>
 		</div>
 	</div>

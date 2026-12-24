@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import { ApiError, createPairInvite, errorMessage } from '#lib/api.js';
+	import { t } from '#lib/i18n.svelte.js';
 	import { directPolicyLabel } from '#lib/directPolicy.js';
 	import type { PairInviteResponse, PolicyProfileRecord } from '#lib/types.js';
 	import Button from './Button.svelte';
@@ -29,7 +30,11 @@
 	const profileOptions = $derived(
 		profiles.map((profile) => ({
 			value: profile.id,
-			label: `${profile.name}（${directPolicyLabel(profile.direct_policy)}）${profile.is_default ? ' · 默认' : ''}`
+			label: t('pairCreate.profileOption', {
+				name: profile.name,
+				policy: directPolicyLabel(profile.direct_policy),
+				suffix: profile.is_default ? t('pairCreate.defaultSuffix') : ''
+			})
 		}))
 	);
 
@@ -76,11 +81,11 @@
 		aliasError = null;
 		createError = null;
 		if (!alias) {
-			aliasError = '请填写别名';
+			aliasError = t('pairCreate.aliasRequired');
 			return;
 		}
 		if (!/^[a-z0-9-]{1,32}$/.test(alias)) {
-			aliasError = '别名格式无效，需为小写字母、数字或 -，长度 1-32';
+			aliasError = t('pairCreate.aliasInvalid');
 			return;
 		}
 		creating = true;
@@ -123,9 +128,9 @@
 >
 	<form class="space-y-4 p-5" onsubmit={submit}>
 		<div class="space-y-1">
-			<h2 class="text-base font-semibold text-slate-900 dark:text-slate-100">新建配对</h2>
+			<h2 class="text-base font-semibold text-slate-900 dark:text-slate-100">{t('pairCreate.title')}</h2>
 			<p class="text-sm text-slate-600 dark:text-slate-400">
-				选择策略方案并设置好友别名；生成后好友需在 5 分钟内输入 6 位配对码完成配对。
+				{t('pairCreate.description')}
 			</p>
 		</div>
 
@@ -140,7 +145,7 @@
 
 		<div class="space-y-1.5">
 			<label for="pair-profile" class="block text-sm font-medium text-slate-800 dark:text-slate-200">
-				策略方案 <span class="text-rose-600 dark:text-rose-400">*</span>
+				{t('pairCreate.profile')} <span class="text-rose-600 dark:text-rose-400">*</span>
 			</label>
 			<Select
 				id="pair-profile"
@@ -157,7 +162,7 @@
 
 		<div class="space-y-1.5">
 			<label for="pair-alias" class="block text-sm font-medium text-slate-800 dark:text-slate-200">
-				别名 <span class="text-rose-600 dark:text-rose-400">*</span>
+				{t('pairCreate.alias')} <span class="text-rose-600 dark:text-rose-400">*</span>
 			</label>
 			<Input
 				id="pair-alias"
@@ -168,7 +173,7 @@
 				required
 				maxlength={32}
 			/>
-			<p class="text-xs text-slate-500">小写字母、数字或 -，长度 1-32，对应 &lt;alias&gt;.we.localhost</p>
+			<p class="text-xs text-slate-500">{t('pairCreate.aliasHint')}</p>
 			<FieldError message={aliasError} />
 		</div>
 
@@ -178,14 +183,14 @@
 			<summary
 				class="cursor-pointer list-none px-3 py-2 text-sm font-medium text-slate-700 select-none dark:text-slate-300"
 			>
-				更多选项（显示名称）
+				{t('pairCreate.more')}
 			</summary>
 			<div class="space-y-1.5 border-t border-slate-200 px-3 py-3 dark:border-slate-800">
 				<label
 					for="pair-display-name"
 					class="block text-sm font-medium text-slate-800 dark:text-slate-200"
 				>
-					显示名称
+					{t('pairCreate.displayName')}
 				</label>
 				<Input
 					id="pair-display-name"
@@ -194,15 +199,15 @@
 					disabled={creating}
 					maxlength={100}
 				/>
-				<p class="text-xs text-slate-500">可选，仅自己可见。</p>
+				<p class="text-xs text-slate-500">{t('pairCreate.displayNameHint')}</p>
 			</div>
 		</details>
 
 		<div class="space-y-3">
-			<p class="text-xs text-slate-500">需要至少一个启用且填写了 whip 地址的 linker。</p>
+			<p class="text-xs text-slate-500">{t('pairCreate.needLinker')}</p>
 			<div class="flex justify-end gap-2">
 				<Button variant="ghost" class="whitespace-nowrap" disabled={creating} onclick={close}>
-					取消
+					{t('common.cancel')}
 				</Button>
 				<Button
 					variant="primary"
@@ -211,7 +216,7 @@
 					loading={creating}
 					disabled={!form.alias.trim() || !form.profile}
 				>
-					新建配对
+					{t('pairCreate.title')}
 				</Button>
 			</div>
 		</div>

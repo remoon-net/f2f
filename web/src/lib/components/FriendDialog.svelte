@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { errorMessage, getFriendServices } from '#lib/api.js';
+	import { t } from '#lib/i18n.svelte.js';
 	import { HOME_SERVICE_NAME, type FriendRecord, type FriendServiceInfo } from '#lib/types.js';
 	import Button from '#lib/components/Button.svelte';
 	import LoadingState from '#lib/components/LoadingState.svelte';
@@ -41,7 +42,7 @@
 		if (service.title) {
 			return service.title;
 		}
-		return service.name === HOME_SERVICE_NAME ? '主页' : service.name;
+		return service.name === HOME_SERVICE_NAME ? t('friendDialog.home') : service.name;
 	}
 
 	async function loadServices(target: FriendRecord) {
@@ -92,12 +93,12 @@
 						{friend.display_name || friend.alias}
 					</h2>
 					<p class="text-xs text-slate-500">
-						好友别名 <span class="font-mono">{friend.alias}</span>
+						{t('friendDialog.alias')} <span class="font-mono">{friend.alias}</span>
 					</p>
 				</div>
 				<button
 					type="button"
-					aria-label="关闭"
+					aria-label={t('common.close')}
 					onclick={close}
 					class="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
 				>
@@ -107,26 +108,26 @@
 
 			<section class="space-y-2">
 				<div class="flex items-center justify-between gap-2">
-					<h3 class="text-sm font-medium text-slate-800 dark:text-slate-200">提供的服务</h3>
+					<h3 class="text-sm font-medium text-slate-800 dark:text-slate-200">{t('friendDialog.services')}</h3>
 					<Button
 						size="sm"
 						variant="ghost"
 						loading={loadingServices}
 						onclick={() => void loadServices(friend)}
 					>
-						刷新
+						{t('common.refresh')}
 					</Button>
 				</div>
 
 				{#if loadingServices}
-					<LoadingState label="正在读取好友服务…" />
+					<LoadingState label={t('friendDialog.loading')} />
 				{:else if servicesError}
 					<div class="flex flex-wrap items-center justify-between gap-2">
 						<p class="text-sm text-rose-600 dark:text-rose-300" role="alert">{servicesError}</p>
-						<Button size="sm" onclick={() => void loadServices(friend)}>重试</Button>
+						<Button size="sm" onclick={() => void loadServices(friend)}>{t('common.retry')}</Button>
 					</div>
 				{:else if !services || services.length === 0}
-					<p class="text-sm text-slate-500">该好友暂未提供任何服务</p>
+					<p class="text-sm text-slate-500">{t('friendDialog.empty')}</p>
 				{:else}
 					<ul class="space-y-2">
 						{#each services as service (service.name)}
@@ -147,7 +148,7 @@
 												>{/if}
 										</span>
 									</span>
-									<span class="text-xs text-brand-600 dark:text-brand-300">访问 ↗</span>
+									<span class="text-xs text-brand-600 dark:text-brand-300">{t('friendDialog.visit')}</span>
 								</a>
 							</li>
 						{/each}

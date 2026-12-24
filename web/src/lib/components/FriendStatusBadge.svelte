@@ -1,13 +1,14 @@
 <script lang="ts">
+	import { t, type MessageKey } from '#lib/i18n.svelte.js';
 	import type { FriendConnectionState } from '#lib/types.js';
 
 	let { state = 'disconnected' }: { state?: FriendConnectionState } = $props();
 
-	const labels: Record<FriendConnectionState, string> = {
-		disconnected: '未连接',
-		connecting: '连接中',
-		relay: '中继',
-		direct: '直连'
+	const labelKeys: Record<FriendConnectionState, MessageKey> = {
+		disconnected: 'friendStatus.disconnected',
+		connecting: 'friendStatus.connecting',
+		relay: 'friendStatus.relay',
+		direct: 'friendStatus.direct'
 	};
 
 	const styles: Record<FriendConnectionState, string> = {
@@ -21,7 +22,7 @@
 			'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:border-emerald-400/30 dark:text-emerald-300'
 	};
 
-	const label = $derived(labels[state]);
+	const label = $derived(t(labelKeys[state]));
 	const style = $derived(styles[state]);
 </script>
 

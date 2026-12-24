@@ -7,6 +7,7 @@
 		updateLinker,
 		updateSettingValue
 	} from '#lib/api.js';
+	import { t } from '#lib/i18n.svelte.js';
 	import { notifications } from '#lib/notifications.svelte.js';
 	import type { LinkerRecord } from '#lib/types.js';
 	import Button from '#lib/components/Button.svelte';
@@ -37,7 +38,9 @@
 		localListenPending = true;
 		try {
 			await updateSettingValue(localListenRecord.id, enabled);
-			notifications.success(enabled ? '已开启本地监听' : '已关闭本地监听');
+			notifications.success(
+				enabled ? t('linkers.localListenOnToast') : t('linkers.localListenOffToast')
+			);
 			await invalidate('app:linkers');
 			await invalidate('app:settings');
 		} catch (error) {
@@ -53,21 +56,21 @@
 
 	function statusLabel(linker: LinkerRecord): string {
 		if (linker.disabled) {
-			return '已禁用';
+			return t('linkers.status.disabled');
 		}
 		switch (linker.status) {
 			case 'connecting':
-				return '连接中';
+				return t('linkers.status.connecting');
 			case 'connected':
-				return '已连接';
+				return t('linkers.status.connected');
 			case 'stopped':
-				return '已停止';
+				return t('linkers.status.stopped');
 			case 'error':
-				return '连接失败';
+				return t('linkers.status.error');
 			case 'disabled':
-				return '已禁用';
+				return t('linkers.status.disabled');
 			default:
-				return '未连接';
+				return t('linkers.status.disconnected');
 		}
 	}
 
@@ -102,7 +105,11 @@
 		await withPending(linker.id, async () => {
 			try {
 				await updateLinker(linker.id, { disabled: !enabled });
-				notifications.success(`已${enabled ? '启用' : '禁用'} Linker ${linkerLabel(linker)}`);
+				notifications.success(
+					t(enabled ? 'linkers.enabledToast' : 'linkers.disabledToast', {
+						name: linkerLabel(linker)
+					})
+				);
 			} catch (error) {
 				notifications.error(errorMessage(error));
 			} finally {
@@ -116,9 +123,9 @@
 			try {
 				await runLinkerAction(linker.id, action);
 				notifications.success(
-					action === 'reconnect'
-						? `已触发 ${linkerLabel(linker)} 重连`
-						: `已断开 ${linkerLabel(linker)} 连接`
+					t(action === 'reconnect' ? 'linkers.reconnectToast' : 'linkers.disconnectToast', {
+						name: linkerLabel(linker)
+					})
 				);
 				await invalidate('app:linkers');
 			} catch (error) {
@@ -140,7 +147,7 @@
 		deleting = true;
 		try {
 			await deleteLinker(target.id);
-			notifications.success(`已删除 Linker ${linkerLabel(target)}`);
+			notifications.success(t('linkers.deletedToast', { name: linkerLabel(target) }));
 			deleteDialogOpen = false;
 			deleteTarget = null;
 			await invalidate('app:linkers');
@@ -153,61 +160,61 @@
 </script>
 
 <svelte:head>
-	<title>连接器 · we-local</title>
+	<title>{t('linkers.pageTitle')}</title>
 </svelte:head>
 
 <div class="space-y-6">
 	<header class="flex flex-wrap items-start justify-between gap-4">
 		<div class="space-y-2">
 			<p class="text-xs font-medium uppercase tracking-widest text-brand-600 dark:text-brand-400">we-local</p>
-			<h1 class="text-2xl font-semibold tracking-tight sm:text-3xl">连接器</h1>
+			<h1 class="text-2xl font-semibold tracking-tight sm:text-3xl">{t('linkers.title')}</h1>
 			<p class="text-sm text-slate-600 dark:text-slate-400">
-				管理设备入站 linker，好友通过它们连接本机；启用且填写 whip 的 linker 可用于生成配对邀请。
+				{t('linkers.description')}
 			</p>
 		</div>
-		<ButtonLink variant="primary" href="/linkers/new/">添加 Linker</ButtonLink>
+		<ButtonLink variant="primary" href="/linkers/new/">{t('linkers.add')}</ButtonLink>
 	</header>
 
 	{#if data.linkersError}
 		<Card>
 			<div class="flex flex-col items-center gap-4 py-8 text-center">
 				<p class="text-sm text-rose-600 dark:text-rose-300">{data.linkersError}</p>
-				<Button onclick={() => void invalidate('app:linkers')}>重试</Button>
+				<Button onclick={() => void invalidate('app:linkers')}>{t('common.retry')}</Button>
 			</div>
 		</Card>
 	{:else}
 		<Card
-			title="本地监听"
-			description="开启后其他节点可直接连接本机 whip 地址，无需 salt linker；默认关闭。"
+			title={t('linkers.localListenTitle')}
+			description={t('linkers.localListenDescription')}
 		>
 			{#if data.settingsError}
 				<p class="text-sm text-rose-600 dark:text-rose-300">{data.settingsError}</p>
 			{:else}
 				<div class="flex flex-wrap items-center justify-between gap-4">
 					<p class="text-sm text-slate-600 dark:text-slate-400">
-						{localListen ? '已开启，其他节点可通过本机 whip 地址直连。' : '已关闭，其他节点无法通过本机 whip 地址直连。'}
+						{localListen ? t('linkers.localListenOn') : t('linkers.localListenOff')}
 					</p>
 					<Switch
 						checked={localListen}
-						label="开启本地监听"
+						label={t('linkers.localListenLabel')}
 						disabled={localListenPending || !localListenRecord}
 						onchange={(next) => void setLocalListen(next)}
 					/>
 				</div>
 				<p class="mt-3 text-xs text-slate-500">
-					示例：<code class="break-all font-mono text-slate-700 dark:text-slate-300"
+					{t('linkers.localListenExampleBefore')}<code class="break-all font-mono text-slate-700 dark:text-slate-300"
 						>ws://0.0.0.0:7799/api/salt/whip/local</code
 					>
-					（其他节点连接时把 0.0.0.0 换为可访问的 IP 或域名，端口以实际监听端口为准）
+					{t('linkers.localListenExampleAfter')}
 				</p>
 			{/if}
 		</Card>
 
-		<Card title="Linker 列表" description={`共 ${linkers.length} 个 Linker`}>
+		<Card title={t('linkers.listTitle')} description={t('linkers.listCount', { count: linkers.length })}>
 			{#if linkers.length === 0}
-				<EmptyState title="还没有 Linker" description="添加设备入站 linker 后，好友才能通过隧道连接本机并互访服务。">
+				<EmptyState title={t('linkers.emptyTitle')} description={t('linkers.emptyDescription')}>
 					{#snippet action()}
-						<ButtonLink variant="primary" href="/linkers/new/">添加第一个 Linker</ButtonLink>
+						<ButtonLink variant="primary" href="/linkers/new/">{t('linkers.addFirst')}</ButtonLink>
 					{/snippet}
 				</EmptyState>
 			{:else}
@@ -237,7 +244,7 @@
 								<div class="flex flex-wrap items-center gap-2">
 									<Switch
 										checked={!linker.disabled}
-										ariaLabel={`启用 Linker ${linkerLabel(linker)}`}
+										ariaLabel={t('linkers.enableAria', { name: linkerLabel(linker) })}
 										disabled={Boolean(pending[linker.id])}
 										onchange={(next) => void setEnabled(linker, next)}
 									/>
@@ -246,17 +253,17 @@
 										disabled={Boolean(pending[linker.id])}
 										onclick={() => void runAction(linker, 'reconnect')}
 									>
-										重连
+										{t('friends.reconnect')}
 									</Button>
 									<Button
 										size="sm"
 										disabled={Boolean(pending[linker.id])}
 										onclick={() => void runAction(linker, 'disconnect')}
 									>
-										断开
+										{t('friends.disconnect')}
 									</Button>
 									<ButtonLink size="sm" href={`/linkers/${encodeURIComponent(linker.id)}/edit/`}>
-										编辑
+										{t('common.edit')}
 									</ButtonLink>
 									<Button
 										size="sm"
@@ -264,14 +271,14 @@
 										disabled={Boolean(pending[linker.id])}
 										onclick={() => askDelete(linker)}
 									>
-										删除
+										{t('common.delete')}
 									</Button>
 								</div>
 							</div>
 
 							<dl class="mt-4 grid gap-3 text-xs">
 								<div class="space-y-1">
-									<dt class="text-slate-500">Whip URL</dt>
+									<dt class="text-slate-500">{t('linkers.whipURL')}</dt>
 									<dd class="break-all font-mono text-slate-700 dark:text-slate-300">
 										{#if linker.whip}
 											<a
@@ -283,7 +290,7 @@
 												{linker.whip}
 											</a>
 										{:else}
-											<span class="font-sans text-slate-500">未配置</span>
+											<span class="font-sans text-slate-500">{t('linkers.whipNotSet')}</span>
 										{/if}
 									</dd>
 								</div>
@@ -298,11 +305,11 @@
 
 <ConfirmDialog
 	bind:open={deleteDialogOpen}
-	title="删除 Linker"
+	title={t('linkers.deleteTitle')}
 	description={deleteTarget
-		? `确定删除 Linker ${linkerLabel(deleteTarget)} 吗？删除后对应连接会断开，且不可恢复。`
+		? t('linkers.deleteDescription', { name: linkerLabel(deleteTarget) })
 		: ''}
-	confirmLabel="删除"
+	confirmLabel={t('common.delete')}
 	loading={deleting}
 	onconfirm={() => void confirmDelete()}
 	onclose={() => {

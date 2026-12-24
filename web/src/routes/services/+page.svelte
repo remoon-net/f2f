@@ -6,6 +6,7 @@
 		reloadService,
 		updateService
 	} from '#lib/api.js';
+	import { t } from '#lib/i18n.svelte.js';
 	import { notifications } from '#lib/notifications.svelte.js';
 	import { HOME_SERVICE_NAME, type ServiceRecord } from '#lib/types.js';
 	import Button from '#lib/components/Button.svelte';
@@ -47,7 +48,9 @@
 		await withPending(service.id, async () => {
 			try {
 				await updateService(service.id, { enabled });
-				notifications.success(`已${enabled ? '启用' : '禁用'}服务 ${service.name}`);
+				notifications.success(
+					t(enabled ? 'services.enabledToast' : 'services.disabledToast', { name: service.name })
+				);
 			} catch (error) {
 				notifications.error(errorMessage(error));
 			} finally {
@@ -60,7 +63,7 @@
 		await withPending(service.id, async () => {
 			try {
 				await reloadService(service.id);
-				notifications.success(`已重载路由配置（${service.name}）`);
+				notifications.success(t('services.reloadedToast', { name: service.name }));
 				await invalidate('app:services');
 			} catch (error) {
 				notifications.error(errorMessage(error));
@@ -81,7 +84,9 @@
 		deleting = true;
 		try {
 			await deleteService(target.id);
-			notifications.success(`已删除服务 ${target.name === HOME_SERVICE_NAME ? '@' : target.name}`);
+			notifications.success(
+				t('services.deletedToast', { name: target.name === HOME_SERVICE_NAME ? '@' : target.name })
+			);
 			deleteDialogOpen = false;
 			deleteTarget = null;
 			await invalidate('app:services');
@@ -100,42 +105,44 @@
 </script>
 
 <svelte:head>
-	<title>服务 · we-local</title>
+	<title>{t('services.pageTitle')}</title>
 </svelte:head>
 
 <div class="space-y-6">
 	<header class="flex flex-wrap items-start justify-between gap-4">
 		<div class="space-y-2">
 			<p class="text-xs font-medium uppercase tracking-widest text-brand-600 dark:text-brand-400">we-local</p>
-			<h1 class="text-2xl font-semibold tracking-tight sm:text-3xl">服务</h1>
+			<h1 class="text-2xl font-semibold tracking-tight sm:text-3xl">{t('services.title')}</h1>
 			<p class="text-sm text-slate-600 dark:text-slate-400">
-				配置对外暴露的本机服务与主页反代，变更后自动热重载 Caddy 路由；好友访问权限由策略方案控制。
+				{t('services.description')}
 			</p>
 		</div>
-		<ButtonLink variant="primary" href="/services/new/">添加服务</ButtonLink>
+		<ButtonLink variant="primary" href="/services/new/">{t('services.add')}</ButtonLink>
 	</header>
 
 	<div
 		class="rounded-lg border border-brand-200 bg-brand-50 px-4 py-3 text-xs text-brand-800 dark:border-brand-500/25 dark:bg-brand-500/5 dark:text-brand-200/80"
 	>
-		特殊服务名 <code class="rounded bg-brand-500/10 px-1 font-mono">@</code> 表示主页服务：可留空使用内置主页，或将
-		<code class="rounded bg-brand-500/10 px-1 font-mono">we.localhost</code>
-		反代到该 upstream / 执行其 Caddyfile 配置；well-known 仍由内置处理。好友可访问的服务由策略方案的「允许访问的服务」控制。
+		{t('services.noticeBefore')}<code class="rounded bg-brand-500/10 px-1 font-mono">@</code>{t(
+			'services.noticeAfterAt'
+		)}<code class="rounded bg-brand-500/10 px-1 font-mono">we.localhost</code>{t(
+			'services.noticeAfterHost'
+		)}
 	</div>
 
 	{#if data.servicesError}
 		<Card>
 			<div class="flex flex-col items-center gap-4 py-8 text-center">
 				<p class="text-sm text-rose-600 dark:text-rose-300">{data.servicesError}</p>
-				<Button onclick={() => void invalidate('app:services')}>重试</Button>
+				<Button onclick={() => void invalidate('app:services')}>{t('common.retry')}</Button>
 			</div>
 		</Card>
 	{:else}
-		<Card title="服务列表" description={`共 ${services.length} 项服务`}>
+		<Card title={t('services.listTitle')} description={t('services.listCount', { count: services.length })}>
 			{#if services.length === 0}
-				<EmptyState title="还没有暴露服务" description="添加本机服务后即可通过子域名访问，或使用 @ 配置主页反代。">
+				<EmptyState title={t('services.emptyTitle')} description={t('services.emptyDescription')}>
 					{#snippet action()}
-						<ButtonLink variant="primary" href="/services/new/">添加第一个服务</ButtonLink>
+						<ButtonLink variant="primary" href="/services/new/">{t('services.addFirst')}</ButtonLink>
 					{/snippet}
 				</EmptyState>
 			{:else}
@@ -154,7 +161,7 @@
 											<span
 												class="rounded-full border border-violet-500/30 bg-violet-500/10 px-2 py-0.5 text-[11px] text-violet-700 dark:text-violet-300"
 											>
-												主页服务
+												{t('services.homeService')}
 											</span>
 										{/if}
 										<span
@@ -162,7 +169,7 @@
 												? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
 												: 'border-slate-300 bg-slate-100 text-slate-600 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-400'}"
 										>
-											{service.enabled ? '已启用' : '已禁用'}
+											{service.enabled ? t('services.enabled') : t('services.disabled')}
 										</span>
 									</div>
 									{#if service.title}
@@ -175,7 +182,7 @@
 								<div class="flex flex-wrap items-center gap-2">
 									<Switch
 										checked={service.enabled}
-										ariaLabel={`启用服务 ${service.name}`}
+										ariaLabel={t('services.enableAria', { name: service.name })}
 										disabled={Boolean(pending[service.id])}
 										onchange={(next) => void setEnabled(service, next)}
 									/>
@@ -183,15 +190,15 @@
 										size="sm"
 										href={`/services/${encodeURIComponent(service.name)}/edit/`}
 									>
-										编辑
+										{t('common.edit')}
 									</ButtonLink>
 									<Button
 										size="sm"
 										disabled={Boolean(pending[service.id])}
-										title="重新生成并热重载 Caddy 路由"
+										title={t('services.reloadTitle')}
 										onclick={() => void reload(service)}
 									>
-										重载
+										{t('services.reload')}
 									</Button>
 									<Button
 										size="sm"
@@ -199,24 +206,24 @@
 										disabled={Boolean(pending[service.id])}
 										onclick={() => askDelete(service)}
 									>
-										删除
+										{t('common.delete')}
 									</Button>
 								</div>
 							</div>
 
 							<dl class="mt-4 grid gap-3 text-xs sm:grid-cols-2">
 								<div class="space-y-1">
-									<dt class="text-slate-500">Upstream</dt>
+									<dt class="text-slate-500">{t('services.upstream')}</dt>
 									<dd class="break-all font-mono text-slate-700 dark:text-slate-300">
 										{#if service.upstream}
 											{service.upstream}
 										{:else}
-											<span class="font-sans text-slate-500">未填写（使用 Caddyfile 配置）</span>
+											<span class="font-sans text-slate-500">{t('services.upstreamNotSet')}</span>
 										{/if}
 									</dd>
 								</div>
 								<div class="space-y-1">
-									<dt class="text-slate-500">访问地址</dt>
+									<dt class="text-slate-500">{t('services.accessURL')}</dt>
 									<dd class="break-all">
 										<a
 											href={serviceURL(service)}
@@ -230,7 +237,7 @@
 								</div>
 								{#if service.caddyfile}
 									<div class="space-y-1 sm:col-span-2">
-										<dt class="text-slate-500">Caddyfile 配置</dt>
+										<dt class="text-slate-500">{t('services.caddyfile')}</dt>
 										<dd>
 											<pre
 												class="overflow-x-auto whitespace-pre-wrap break-words rounded-md border border-slate-200 bg-white p-2 font-mono text-slate-700 dark:border-slate-800 dark:bg-slate-950/60 dark:text-slate-300">{service.caddyfile}</pre>
@@ -248,11 +255,13 @@
 
 <ConfirmDialog
 	bind:open={deleteDialogOpen}
-	title="删除服务"
+	title={t('services.deleteTitle')}
 	description={deleteTarget
-		? `确定删除服务 ${deleteTarget.name === HOME_SERVICE_NAME ? '@' : deleteTarget.name} 吗？对应访问地址会立即失效。`
+		? t('services.deleteDescription', {
+				name: deleteTarget.name === HOME_SERVICE_NAME ? '@' : deleteTarget.name
+			})
 		: ''}
-	confirmLabel="删除"
+	confirmLabel={t('common.delete')}
 	loading={deleting}
 	onconfirm={() => void confirmDelete()}
 	onclose={() => {

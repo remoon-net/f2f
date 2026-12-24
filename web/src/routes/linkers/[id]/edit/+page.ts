@@ -10,6 +10,6 @@ export async function load({ params, parent, depends }) {
 	const linker = parentData.linkers.find((item) => item.id === id) ?? null;
 	return {
 		linker,
-		loadError: linker ? null : 'Linker 不存在'
+		loadError: null
 	};
 }

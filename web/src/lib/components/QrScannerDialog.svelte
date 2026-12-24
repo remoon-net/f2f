@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { untrack } from 'svelte';
 	import jsQR from 'jsqr';
+	import { t } from '#lib/i18n.svelte.js';
 	import Button from './Button.svelte';
 
 	let {
@@ -83,12 +84,12 @@
 	function cameraErrorMessage(error: unknown): string {
 		const name = error instanceof DOMException ? error.name : '';
 		if (name === 'NotAllowedError' || name === 'SecurityError') {
-			return '未获得摄像头权限，请允许访问摄像头，或选择二维码图片识别';
+			return t('qrScanner.errPermission');
 		}
 		if (name === 'NotFoundError' || name === 'OverconstrainedError') {
-			return '未找到可用的摄像头，请选择二维码图片识别';
+			return t('qrScanner.errNotFound');
 		}
-		return '摄像头打开失败，请选择二维码图片识别或手动粘贴链接';
+		return t('qrScanner.errOpenFailed');
 	}
 
 	async function startCamera() {
@@ -99,7 +100,7 @@
 		imageError = null;
 		scanned = false;
 		if (!navigator.mediaDevices?.getUserMedia) {
-			cameraError = '当前环境不支持摄像头访问，请选择二维码图片识别或手动粘贴链接';
+			cameraError = t('qrScanner.errUnsupported');
 			return;
 		}
 		try {
@@ -159,7 +160,7 @@
 		const ctx = target.getContext('2d', { willReadFrequently: true });
 		if (!ctx) {
 			stopCamera();
-			cameraError = '当前环境无法处理摄像头画面，请选择二维码图片识别';
+			cameraError = t('qrScanner.errCanvas');
 			return;
 		}
 		ctx.drawImage(el, 0, 0, width, height);
@@ -176,7 +177,7 @@
 	function acceptDecoded(raw: string, source: 'camera' | 'image'): boolean {
 		const link = raw.trim();
 		if (!link.startsWith('we-local://pair')) {
-			const message = '二维码内容不是 we-local 配对链接';
+			const message = t('qrScanner.errNotPairLink');
 			if (source === 'camera') {
 				scanHint = message;
 			} else {
@@ -217,7 +218,7 @@
 			const ctx = target.getContext('2d', { willReadFrequently: true });
 			if (!ctx) {
 				bitmap.close();
-				imageError = '当前环境无法读取图片，请手动粘贴链接';
+				imageError = t('qrScanner.errImageCanvas');
 				return;
 			}
 			ctx.drawImage(bitmap, 0, 0, width, height);
@@ -225,12 +226,12 @@
 			const image = ctx.getImageData(0, 0, width, height);
 			const code = jsQR(image.data, image.width, image.height);
 			if (!code?.data) {
-				imageError = '未识别到二维码，请换一张清晰的图片';
+				imageError = t('qrScanner.errNoQR');
 				return;
 			}
 			acceptDecoded(code.data, 'image');
 		} catch {
-			imageError = '图片读取失败，请换一张图片重试';
+			imageError = t('qrScanner.errImageRead');
 		}
 	}
 
@@ -257,9 +258,9 @@
 	<div class="flex max-h-[calc(100dvh-1.5rem)] flex-col">
 		<div class="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain p-4 sm:p-5">
 			<div class="space-y-1.5">
-				<h2 class="text-base font-semibold text-slate-900 dark:text-slate-100">扫描邀请二维码</h2>
+				<h2 class="text-base font-semibold text-slate-900 dark:text-slate-100">{t('qrScanner.title')}</h2>
 				<p class="text-sm text-slate-600 dark:text-slate-400">
-					将好友发来的邀请二维码对准摄像头，识别后自动填入邀请链接。6 位配对码仍需手动输入。
+					{t('qrScanner.description')}
 				</p>
 			</div>
 
@@ -275,7 +276,7 @@
 					<span
 						class="pointer-events-none absolute inset-0 flex items-end justify-center bg-gradient-to-t from-slate-950/70 to-transparent pb-3"
 					>
-						正在识别二维码…
+						{t('qrScanner.scanning')}
 					</span>
 				{/if}
 			</div>
@@ -300,8 +301,8 @@
 		<div
 			class="flex flex-wrap justify-end gap-2 border-t border-slate-200 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] dark:border-slate-700 sm:px-5 sm:pb-4"
 		>
-			<Button onclick={() => fileInput?.click()}>选择二维码图片</Button>
-			<Button variant="ghost" onclick={close}>关闭</Button>
+			<Button onclick={() => fileInput?.click()}>{t('qrScanner.chooseImage')}</Button>
+			<Button variant="ghost" onclick={close}>{t('common.close')}</Button>
 		</div>
 	</div>
 </dialog>

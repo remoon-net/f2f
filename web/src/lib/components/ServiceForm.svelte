@@ -2,6 +2,7 @@
 	import { untrack } from 'svelte';
 	import { invalidate } from '$app/navigation';
 	import { ApiError, createService, errorMessage, updateService } from '#lib/api.js';
+	import { t } from '#lib/i18n.svelte.js';
 	import { notifications } from '#lib/notifications.svelte.js';
 	import type { ServiceRecord } from '#lib/types.js';
 	import Button from '#lib/components/Button.svelte';
@@ -53,7 +54,7 @@
 					caddyfile: form.caddyfile.trim(),
 					enabled: form.enabled
 				});
-				notifications.success(`已更新服务 ${service.name}`);
+				notifications.success(t('serviceForm.updatedToast', { name: service.name }));
 			} else {
 				const created = await createService({
 					name: form.name.trim(),
@@ -63,7 +64,7 @@
 					caddyfile: form.caddyfile.trim(),
 					enabled: form.enabled
 				});
-				notifications.success(`已添加服务 ${created.name}`);
+				notifications.success(t('serviceForm.addedToast', { name: created.name }));
 			}
 			await invalidate('app:services');
 			onSaved();
@@ -93,30 +94,30 @@
 	<div class="grid gap-5 sm:grid-cols-2">
 		<div class="space-y-1.5">
 			<label for="service-name" class="block text-sm font-medium text-slate-800 dark:text-slate-200">
-				服务名 <span class="text-rose-600 dark:text-rose-400">*</span>
+				{t('serviceForm.name')} <span class="text-rose-600 dark:text-rose-400">*</span>
 			</label>
 			<Input
 				id="service-name"
 				bind:value={form.name}
-				placeholder="blog 或 @"
+				placeholder={t('serviceForm.namePlaceholder')}
 				disabled={submitting || editing}
 				invalid={Boolean(fieldErrors.name)}
 				maxlength={32}
 			/>
 			<p class="text-xs text-slate-500">
-				小写字母、数字或 -（1-32），或 @ 表示主页服务；创建后不可修改
+				{t('serviceForm.nameHint')}
 			</p>
 			<FieldError message={fieldErrors.name} />
 		</div>
 
 		<div class="space-y-1.5">
 			<label for="service-title" class="block text-sm font-medium text-slate-800 dark:text-slate-200">
-				标题
+				{t('serviceForm.title')}
 			</label>
 			<Input
 				id="service-title"
 				bind:value={form.title}
-				placeholder="博客"
+				placeholder={t('serviceForm.titlePlaceholder')}
 				disabled={submitting}
 				invalid={Boolean(fieldErrors.title)}
 				maxlength={100}
@@ -132,13 +133,13 @@
 		<Input
 			id="service-upstream"
 			bind:value={form.upstream}
-			placeholder="127.0.0.1:8080 或 http://127.0.0.1:8080"
+			placeholder={t('serviceForm.upstreamPlaceholder')}
 			disabled={submitting}
 			invalid={Boolean(fieldErrors.upstream)}
 			class="font-mono"
 		/>
 		<p class="text-xs text-slate-500">
-			普通服务在未填写 Caddyfile 配置时必填，默认生成 reverse_proxy 路由；@ 主页服务可留空以使用内置主页；支持 host:port、http(s)://host:port 或 unix//path
+			{t('serviceForm.upstreamHint')}
 		</p>
 		<FieldError message={fieldErrors.upstream} />
 	</div>
@@ -148,7 +149,7 @@
 			for="service-caddyfile"
 			class="block text-sm font-medium text-slate-800 dark:text-slate-200"
 		>
-			Caddyfile 配置
+			{t('serviceForm.caddyfile')}
 		</label>
 		<Textarea
 			id="service-caddyfile"
@@ -161,7 +162,7 @@
 			class="font-mono text-xs"
 		/>
 		<p class="text-xs text-slate-500">
-			可选；填写后替代默认的 reverse_proxy upstream，作为该服务站点块内的 Caddyfile 指令（支持 handle、file_server、respond 等）；@ 主页服务留空则使用内置主页
+			{t('serviceForm.caddyfileHint')}
 		</p>
 		<FieldError message={fieldErrors.caddyfile} />
 	</div>
@@ -171,12 +172,12 @@
 			for="service-description"
 			class="block text-sm font-medium text-slate-800 dark:text-slate-200"
 		>
-			描述
+			{t('serviceForm.description')}
 		</label>
 		<Textarea
 			id="service-description"
 			bind:value={form.description}
-			placeholder="展示在 well-known 服务发现中的说明"
+			placeholder={t('serviceForm.descriptionPlaceholder')}
 			disabled={submitting}
 			invalid={Boolean(fieldErrors.description)}
 			maxlength={2000}
@@ -186,11 +187,11 @@
 	</div>
 
 	<div class="flex flex-wrap items-center justify-between gap-4">
-		<Switch bind:checked={form.enabled} label="启用该服务" disabled={submitting} />
+		<Switch bind:checked={form.enabled} label={t('serviceForm.enabledLabel')} disabled={submitting} />
 		<div class="flex items-center gap-2">
-			<Button variant="ghost" disabled={submitting} onclick={onCancel}>取消</Button>
+			<Button variant="ghost" disabled={submitting} onclick={onCancel}>{t('common.cancel')}</Button>
 			<Button variant="primary" type="submit" loading={submitting}>
-				{editing ? '保存修改' : '添加服务'}
+				{editing ? t('serviceForm.save') : t('serviceForm.add')}
 			</Button>
 		</div>
 	</div>

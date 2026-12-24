@@ -1,10 +1,13 @@
+import { t } from './i18n.svelte.js';
 import type { DirectPolicy } from './types';
 
-export const DIRECT_POLICY_OPTIONS: { value: DirectPolicy; label: string }[] = [
-	{ value: 'auto', label: 'auto（优先直连，失败回退中继）' },
-	{ value: 'relay_only', label: '仅 WS 中继' },
-	{ value: 'direct_only', label: '仅 WebRTC 直连' }
-];
+export function directPolicyOptions(): { value: DirectPolicy; label: string }[] {
+	return [
+		{ value: 'auto', label: t('directPolicy.option.auto') },
+		{ value: 'relay_only', label: t('directPolicy.option.relay') },
+		{ value: 'direct_only', label: t('directPolicy.option.direct') }
+	];
+}
 
 export function normalizeDirectPolicy(policy: string | null | undefined): DirectPolicy {
 	if (policy === 'relay_only' || policy === 'direct_only') {
@@ -16,10 +19,10 @@ export function normalizeDirectPolicy(policy: string | null | undefined): Direct
 export function directPolicyLabel(policy: string | null | undefined): string {
 	const normalized = normalizeDirectPolicy(policy);
 	if (normalized === 'relay_only') {
-		return '仅 WS 中继';
+		return t('directPolicy.label.relay');
 	}
 	if (normalized === 'direct_only') {
-		return '仅 WebRTC 直连';
+		return t('directPolicy.label.direct');
 	}
-	return 'auto';
+	return t('directPolicy.label.auto');
 }

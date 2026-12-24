@@ -1,5 +1,9 @@
 <script lang="ts">
-	let { label = '加载中…' }: { label?: string } = $props();
+	import { t } from '#lib/i18n.svelte.js';
+
+	let { label }: { label?: string } = $props();
+
+	const text = $derived(label ?? t('common.loading'));
 </script>
 
 <div
@@ -10,5 +14,5 @@
 		class="h-4 w-4 animate-spin rounded-full border-2 border-slate-300 border-t-brand-500 dark:border-slate-600 dark:border-t-brand-400"
 		aria-hidden="true"
 	></span>
-	{label}
+	{text}
 </div>

@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { ApiError, errorMessage, joinPairInvite } from '#lib/api.js';
+	import { t } from '#lib/i18n.svelte.js';
 	import { notifications } from '#lib/notifications.svelte.js';
 	import Button from '#lib/components/Button.svelte';
 	import FieldError from '#lib/components/FieldError.svelte';
@@ -23,11 +24,11 @@
 		joinFieldErrors = {};
 		const alias = joinForm.alias.trim();
 		if (!alias) {
-			joinFieldErrors = { alias: '请填写别名' };
+			joinFieldErrors = { alias: t('pairCreate.aliasRequired') };
 			return;
 		}
 		if (!/^[a-z0-9-]{1,32}$/.test(alias)) {
-			joinFieldErrors = { alias: '别名格式无效，需为小写字母、数字或 -，长度 1-32' };
+			joinFieldErrors = { alias: t('pairCreate.aliasInvalid') };
 			return;
 		}
 		joining = true;
@@ -38,7 +39,7 @@
 				alias,
 				display_name: joinForm.display_name.trim() || undefined
 			});
-			notifications.success(`已添加好友 ${result.friend.alias}`);
+			notifications.success(t('pairJoin.addedToast', { alias: result.friend.alias }));
 			await goto('/');
 		} catch (error) {
 			if (error instanceof ApiError) {
@@ -64,7 +65,7 @@
 			const { link: _link, ...rest } = joinFieldErrors;
 			joinFieldErrors = rest;
 		}
-		notifications.success('已识别邀请二维码，请补全 6 位配对码');
+		notifications.success(t('pairJoin.scannedToast'));
 	}
 </script>
 
@@ -83,10 +84,10 @@
 				for="pair-join-link"
 				class="block text-sm font-medium text-slate-800 dark:text-slate-200"
 			>
-				邀请链接 <span class="text-rose-600 dark:text-rose-400">*</span>
+				{t('pairJoin.inviteLink')} <span class="text-rose-600 dark:text-rose-400">*</span>
 			</label>
 			<Button size="sm" disabled={joining} onclick={() => (scannerOpen = true)}>
-				扫描二维码
+				{t('pairJoin.scanQR')}
 			</Button>
 		</div>
 		<Textarea
@@ -106,7 +107,7 @@
 			for="pair-join-code"
 			class="block text-sm font-medium text-slate-800 dark:text-slate-200"
 		>
-			6 位配对码 <span class="text-rose-600 dark:text-rose-400">*</span>
+			{t('pairJoin.code')} <span class="text-rose-600 dark:text-rose-400">*</span>
 		</label>
 		<Input
 			id="pair-join-code"
@@ -127,7 +128,7 @@
 				for="pair-join-alias"
 				class="block text-sm font-medium text-slate-800 dark:text-slate-200"
 			>
-				别名 <span class="text-rose-600 dark:text-rose-400">*</span>
+				{t('pairJoin.alias')} <span class="text-rose-600 dark:text-rose-400">*</span>
 			</label>
 			<Input
 				id="pair-join-alias"
@@ -139,7 +140,7 @@
 				maxlength={32}
 			/>
 			<p class="text-xs text-slate-500">
-				小写字母、数字或 -，长度 1-32，对应 &lt;alias&gt;.we.localhost
+				{t('pairJoin.aliasHint')}
 			</p>
 			<FieldError message={joinFieldErrors.alias} />
 		</div>
@@ -148,7 +149,7 @@
 				for="pair-join-display-name"
 				class="block text-sm font-medium text-slate-800 dark:text-slate-200"
 			>
-				显示名称
+				{t('pairJoin.displayName')}
 			</label>
 			<Input
 				id="pair-join-display-name"
@@ -158,7 +159,7 @@
 				invalid={Boolean(joinFieldErrors.display_name)}
 				maxlength={100}
 			/>
-			<p class="text-xs text-slate-500">可选，仅自己可见。</p>
+			<p class="text-xs text-slate-500">{t('pairJoin.displayNameHint')}</p>
 			<FieldError message={joinFieldErrors.display_name} />
 		</div>
 	</div>
@@ -166,14 +167,14 @@
 		<p class="text-sm text-rose-600 dark:text-rose-300" role="alert">{joinError}</p>
 	{/if}
 	<div class="flex justify-end gap-2">
-		<Button variant="ghost" disabled={joining} onclick={resetJoinForm}>清空</Button>
+		<Button variant="ghost" disabled={joining} onclick={resetJoinForm}>{t('pairJoin.clear')}</Button>
 		<Button
 			variant="primary"
 			type="submit"
 			loading={joining}
 			disabled={!joinForm.link.trim() || !joinForm.code.trim() || !joinForm.alias.trim()}
 		>
-			加入配对
+			{t('pairJoin.join')}
 		</Button>
 	</div>
 </form>

@@ -15,7 +15,7 @@ export async function load({ params, parent, depends }) {
 	const profile = parentData.profiles.find((item) => item.id === id) ?? null;
 	return {
 		profile,
-		loadError: profile ? null : '策略方案不存在',
+		loadError: null,
 		services: parentData.services,
 		servicesError: parentData.servicesError
 	};

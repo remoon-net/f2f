@@ -3,6 +3,7 @@
 	import { invalidate } from '$app/navigation';
 	import { page } from '$app/state';
 	import { errorMessage, getFriendStatuses, runFriendAction, updateFriend } from '#lib/api.js';
+	import { t } from '#lib/i18n.svelte.js';
 	import { notifications } from '#lib/notifications.svelte.js';
 	import type { FriendRecord, FriendStatusItem } from '#lib/types.js';
 	import Button from '#lib/components/Button.svelte';
@@ -101,7 +102,9 @@
 	async function setFriendEnabled(friend: FriendRecord, enabled: boolean) {
 		await runFriendTask(friend, async () => {
 			await updateFriend(friend.id, { enabled });
-			notifications.success(`已${enabled ? '启用' : '禁用'}好友 ${friend.alias}`);
+			notifications.success(
+				t(enabled ? 'friends.enabledToast' : 'friends.disabledToast', { alias: friend.alias })
+			);
 		});
 	}
 
@@ -109,27 +112,29 @@
 		await runFriendTask(friend, async () => {
 			await runFriendAction(friend.id, action);
 			notifications.success(
-				action === 'reconnect' ? `已触发 ${friend.alias} 重连` : `已断开 ${friend.alias} 连接`
+				t(action === 'reconnect' ? 'friends.reconnectToast' : 'friends.disconnectToast', {
+					alias: friend.alias
+				})
 			);
 		});
 	}
 </script>
 
 <svelte:head>
-	<title>好友管理 · we-local</title>
+	<title>{t('friends.pageTitle')}</title>
 </svelte:head>
 
 <div class="space-y-6">
 	<header class="flex flex-wrap items-start justify-between gap-4">
 		<div class="space-y-2">
 			<p class="text-xs font-medium uppercase tracking-widest text-brand-600 dark:text-brand-400">we-local</p>
-			<h1 class="text-2xl font-semibold tracking-tight sm:text-3xl">好友管理</h1>
-			<p class="text-sm text-slate-600 dark:text-slate-400">通过管理按钮弹窗编辑信息，点击查看服务弹窗读取好友服务；在列表直接启用、重连或断开。</p>
+			<h1 class="text-2xl font-semibold tracking-tight sm:text-3xl">{t('friends.title')}</h1>
+			<p class="text-sm text-slate-600 dark:text-slate-400">{t('friends.description')}</p>
 		</div>
 		<div class="flex flex-wrap items-center gap-2">
-			<ButtonLink href="/">返回主页</ButtonLink>
-			<ButtonLink href="/friends/pair/invite/">配对好友</ButtonLink>
-			<ButtonLink variant="primary" href="/friends/new/">添加好友</ButtonLink>
+			<ButtonLink href="/">{t('friends.backHome')}</ButtonLink>
+			<ButtonLink href="/friends/pair/invite/">{t('friends.pair')}</ButtonLink>
+			<ButtonLink variant="primary" href="/friends/new/">{t('friends.add')}</ButtonLink>
 		</div>
 	</header>
 
@@ -137,42 +142,48 @@
 		<Card>
 			<div class="flex flex-col items-center gap-4 py-8 text-center">
 				<p class="text-sm text-rose-600 dark:text-rose-300">{data.friendsError}</p>
-				<Button onclick={() => void invalidate('app:friends')}>重试</Button>
+				<Button onclick={() => void invalidate('app:friends')}>{t('common.retry')}</Button>
 			</div>
 		</Card>
 	{:else}
 		<Card
-			title="好友列表"
+			title={t('friends.listTitle')}
 			description={normalizedQuery
-				? `匹配 ${filteredFriends.length} / ${visibleFriends.length} 位好友`
-				: `共 ${visibleFriends.length} 位好友`}
+				? t('friends.matchCount', {
+						matched: filteredFriends.length,
+						total: visibleFriends.length
+					})
+				: t('friends.totalCount', { total: visibleFriends.length })}
 		>
 			{#snippet actions()}
 				{#if visibleFriends.length > 0}
 					<div class="w-full sm:w-64">
-						<label class="sr-only" for="friend-manage-search">搜索好友</label>
+						<label class="sr-only" for="friend-manage-search">{t('friends.search')}</label>
 						<Input
 							id="friend-manage-search"
 							type="search"
-							placeholder="搜索好友"
+							placeholder={t('friends.search')}
 							bind:value={query}
 						/>
 					</div>
 				{/if}
 			{/snippet}
 			{#if visibleFriends.length === 0}
-				<EmptyState title="还没有好友" description="添加好友或使用配对邀请后即可通过隧道访问彼此的主页与服务。">
+				<EmptyState title={t('friends.emptyTitle')} description={t('friends.emptyDescription')}>
 					{#snippet action()}
 						<div class="flex flex-wrap justify-center gap-2">
-							<ButtonLink variant="primary" href="/friends/new/">添加第一个好友</ButtonLink>
-							<ButtonLink href="/friends/pair/join/">配对添加好友</ButtonLink>
+							<ButtonLink variant="primary" href="/friends/new/">{t('friends.addFirst')}</ButtonLink>
+							<ButtonLink href="/friends/pair/join/">{t('friends.pairAdd')}</ButtonLink>
 						</div>
 					{/snippet}
 				</EmptyState>
 			{:else if filteredFriends.length === 0}
-				<EmptyState title="没有匹配的好友" description={`没有找到与「${query.trim()}」匹配的好友。`}>
+				<EmptyState
+					title={t('friends.noMatchTitle')}
+					description={t('friends.noMatchDescription', { query: query.trim() })}
+				>
 					{#snippet action()}
-						<Button onclick={() => (query = '')}>清空搜索</Button>
+						<Button onclick={() => (query = '')}>{t('friends.clearSearch')}</Button>
 					{/snippet}
 				</EmptyState>
 			{:else}
@@ -203,15 +214,15 @@
 								disabled={busyFriendID !== null}
 								onclick={() => (servicesFriendID = friend.id)}
 							>
-								查看服务
+								{t('friends.viewServices')}
 							</Button>
 							<span
 								class="col-span-2 col-start-4 row-start-1 flex items-center justify-end gap-1.5 text-xs text-slate-500 dark:text-slate-400 sm:col-auto sm:row-auto sm:justify-start"
 							>
-								启用
+								{t('friends.enabled')}
 								<Switch
 									checked={friend.enabled}
-									ariaLabel={`启用好友 ${friend.alias}`}
+									ariaLabel={t('friends.enableAria', { alias: friend.alias })}
 									disabled={busyFriendID !== null}
 									onchange={(next) => void setFriendEnabled(friend, next)}
 								/>
@@ -222,7 +233,7 @@
 								disabled={busyFriendID !== null}
 								onclick={() => void triggerFriendAction(friend, 'reconnect')}
 							>
-								重连
+								{t('friends.reconnect')}
 							</Button>
 							<Button
 								size="sm"
@@ -230,7 +241,7 @@
 								disabled={busyFriendID !== null}
 								onclick={() => void triggerFriendAction(friend, 'disconnect')}
 							>
-								断开
+								{t('friends.disconnect')}
 							</Button>
 							<Button
 								size="sm"
@@ -239,7 +250,7 @@
 								disabled={busy}
 								onclick={() => (selectedFriendID = friend.id)}
 							>
-								管理
+								{t('friends.manage')}
 							</Button>
 						</li>
 					{/each}

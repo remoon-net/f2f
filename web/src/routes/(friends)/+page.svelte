@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import { invalidate } from '$app/navigation';
 	import { getFriendStatuses } from '#lib/api.js';
+	import { t } from '#lib/i18n.svelte.js';
 	import type { FriendRecord, FriendStatusItem } from '#lib/types.js';
 	import Button from '#lib/components/Button.svelte';
 	import ButtonLink from '#lib/components/ButtonLink.svelte';
@@ -71,20 +72,20 @@
 </script>
 
 <svelte:head>
-	<title>好友 · we-local</title>
+	<title>{t('home.pageTitle')}</title>
 </svelte:head>
 
 <div class="space-y-6">
 	<header class="flex flex-wrap items-start justify-between gap-4">
 		<div class="space-y-2">
 			<p class="text-xs font-medium uppercase tracking-widest text-brand-600 dark:text-brand-400">we-local</p>
-			<h1 class="text-2xl font-semibold tracking-tight sm:text-3xl">好友</h1>
-			<p class="text-sm text-slate-600 dark:text-slate-400">点击好友查看其提供的服务。</p>
+			<h1 class="text-2xl font-semibold tracking-tight sm:text-3xl">{t('home.title')}</h1>
+			<p class="text-sm text-slate-600 dark:text-slate-400">{t('home.description')}</p>
 		</div>
 		<div class="flex flex-wrap items-center gap-2">
-			<ButtonLink href="/friends/">好友管理</ButtonLink>
-			<ButtonLink href="/friends/pair/invite/">配对好友</ButtonLink>
-			<ButtonLink variant="primary" href="/friends/new/">添加好友</ButtonLink>
+			<ButtonLink href="/friends/">{t('friends.title')}</ButtonLink>
+			<ButtonLink href="/friends/pair/invite/">{t('friends.pair')}</ButtonLink>
+			<ButtonLink variant="primary" href="/friends/new/">{t('friends.add')}</ButtonLink>
 		</div>
 	</header>
 
@@ -92,45 +93,51 @@
 		<Card>
 			<div class="flex flex-col items-center gap-4 py-8 text-center">
 				<p class="text-sm text-rose-600 dark:text-rose-300">{data.friendsError}</p>
-				<Button onclick={() => void invalidate('app:friends')}>重试</Button>
+				<Button onclick={() => void invalidate('app:friends')}>{t('common.retry')}</Button>
 			</div>
 		</Card>
 	{:else}
 		<Card
-			title="好友列表"
+			title={t('friends.listTitle')}
 			description={normalizedQuery
-				? `匹配 ${filteredFriends.length} / ${visibleFriends.length} 位好友`
-				: `共 ${visibleFriends.length} 位好友`}
+				? t('friends.matchCount', {
+						matched: filteredFriends.length,
+						total: visibleFriends.length
+					})
+				: t('friends.totalCount', { total: visibleFriends.length })}
 		>
 			{#snippet actions()}
 				{#if visibleFriends.length > 0}
 					<div class="w-full sm:w-64">
-						<label class="sr-only" for="friends-search">搜索好友</label>
-						<Input id="friends-search" type="search" placeholder="搜索好友" bind:value={query} />
+						<label class="sr-only" for="friends-search">{t('friends.search')}</label>
+						<Input id="friends-search" type="search" placeholder={t('friends.search')} bind:value={query} />
 					</div>
 				{/if}
 			{/snippet}
 			{#if visibleFriends.length === 0}
 				{#if realFriends.length === 0}
-					<EmptyState title="还没有好友" description="添加好友或使用配对邀请后即可通过隧道访问彼此的主页与服务。">
+					<EmptyState title={t('friends.emptyTitle')} description={t('friends.emptyDescription')}>
 						{#snippet action()}
 							<div class="flex flex-wrap justify-center gap-2">
-								<ButtonLink variant="primary" href="/friends/new/">添加第一个好友</ButtonLink>
-								<ButtonLink href="/friends/pair/join/">配对添加好友</ButtonLink>
+								<ButtonLink variant="primary" href="/friends/new/">{t('friends.addFirst')}</ButtonLink>
+								<ButtonLink href="/friends/pair/join/">{t('friends.pairAdd')}</ButtonLink>
 							</div>
 						{/snippet}
 					</EmptyState>
 				{:else}
-					<EmptyState title="暂无已启用的好友" description="请到好友管理页启用好友后查看。">
+					<EmptyState title={t('home.noEnabledTitle')} description={t('home.noEnabledDescription')}>
 						{#snippet action()}
-							<ButtonLink variant="primary" href="/friends/">前往好友管理</ButtonLink>
+							<ButtonLink variant="primary" href="/friends/">{t('home.goManage')}</ButtonLink>
 						{/snippet}
 					</EmptyState>
 				{/if}
 			{:else if filteredFriends.length === 0}
-				<EmptyState title="没有匹配的好友" description={`没有找到与「${query.trim()}」匹配的好友。`}>
+				<EmptyState
+					title={t('friends.noMatchTitle')}
+					description={t('friends.noMatchDescription', { query: query.trim() })}
+				>
 					{#snippet action()}
-						<Button onclick={() => (query = '')}>清空搜索</Button>
+						<Button onclick={() => (query = '')}>{t('friends.clearSearch')}</Button>
 					{/snippet}
 				</EmptyState>
 			{:else}
@@ -162,16 +169,16 @@
 								<ButtonLink
 									size="sm"
 									href={`/friends/?q=${encodeURIComponent(friend.alias)}`}
-									ariaLabel={`在好友管理中查看 ${friend.alias}`}
+									ariaLabel={t('home.manageAria', { alias: friend.alias })}
 								>
-									好友管理
+									{t('friends.title')}
 								</ButtonLink>
 								<button
 									type="button"
 									onclick={() => (selectedFriendID = friend.id)}
 									class="rounded-lg px-2 py-1 text-xs font-medium text-brand-600 transition hover:bg-brand-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 dark:text-brand-300"
 								>
-									查看服务 →
+									{t('home.viewServices')}
 								</button>
 							</span>
 						</li>

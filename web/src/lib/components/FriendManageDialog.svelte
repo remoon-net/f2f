@@ -2,6 +2,7 @@
 	import { onMount, untrack } from 'svelte';
 	import { invalidate } from '$app/navigation';
 	import { deleteFriend, errorMessage, updateFriend } from '#lib/api.js';
+	import { t } from '#lib/i18n.svelte.js';
 	import { directPolicyLabel } from '#lib/directPolicy.js';
 	import { notifications } from '#lib/notifications.svelte.js';
 	import type { FriendRecord, PolicyProfileRecord } from '#lib/types.js';
@@ -31,14 +32,20 @@
 		{
 			value: '',
 			label: defaultProfile
-				? `默认（${defaultProfile.name} · ${directPolicyLabel(defaultProfile.direct_policy)}）`
-				: '默认'
+				? t('friendManage.defaultProfile', {
+						name: defaultProfile.name,
+						policy: directPolicyLabel(defaultProfile.direct_policy)
+					})
+				: t('friendManage.default')
 		},
 		...profiles
 			.filter((profile) => !profile.is_default)
 			.map((profile) => ({
 				value: profile.id,
-				label: `${profile.name}（${directPolicyLabel(profile.direct_policy)}）`
+				label: t('friendManage.profileOption', {
+					name: profile.name,
+					policy: directPolicyLabel(profile.direct_policy)
+				})
 			}))
 	]);
 
@@ -155,7 +162,7 @@
 					whip_urls: currentWhipURLs,
 					on_demand: onDemand
 				});
-				notifications.success(`已保存好友 ${friend.alias} 的修改`);
+				notifications.success(t('friendManage.saved', { alias: friend.alias }));
 			} catch (error) {
 				notifications.error(errorMessage(error));
 			} finally {
@@ -168,7 +175,7 @@
 		await runPending(async () => {
 			try {
 				await deleteFriend(friend.id);
-				notifications.success(`已删除好友 ${friend.alias}`);
+				notifications.success(t('friendManage.deleted', { alias: friend.alias }));
 				deleteDialogOpen = false;
 				await invalidate('app:friends');
 				close();
@@ -211,12 +218,12 @@
 					{friend.display_name || friend.alias}
 				</h2>
 				<p class="text-xs text-slate-500">
-					好友管理
+					{t('friendManage.subtitle')}
 				</p>
 			</div>
 			<button
 				type="button"
-				aria-label="关闭"
+				aria-label={t('common.close')}
 				disabled={pending}
 				onclick={close}
 				class="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-slate-500 transition hover:bg-slate-100 hover:text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 disabled:cursor-not-allowed disabled:opacity-50 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-100"
@@ -231,7 +238,7 @@
 					for={`friend-manage-alias-${friend.id}`}
 					class="block text-sm font-medium text-slate-800 dark:text-slate-200"
 				>
-					别名
+					{t('friendManage.alias')}
 				</label>
 				<Input
 					id={`friend-manage-alias-${friend.id}`}
@@ -247,7 +254,7 @@
 					for={`friend-manage-display-name-${friend.id}`}
 					class="block text-sm font-medium text-slate-800 dark:text-slate-200"
 				>
-					显示名称
+					{t('friendManage.displayName')}
 				</label>
 				<Input
 					id={`friend-manage-display-name-${friend.id}`}
@@ -263,7 +270,7 @@
 				for={`friend-manage-profile-${friend.id}`}
 				class="block text-sm font-medium text-slate-800 dark:text-slate-200"
 			>
-				策略方案
+				{t('friendManage.profile')}
 			</label>
 			<Select
 				id={`friend-manage-profile-${friend.id}`}
@@ -275,12 +282,12 @@
 
 		<div class="flex items-start justify-between gap-3 rounded-lg border border-slate-200 p-3 dark:border-slate-800">
 			<div class="space-y-0.5">
-				<p class="text-sm font-medium text-slate-800 dark:text-slate-200">按需连接</p>
-				<p class="text-xs text-slate-500">仅访问时拨号，空闲 120s 自动断开</p>
+				<p class="text-sm font-medium text-slate-800 dark:text-slate-200">{t('friendManage.onDemand')}</p>
+				<p class="text-xs text-slate-500">{t('friendManage.onDemandHint')}</p>
 			</div>
 			<Switch
 				checked={onDemand}
-				ariaLabel={`按需连接 ${friend.alias}`}
+				ariaLabel={t('friendManage.onDemandAria', { alias: friend.alias })}
 				disabled={pending}
 				onchange={(next) => (onDemand = next)}
 			/>
@@ -291,7 +298,7 @@
 				for={`friend-manage-identity-public-${friend.id}`}
 				class="block text-sm font-medium text-slate-800 dark:text-slate-200"
 			>
-				公钥
+				{t('friendManage.identityPublic')}
 			</label>
 			<Input
 				id={`friend-manage-identity-public-${friend.id}`}
@@ -299,7 +306,7 @@
 				readonly
 				class="font-mono text-xs"
 			/>
-			<p class="text-xs text-slate-500">本机身份公钥，只读</p>
+			<p class="text-xs text-slate-500">{t('friendManage.identityPublicHint')}</p>
 		</div>
 
 		<div class="space-y-1.5">
@@ -307,16 +314,16 @@
 				for={`friend-manage-peer-public-${friend.id}`}
 				class="block text-sm font-medium text-slate-800 dark:text-slate-200"
 			>
-				好友公钥
+				{t('friendManage.peerPublic')}
 			</label>
 			<Input
 				id={`friend-manage-peer-public-${friend.id}`}
 				value={friend.peer_public}
-				placeholder="尚未配对"
+				placeholder={t('friendManage.peerPublicPlaceholder')}
 				readonly
 				class="font-mono text-xs"
 			/>
-			<p class="text-xs text-slate-500">对方在该关系中的 X25519 公钥，只读</p>
+			<p class="text-xs text-slate-500">{t('friendManage.peerPublicHint')}</p>
 		</div>
 
 		<div class="space-y-1.5">
@@ -324,7 +331,7 @@
 				for={`friend-manage-whip-urls-${friend.id}`}
 				class="block text-sm font-medium text-slate-800 dark:text-slate-200"
 			>
-				Whip URLs
+				{t('friendManage.whipUrls')}
 			</label>
 			<ul class="space-y-2">
 				{#each whipRows as row, index (row.id)}
@@ -342,8 +349,8 @@
 							draggable={!pending}
 							ondragstart={(event) => startWhipDrag(event, index)}
 							ondragend={resetWhipDrag}
-							aria-label={`拖动排序 Whip URL ${index + 1}`}
-							title="拖动排序"
+							aria-label={t('friendManage.dragWhip', { index: index + 1 })}
+							title={t('friendManage.dragSort')}
 							class="inline-flex h-8 w-6 shrink-0 cursor-grab items-center justify-center text-slate-400 active:cursor-grabbing"
 						>
 							⋮⋮
@@ -358,8 +365,8 @@
 						{#if index === 0}
 							<button
 								type="button"
-								aria-label="添加 Whip URL"
-								title="添加 Whip URL"
+								aria-label={t('friendManage.addWhip')}
+								title={t('friendManage.addWhip')}
 								disabled={pending}
 								onclick={addWhipRow}
 								class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-slate-300 text-base font-medium text-slate-600 transition hover:border-brand-400 hover:text-brand-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:text-slate-300"
@@ -369,8 +376,8 @@
 						{:else}
 							<button
 								type="button"
-								aria-label={`删除 Whip URL ${index + 1}`}
-								title="删除"
+								aria-label={t('friendManage.deleteWhip', { index: index + 1 })}
+								title={t('common.delete')}
 								disabled={pending}
 								onclick={() => removeWhipRow(index)}
 								class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-slate-300 text-rose-600 transition hover:border-rose-400 hover:bg-rose-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:text-rose-400"
@@ -392,7 +399,7 @@
 					</li>
 				{/each}
 			</ul>
-			<p class="text-xs text-slate-500">一行一个 Whip URL，左侧拖动可调整顺序</p>
+			<p class="text-xs text-slate-500">{t('friendManage.whipUrlsHint')}</p>
 		</div>
 
 		<div class="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200 pt-4 dark:border-slate-800">
@@ -402,17 +409,17 @@
 				disabled={pending}
 				onclick={() => (deleteDialogOpen = true)}
 			>
-				删除
+				{t('common.delete')}
 			</Button>
 			<div class="flex items-center gap-2">
-				<Button variant="ghost" disabled={pending} onclick={close}>关闭</Button>
+				<Button variant="ghost" disabled={pending} onclick={close}>{t('common.close')}</Button>
 				<Button
 					variant="primary"
 					disabled={!hasChanges || alias.trim() === ''}
 					loading={pending}
 					onclick={() => void saveFriend()}
 				>
-					保存
+					{t('common.save')}
 				</Button>
 			</div>
 		</div>
@@ -421,9 +428,9 @@
 
 <ConfirmDialog
 	bind:open={deleteDialogOpen}
-	title="删除好友"
-	description={`确定删除好友 ${friend.alias} 吗？该操作会同时断开连接，且不可恢复。`}
-	confirmLabel="删除"
+	title={t('friendManage.deleteTitle')}
+	description={t('friendManage.deleteDescription', { alias: friend.alias })}
+	confirmLabel={t('common.delete')}
 	loading={pending}
 	onconfirm={() => void confirmDelete()}
 	onclose={() => {

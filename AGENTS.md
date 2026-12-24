@@ -42,6 +42,7 @@
 - we-local 是独立仓库：需要修改 we-local 时先征得确认，改动与提交都在 `../we-local` 仓库完成；we 只更新 replace 指向与依赖用法。
 - 内嵌 Caddy 作唯一前层：Caddyfile 是唯一路由配置中心，增删路由走 Caddy 热重载（`caddy.Load`），不改 Go 代码。
 - 前端类型与后端接口同步，避免字段漂移；错误响应沿用 PocketBase 默认结构 `{"status","message","data"}`。
+- 管理面板多语言：文案用 `web/src/lib/i18n.svelte.ts` 的 `t(key)`，词典集中在 `web/src/lib/i18n/messages.ts`（zh 的 key 是类型源，en 漏 key 会被 svelte-check 拦下）；默认跟随浏览器语言，设置页切换并持久化到 localStorage `we-local.locale`。
 - 尽量通过 PocketBase 后台（内置 REST API / Admin UI）完成大部分操作，SvelteKit 面板只做简化与封装；执行类操作用 collection 的 `do_action` select 字段触发（PATCH 设置，PB `OnRecordUpdateRequest` hook 读取后清空并执行，参考 go-onebots）。
 
 ## 坑与备注

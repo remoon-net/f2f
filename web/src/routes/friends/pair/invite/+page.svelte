@@ -3,6 +3,7 @@
 	import QRCode from 'qrcode';
 	import { deletePairInvite, errorMessage, listPairInvites, regeneratePairInviteCode } from '#lib/api.js';
 	import { directPolicyLabel } from '#lib/directPolicy.js';
+	import { t } from '#lib/i18n.svelte.js';
 	import { notifications } from '#lib/notifications.svelte.js';
 	import type { PairInviteResponse } from '#lib/types.js';
 	import Button from '#lib/components/Button.svelte';
@@ -95,7 +96,7 @@
 	function handleCreated(result: PairInviteResponse) {
 		invites = [...invites.filter((item) => item.invite_id !== result.invite_id), result];
 		clock = Date.now();
-		notifications.success('已生成配对邀请');
+		notifications.success(t('pairInvite.createdToast'));
 	}
 
 	async function copyInviteLink(item: PairInviteResponse) {
@@ -108,9 +109,9 @@
 				throw new Error('clipboard unavailable');
 			}
 			await navigator.clipboard.writeText(item.link);
-			notifications.success('邀请链接已复制');
+			notifications.success(t('pairInvite.linkCopied'));
 		} catch {
-			notifications.error('复制失败，请手动选择链接复制');
+			notifications.error(t('pairInvite.copyFailed'));
 		} finally {
 			copyingID = null;
 		}
@@ -131,7 +132,7 @@
 			invites = invites.filter((item) => item.invite_id !== deleteTarget?.invite_id);
 			deleteDialogOpen = false;
 			deleteTarget = null;
-			notifications.success('已删除待配对');
+			notifications.success(t('pairInvite.deletedToast'));
 		} catch (error) {
 			notifications.error(errorMessage(error));
 		} finally {
@@ -150,7 +151,7 @@
 				current.invite_id === updated.invite_id ? updated : current
 			);
 			clock = Date.now();
-			notifications.success('已重新生成配对码');
+			notifications.success(t('pairInvite.regeneratedToast'));
 		} catch (error) {
 			notifications.error(errorMessage(error));
 		} finally {
@@ -172,9 +173,12 @@
 			data.profiles.find((item) => item.is_default) ??
 			null;
 		if (!profile) {
-			return '默认';
+			return t('pairInvite.defaultProfile');
 		}
-		return `${profile.name}（${directPolicyLabel(profile.direct_policy)}）`;
+		return t('pairInvite.profileOption', {
+			name: profile.name,
+			policy: directPolicyLabel(profile.direct_policy)
+		});
 	}
 
 	function remainingSeconds(item: PairInviteResponse): number {
@@ -192,18 +196,18 @@
 
 <div class="flex flex-wrap items-start justify-between gap-3">
 	<div class="space-y-1">
-		<h2 class="text-base font-semibold text-slate-900 dark:text-slate-100">配对邀请</h2>
+		<h2 class="text-base font-semibold text-slate-900 dark:text-slate-100">{t('pairInvite.title')}</h2>
 		<p class="text-sm text-slate-600 dark:text-slate-400">
-			新建配对时选择策略方案并设置好友别名；生成后好友需在 5 分钟内输入 6 位配对码完成配对。
+			{t('pairInvite.description')}
 		</p>
 	</div>
-	<Button variant="primary" onclick={() => (createOpen = true)}>新建配对</Button>
+	<Button variant="primary" onclick={() => (createOpen = true)}>{t('pairInvite.create')}</Button>
 </div>
 
 <section class="space-y-3">
 	<header class="flex flex-wrap items-center justify-between gap-2">
-		<h2 class="text-base font-semibold text-slate-900 dark:text-slate-100">未完成的配对</h2>
-		<span class="text-xs text-slate-500">共 {visibleInvites.length} 个</span>
+		<h2 class="text-base font-semibold text-slate-900 dark:text-slate-100">{t('pairInvite.pendingTitle')}</h2>
+		<span class="text-xs text-slate-500">{t('pairInvite.pendingCount', { count: visibleInvites.length })}</span>
 	</header>
 
 	{#if invitesError}
@@ -234,13 +238,13 @@
 								<span
 									class="mt-1.5 inline-flex max-w-full truncate rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600 dark:bg-slate-800 dark:text-slate-300"
 								>
-									策略方案：{profileLabel(item.profile)}
+									{t('pairInvite.profileLabel', { profile: profileLabel(item.profile) })}
 								</span>
 							</div>
 							<button
 								type="button"
-								aria-label="删除待配对"
-								title="删除待配对"
+								aria-label={t('pairInvite.deleteAria')}
+								title={t('pairInvite.deleteAria')}
 								disabled={deleting}
 								onclick={() => requestDelete(item)}
 								class="-mt-1.5 -mr-1.5 inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-slate-400 transition hover:bg-rose-50 hover:text-rose-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 disabled:cursor-not-allowed disabled:opacity-50 dark:text-slate-500 dark:hover:bg-rose-500/10 dark:hover:text-rose-300"
@@ -266,7 +270,7 @@
 						<div class="rounded-lg bg-brand-50/70 px-3 py-2.5 dark:bg-brand-950/40">
 							<div class="flex items-center justify-between gap-2">
 								<span class="text-[11px] font-medium text-brand-700/70 dark:text-brand-300/70">
-									6 位配对码
+									{t('pairInvite.codeLabel')}
 								</span>
 								<span
 									class="inline-flex items-center gap-1 text-[11px] font-medium tabular-nums {isExpired(
@@ -281,7 +285,7 @@
 											: 'bg-emerald-500'}"
 										aria-hidden="true"
 									></span>
-									{isExpired(item) ? '已过期' : remainingLabel(item)}
+									{isExpired(item) ? t('pairInvite.expired') : remainingLabel(item)}
 								</span>
 							</div>
 							<div class="mt-1 flex items-center gap-2">
@@ -292,8 +296,8 @@
 								</span>
 								<button
 									type="button"
-									aria-label="重新生成配对码"
-									title="重新生成配对码"
+									aria-label={t('pairInvite.regenerateAria')}
+									title={t('pairInvite.regenerateAria')}
 									disabled={regeneratingID !== null}
 									onclick={() => void regenerateCode(item)}
 									class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-brand-700/60 transition hover:bg-brand-500/10 hover:text-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 disabled:cursor-not-allowed disabled:opacity-50 dark:text-brand-300/70 dark:hover:bg-brand-500/15 dark:hover:text-brand-200"
@@ -329,7 +333,7 @@
 								for={`pair-invite-link-${item.invite_id}`}
 								class="block text-xs font-medium text-slate-600 dark:text-slate-400"
 							>
-								邀请链接
+								{t('pairInvite.inviteLink')}
 							</label>
 							<div class="flex gap-2">
 								<Input
@@ -343,13 +347,13 @@
 									loading={copyingID === item.invite_id}
 									disabled={copyingID !== null && copyingID !== item.invite_id}
 								>
-									复制
+									{t('common.copy')}
 								</Button>
 							</div>
 						</div>
 
 						<p class="text-[11px] leading-tight text-slate-500">
-							请把链接与 6 位配对码分别发给好友；配对码不包含在链接中。
+							{t('pairInvite.copyHint')}
 						</p>
 					</div>
 
@@ -357,21 +361,21 @@
 						class="flex shrink-0 flex-col items-center justify-center gap-2 border-t border-dashed border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-950/30"
 					>
 						{#if qr}
-							<img src={qr} alt="邀请二维码" class="h-52 w-52 rounded-lg bg-white" />
+							<img src={qr} alt={t('pairInvite.qrAlt')} class="h-52 w-52 rounded-lg bg-white" />
 						{:else if qr === ''}
 							<div
 								class="flex h-52 w-52 items-center justify-center rounded-lg border border-dashed border-slate-300 text-center text-xs text-slate-500 dark:border-slate-700"
 							>
-								二维码不可用
+								{t('pairInvite.qrUnavailable')}
 							</div>
 						{:else}
 							<div
 								class="flex h-52 w-52 items-center justify-center rounded-lg border border-dashed border-slate-300 text-center text-xs text-slate-500 dark:border-slate-700"
 							>
-								生成二维码…
+								{t('pairInvite.qrGenerating')}
 							</div>
 						{/if}
-						<span class="text-center text-xs text-slate-500">好友可扫码或粘贴链接</span>
+						<span class="text-center text-xs text-slate-500">{t('pairInvite.qrHint')}</span>
 					</div>
 				</li>
 			{/each}
@@ -380,18 +384,18 @@
 		<p
 			class="rounded-xl border border-dashed border-slate-300 px-4 py-6 text-center text-sm text-slate-500 dark:border-slate-700"
 		>
-			暂无未完成的配对
+			{t('pairInvite.empty')}
 		</p>
 	{/if}
 </section>
 
 <ConfirmDialog
 	bind:open={deleteDialogOpen}
-	title="删除待配对"
+	title={t('pairInvite.deleteTitle')}
 	description={deleteTarget
-		? `确定删除待配对 ${deleteTarget.alias} 吗？该邀请链接与配对码将立即失效。`
+		? t('pairInvite.deleteDescription', { alias: deleteTarget.alias })
 		: ''}
-	confirmLabel="删除"
+	confirmLabel={t('common.delete')}
 	loading={deleting}
 	onconfirm={() => void confirmDelete()}
 	onclose={() => {
