@@ -2,11 +2,11 @@
 
 English | [中文](./README.zh.md)
 
-**we local** lets you share your personal home page and services running on your own machine with friends, and browse theirs in return. All connections are established through existing friend relationships — no public IP, no port forwarding, no reverse proxy setup.
+**we local** lets you share your personal home page and services running on your own machine with friends, and browse theirs in return. All connections are established through existing friend relationships — direct first, with automatic relay fallback.
 
 ## Why we local
 
-I want a network where people can communicate freely — not shaped by big tech censorship or platform rules. Rather than handing content to centralized platforms, keep your home page and services in your own hands and share them only with friends you trust: connections are made directly between the two sides, with no third-party server involved.
+I want a network where people can communicate freely — not shaped by big tech censorship or platform rules. Rather than handing content to centralized platforms, keep your home page and services in your own hands and share them only with friends you trust: connections are made directly between the two sides, with no third-party server to trust.
 
 ## What it does
 
@@ -24,7 +24,7 @@ Download the package for your platform from the project releases:
 |---|---|
 | Windows | `we-local-setup-<version>-amd64.exe` |
 | Linux | `we-local_<version>_amd64.deb` |
-| Android | `we-local-<version>.apk` (or the split APKs such as `-arm64-v8a` for your device's architecture) |
+| Android | `we-local-<version>-<arch>.apk` (pick `arm64-v8a`, `armeabi-v7a`, or `x86_64` for your device's architecture) |
 
 ## Getting started
 
