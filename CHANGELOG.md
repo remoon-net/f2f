@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.5.0] - 2026-12-24
+
+- 添加: 管理面板支持中英文界面切换，默认跟随浏览器语言，设置页切换并持久化到 localStorage
+- 添加: linker 支持 `http://` 与 `https://` 链接
+- 变更: README 改为面向用户的使用说明，提供中文（`README.zh.md`）与英文（`README.md`）版本，开发与构建说明移至 `docs/development.md`
+- 变更: 不再为 sdk.Profile 写死 TransportMode，改由 we-local SDK 根据 direct.policy 推导
+- 修复: 同步 e2e 浏览器测试到 we-local 新 SDK 配置（profiles/defaultProfile，well-known 去掉已移除的 `name` 字段）
+
 ## [0.4.1] - 2026-12-23
 
 - 修复: `make android packages` 中桌面安装包未继承 Android 签名密码环境变量，导致 Windows/Linux 产物使用 `we local debug` 名称与 debug 包名
