@@ -1178,3 +1178,41 @@ func TestServicesCaddyfileField(t *testing.T) {
 	})
 	assertValidationField(t, status, raw, "caddyfile")
 }
+
+func TestFriendCreateUsesProvidedIdentityKeyPair(t *testing.T) {
+	env := newTestEnv(t)
+	priv, pub, err := GenerateIdentityKeyPair()
+	if err != nil {
+		t.Fatal(err)
+	}
+	status, raw := env.do(t, http.MethodPost, "/api/collections/friends/records", map[string]any{
+		"alias":            "bob",
+		"peer_public":      strings.Repeat("ab", 32),
+		"psk":              strings.Repeat("cd", 32),
+		"identity_private": priv,
+		"identity_public":  pub,
+	})
+	if status != http.StatusOK {
+		t.Fatalf("create bob status = %d, body = %s", status, raw)
+	}
+	rec, err := env.app.FindFirstRecordByData(friendsCollection, "alias", "bob")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rec.GetString("identity_private") != priv || rec.GetString("identity_public") != pub {
+		t.Errorf("stored identity = (%q, %q), want (%q, %q)", rec.GetString("identity_private"), rec.GetString("identity_public"), priv, pub)
+	}
+
+	_, otherPub, err := GenerateIdentityKeyPair()
+	if err != nil {
+		t.Fatal(err)
+	}
+	status, raw = env.do(t, http.MethodPost, "/api/collections/friends/records", map[string]any{
+		"alias":            "carol",
+		"peer_public":      strings.Repeat("ab", 32),
+		"psk":              strings.Repeat("cd", 32),
+		"identity_private": priv,
+		"identity_public":  otherPub,
+	})
+	assertValidationField(t, status, raw, "identity_private")
+}

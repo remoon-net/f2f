@@ -17,6 +17,7 @@ type PairingFriendInput struct {
 	PSK             string
 	Profile         string
 	WhipURLs        []string
+	OnDemand        *bool
 	Enabled         bool
 }
 
@@ -69,7 +70,11 @@ func (s *Store) CreatePairingFriend(in PairingFriendInput) (*Friend, error) {
 	if in.WhipURLs != nil {
 		rec.Set("whip_urls", in.WhipURLs)
 	}
-	rec.Set("on_demand", true)
+	if in.OnDemand != nil {
+		rec.Set("on_demand", *in.OnDemand)
+	} else {
+		rec.Set("on_demand", true)
+	}
 	rec.Set("enabled", in.Enabled)
 	if err := s.app.Save(rec); err != nil {
 		return nil, err

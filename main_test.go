@@ -749,6 +749,34 @@ func TestVersionRouteRegistered(t *testing.T) {
 	}
 }
 
+func TestKeypairRouteRegistered(t *testing.T) {
+	app := newTestPB(t)
+	r, err := apis.NewRouter(app)
+	if err != nil {
+		t.Fatalf("NewRouter: %v", err)
+	}
+	registerKeypairRoute(r)
+	mux, err := r.BuildMux()
+	if err != nil {
+		t.Fatalf("BuildMux: %v", err)
+	}
+
+	status, raw := doPBRequest(t, mux, "", http.MethodPost, "/api/welocal/keypair", "127.0.0.1:40000", nil)
+	if status != http.StatusOK {
+		t.Fatalf("keypair status = %d, body = %s", status, raw)
+	}
+	var payload struct {
+		IdentityPrivate string `json:"identity_private"`
+		IdentityPublic  string `json:"identity_public"`
+	}
+	if err := json.Unmarshal(raw, &payload); err != nil {
+		t.Fatalf("decode keypair: %v; body = %s", err, raw)
+	}
+	if len(payload.IdentityPrivate) != 64 || len(payload.IdentityPublic) != 64 {
+		t.Fatalf("keypair lengths = (%d, %d), want 64/64; body = %s", len(payload.IdentityPrivate), len(payload.IdentityPublic), raw)
+	}
+}
+
 func TestAppVersionFallback(t *testing.T) {
 	mygo.App.SetVersion("")
 	t.Cleanup(func() { mygo.App.SetVersion("") })

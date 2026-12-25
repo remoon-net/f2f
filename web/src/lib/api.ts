@@ -2,6 +2,7 @@ import { clearAdminToken, getAdminToken, setAdminAuth } from './auth.js';
 import { t } from './i18n.svelte.js';
 import type {
 	FriendInput,
+	IdentityKeyPair,
 	FriendPatch,
 	FriendRecord,
 	FriendServicesResponse,
@@ -31,6 +32,7 @@ const LINKERS_URL = '/api/collections/linkers/records';
 const PROFILES_URL = '/api/collections/profiles/records';
 const SETTINGS_URL = '/api/collections/settings/records';
 const PAIR_JOIN_URL = '/api/welocal/pair/join';
+const KEYPAIR_URL = '/api/welocal/keypair';
 const VERSION_URL = '/api/welocal/version';
 const SUPERUSER_AUTH_URL = '/api/collections/_superusers/auth-with-password';
 
@@ -184,6 +186,10 @@ export async function listFriends(fetcher?: FetchLike): Promise<FriendRecord[]> 
 
 export function createFriend(input: FriendInput): Promise<FriendRecord> {
 	return request<FriendRecord>('POST', FRIENDS_URL, input);
+}
+
+export function generateIdentityKeyPair(): Promise<IdentityKeyPair> {
+	return request<IdentityKeyPair>('POST', KEYPAIR_URL);
 }
 
 export function updateFriend(id: string, patch: FriendPatch): Promise<FriendRecord> {

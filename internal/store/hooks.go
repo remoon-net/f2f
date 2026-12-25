@@ -1,6 +1,7 @@
 package store
 
 import (
+	"bytes"
 	"crypto/ecdh"
 	"crypto/rand"
 	"encoding/hex"
@@ -66,12 +67,23 @@ func (s *Store) registerHooks() {
 }
 
 func (s *Store) handleFriendCreateRequest(e *core.RecordRequestEvent) error {
-	priv, pub, err := generateIdentityKeyPair()
-	if err != nil {
-		return err
+	priv := e.Record.GetString("identity_private")
+	pub := e.Record.GetString("identity_public")
+	if priv != "" || pub != "" {
+		if !identityKeyPairValid(priv, pub) {
+			return validation.Errors{
+				"identity_private": validation.NewError("validation_invalid_identity_keypair", "identity_private 与 identity_public 不匹配"),
+			}
+		}
+	} else {
+		var err error
+		priv, pub, err = generateIdentityKeyPair()
+		if err != nil {
+			return err
+		}
+		e.Record.Set("identity_private", priv)
+		e.Record.Set("identity_public", pub)
 	}
-	e.Record.Set("identity_private", priv)
-	e.Record.Set("identity_public", pub)
 	info, err := e.RequestInfo()
 	if err != nil {
 		return err
@@ -273,4 +285,20 @@ func generateIdentityKeyPair() (privateHex, publicHex string, err error) {
 		return "", "", err
 	}
 	return hex.EncodeToString(key.Bytes()), hex.EncodeToString(key.PublicKey().Bytes()), nil
+}
+
+func identityKeyPairValid(privateHex, publicHex string) bool {
+	privateBytes, err := hex.DecodeString(privateHex)
+	if err != nil {
+		return false
+	}
+	publicBytes, err := hex.DecodeString(publicHex)
+	if err != nil {
+		return false
+	}
+	key, err := ecdh.X25519().NewPrivateKey(privateBytes)
+	if err != nil {
+		return false
+	}
+	return bytes.Equal(key.PublicKey().Bytes(), publicBytes)
 }

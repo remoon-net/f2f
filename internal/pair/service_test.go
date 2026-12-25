@@ -65,6 +65,7 @@ func (s *fakeStore) CreatePairingFriend(in store.PairingFriendInput) (*store.Fri
 		PairingCode:     in.PairingCode,
 		Profile:         in.Profile,
 		WhipURLs:        append([]string(nil), in.WhipURLs...),
+		OnDemand:        in.OnDemand == nil || *in.OnDemand,
 		Enabled:         in.Enabled,
 	}
 	s.friends = append(s.friends, f)
@@ -498,6 +499,7 @@ func TestServeJoinErrorMapping(t *testing.T) {
 func TestJoinStoresConfiguredAliasAndDisplayName(t *testing.T) {
 	svc, st, node, _ := newTestService(store.Linker{ID: "l1", Linker: "ws://link/1", Whip: "wss://whip/1"})
 	st.settings.Name = "Local Me"
+	st.profiles = append(st.profiles, store.PolicyProfile{ID: "p1", Name: "Custom", DirectPolicy: store.DirectPolicyRelayOnly})
 	link, err := FormatLink(LinkPayload{
 		Version:   LinkVersion,
 		ID:        "1234567890abcdef",
@@ -524,11 +526,15 @@ func TestJoinStoresConfiguredAliasAndDisplayName(t *testing.T) {
 			Header:     http.Header{},
 		}, nil
 	}
+	onDemand := false
 	resp, err := svc.Join(context.Background(), JoinRequest{
-		Link:        link,
-		Code:        "123456",
-		Alias:       "my-alice",
-		DisplayName: "My Alice",
+		Link:         link,
+		Code:         "123456",
+		Alias:        "my-alice",
+		DisplayName:  "My Alice",
+		Profile:      "p1",
+		PeerWhipURLs: []string{"wss://whip/custom"},
+		OnDemand:     &onDemand,
 	})
 	if err != nil {
 		t.Fatalf("Join: %v", err)
@@ -536,7 +542,8 @@ func TestJoinStoresConfiguredAliasAndDisplayName(t *testing.T) {
 	if resp.Friend.Alias != "my-alice" || resp.Friend.DisplayName != "My Alice" {
 		t.Fatalf("join response friend = %+v", resp.Friend)
 	}
-	if len(st.friends) != 1 || st.friends[0].Alias != "my-alice" || st.friends[0].DisplayName != "My Alice" {
+	if len(st.friends) != 1 || st.friends[0].Alias != "my-alice" || st.friends[0].DisplayName != "My Alice" || st.friends[0].Profile != "p1" ||
+		!reflect.DeepEqual(st.friends[0].WhipURLs, []string{"wss://whip/custom"}) || st.friends[0].OnDemand {
 		t.Fatalf("local friends = %+v", st.friends)
 	}
 	if wire.DisplayName != "Local Me" {
@@ -567,6 +574,7 @@ func TestJoinValidatesAliasAndDisplayName(t *testing.T) {
 		{name: "invalid alias", req: JoinRequest{Link: link, Code: "123456", Alias: "Bad Alias"}, want: ErrInvalidAlias},
 		{name: "taken alias", req: JoinRequest{Link: link, Code: "123456", Alias: "taken"}, want: ErrAliasTaken},
 		{name: "long display name", req: JoinRequest{Link: link, Code: "123456", Alias: "alice", DisplayName: strings.Repeat("a", 101)}, want: ErrInvalidName},
+		{name: "unknown profile", req: JoinRequest{Link: link, Code: "123456", Alias: "alice", Profile: "missing"}, want: ErrProfileNotFound},
 	}
 	for _, tc := range cases {
 		if _, err := svc.Join(context.Background(), tc.req); !errors.Is(err, tc.want) {

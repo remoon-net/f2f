@@ -72,12 +72,19 @@ export interface FriendInput {
 	alias: string;
 	display_name?: string;
 	peer_public: string;
+	identity_private?: string;
+	identity_public?: string;
 	psk?: string;
 	pairing_code?: string;
 	profile?: string;
 	whip_urls?: string[];
 	on_demand?: boolean;
 	enabled?: boolean;
+}
+
+export interface IdentityKeyPair {
+	identity_private: string;
+	identity_public: string;
 }
 
 export type FriendPatch = Partial<FriendInput> & {
@@ -195,7 +202,11 @@ export interface PairJoinInput {
 	code: string;
 	alias: string;
 	display_name?: string;
+	profile?: string;
 	whip_urls?: string[];
+	peer_whip_urls?: string[];
+	on_demand?: boolean;
+	enabled?: boolean;
 }
 
 export interface PairJoinResponse {

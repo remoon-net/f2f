@@ -1,6 +1,7 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
-	import { ApiError, createFriend, errorMessage } from '#lib/api.js';
+	import { ApiError, createFriend, errorMessage, generateIdentityKeyPair } from '#lib/api.js';
 	import { directPolicyLabel } from '#lib/directPolicy.js';
 	import { t } from '#lib/i18n.svelte.js';
 	import { notifications } from '#lib/notifications.svelte.js';
@@ -11,7 +12,7 @@
 	import Input from '#lib/components/Input.svelte';
 	import Select from '#lib/components/Select.svelte';
 	import Switch from '#lib/components/Switch.svelte';
-	import Textarea from '#lib/components/Textarea.svelte';
+	import type { IdentityKeyPair } from '#lib/types.js';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -19,13 +20,15 @@
 	let submitting = $state(false);
 	let formError = $state<string | null>(null);
 	let fieldErrors = $state<Record<string, string>>({});
+	let keypair = $state<IdentityKeyPair | null>(null);
+	let generatingKeypair = $state(false);
+	let copyingKeypair = $state(false);
+	let copyingPsk = $state(false);
 	let form = $state({
 		alias: '',
 		display_name: '',
 		peer_public: '',
 		psk: '',
-		pairing_code: '',
-		whip_urls: '',
 		on_demand: true,
 		profile: '',
 		enabled: true
@@ -54,11 +57,128 @@
 			}))
 	]);
 
-	function parseWhipUrls(raw: string): string[] {
-		return raw
-			.split(/\r?\n/)
-			.map((line) => line.trim())
-			.filter(Boolean);
+	let nextWhipRowID = 0;
+	let whipRows = $state([{ id: nextWhipRowID++, value: '' }]);
+	let dragIndex = $state<number | null>(null);
+	let dragOverIndex = $state<number | null>(null);
+	const currentWhipURLs = $derived(
+		whipRows
+			.map((row) => row.value.trim())
+			.filter(Boolean)
+	);
+
+	function addWhipRow() {
+		whipRows.push({ id: nextWhipRowID++, value: '' });
+	}
+
+	function removeWhipRow(index: number) {
+		whipRows.splice(index, 1);
+	}
+
+	function startWhipDrag(event: DragEvent, index: number) {
+		dragIndex = index;
+		dragOverIndex = index;
+		if (event.dataTransfer) {
+			event.dataTransfer.effectAllowed = 'move';
+			event.dataTransfer.setData('text/plain', String(index));
+		}
+	}
+
+	function dragOverWhipRow(event: DragEvent, index: number) {
+		if (dragIndex === null) {
+			return;
+		}
+		event.preventDefault();
+		dragOverIndex = index;
+	}
+
+	function dropWhipRow(event: DragEvent, index: number) {
+		event.preventDefault();
+		if (dragIndex !== null && dragIndex !== index) {
+			const [row] = whipRows.splice(dragIndex, 1);
+			whipRows.splice(index, 0, row);
+		}
+		resetWhipDrag();
+	}
+
+	function resetWhipDrag() {
+		dragIndex = null;
+		dragOverIndex = null;
+	}
+
+	async function generateKeypair(notify = true) {
+		if (generatingKeypair) {
+			return;
+		}
+		generatingKeypair = true;
+		try {
+			keypair = await generateIdentityKeyPair();
+			if (fieldErrors.identity_private) {
+				const { identity_private: _ignored, ...rest } = fieldErrors;
+				fieldErrors = rest;
+			}
+			if (notify) {
+				notifications.success(t('friendNew.keypairGenerated'));
+			}
+		} catch (error) {
+			notifications.error(errorMessage(error));
+		} finally {
+			generatingKeypair = false;
+		}
+	}
+
+	function generatePsk(notify = true) {
+		const bytes = new Uint8Array(32);
+		crypto.getRandomValues(bytes);
+		form.psk = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+		if (fieldErrors.psk) {
+			const { psk: _ignored, ...rest } = fieldErrors;
+			fieldErrors = rest;
+		}
+		if (notify) {
+			notifications.success(t('friendNew.pskGenerated'));
+		}
+	}
+
+	onMount(() => {
+		void generateKeypair(false);
+		generatePsk(false);
+	});
+
+	async function copyIdentityPublic() {
+		if (!keypair || copyingKeypair) {
+			return;
+		}
+		copyingKeypair = true;
+		try {
+			if (!navigator.clipboard?.writeText) {
+				throw new Error('clipboard unavailable');
+			}
+			await navigator.clipboard.writeText(keypair.identity_public);
+			notifications.success(t('friendNew.keypairCopied'));
+		} catch {
+			notifications.error(t('friendNew.keypairCopyFailed'));
+		} finally {
+			copyingKeypair = false;
+		}
+	}
+
+	async function copyPsk() {
+		if (!form.psk || copyingPsk) {
+			return;
+		}
+		copyingPsk = true;
+		try {
+			if (!navigator.clipboard?.writeText) {
+				throw new Error('clipboard unavailable');
+			}
+			await navigator.clipboard.writeText(form.psk);
+			notifications.success(t('friendNew.pskCopied'));
+		} catch {
+			notifications.error(t('friendNew.pskCopyFailed'));
+		} finally {
+			copyingPsk = false;
+		}
 	}
 
 	async function submit(event: SubmitEvent) {
@@ -66,17 +186,44 @@
 		if (submitting) {
 			return;
 		}
-		submitting = true;
 		fieldErrors = {};
 		formError = null;
+		const nextErrors: Record<string, string> = {};
+		const alias = form.alias.trim();
+		if (!alias) {
+			nextErrors.alias = t('pairCreate.aliasRequired');
+		} else if (!/^[a-z0-9-]{1,32}$/.test(alias)) {
+			nextErrors.alias = t('pairCreate.aliasInvalid');
+		}
+		const peerPublic = form.peer_public.trim();
+		if (!peerPublic) {
+			nextErrors.peer_public = t('friendNew.peerPublicRequired');
+		} else if (!/^[0-9a-f]{64}$/.test(peerPublic)) {
+			nextErrors.peer_public = t('friendNew.peerPublicInvalid');
+		}
+		const psk = form.psk.trim();
+		if (!psk) {
+			nextErrors.psk = t('friendNew.pskRequired');
+		} else if (!/^[0-9a-f]{64}$/.test(psk)) {
+			nextErrors.psk = t('friendNew.pskInvalid');
+		}
+		if (!keypair) {
+			nextErrors.identity_private = t('friendNew.keypairRequired');
+		}
+		if (Object.keys(nextErrors).length > 0) {
+			fieldErrors = nextErrors;
+			return;
+		}
+		submitting = true;
 		try {
 			const created = await createFriend({
-				alias: form.alias.trim(),
+				alias,
 				display_name: form.display_name.trim(),
-				peer_public: form.peer_public.trim(),
-				psk: form.psk.trim() || undefined,
-				pairing_code: form.pairing_code.trim() || undefined,
-				whip_urls: parseWhipUrls(form.whip_urls),
+				peer_public: peerPublic,
+				identity_private: keypair?.identity_private,
+				identity_public: keypair?.identity_public,
+				psk,
+				whip_urls: currentWhipURLs,
 				on_demand: form.on_demand,
 				profile: form.profile || undefined,
 				enabled: form.enabled
@@ -168,6 +315,86 @@
 			</div>
 
 			<div class="space-y-1.5">
+				<div class="flex items-center justify-between gap-2">
+					<label
+						for="friend-identity-public"
+						class="block text-sm font-medium text-slate-800 dark:text-slate-200"
+					>
+						{t('friendNew.keypairTitle')} <span class="text-rose-600 dark:text-rose-400">*</span>
+					</label>
+					<div class="flex items-center gap-1.5">
+						<Button
+							size="sm"
+							class="shrink-0 whitespace-nowrap"
+							loading={generatingKeypair}
+							disabled={submitting}
+							onclick={() => void generateKeypair()}
+						>
+							{keypair ? t('friendNew.regenerateKeypair') : t('friendNew.generateKeypair')}
+						</Button>
+						<Button
+							size="sm"
+							class="shrink-0 whitespace-nowrap"
+							loading={copyingKeypair}
+							disabled={submitting || !keypair}
+							onclick={() => void copyIdentityPublic()}
+						>
+							{t('common.copy')}
+						</Button>
+					</div>
+				</div>
+				<Input
+					id="friend-identity-public"
+					value={keypair?.identity_public ?? ''}
+					placeholder={t('friendNew.identityPublicPlaceholder')}
+					readonly
+					class="font-mono"
+				/>
+				<p class="text-xs text-slate-500">{t('friendNew.identityPublicHint')}</p>
+				<FieldError message={fieldErrors.identity_private} />
+			</div>
+
+			<div class="space-y-1.5">
+				<div class="flex items-center justify-between gap-2">
+					<label
+						for="friend-psk"
+						class="block text-sm font-medium text-slate-800 dark:text-slate-200"
+					>
+						PSK <span class="text-rose-600 dark:text-rose-400">*</span>
+					</label>
+					<div class="flex items-center gap-1.5">
+						<Button
+							size="sm"
+							class="shrink-0 whitespace-nowrap"
+							disabled={submitting}
+							onclick={() => generatePsk()}
+						>
+							{t('friendNew.generatePsk')}
+						</Button>
+						<Button
+							size="sm"
+							class="shrink-0 whitespace-nowrap"
+							loading={copyingPsk}
+							disabled={submitting || !form.psk}
+							onclick={() => void copyPsk()}
+						>
+							{t('common.copy')}
+						</Button>
+					</div>
+				</div>
+				<Input
+					id="friend-psk"
+					bind:value={form.psk}
+					placeholder={t('friendNew.pskPlaceholder')}
+					disabled={submitting}
+					invalid={Boolean(fieldErrors.psk)}
+					class="font-mono"
+				/>
+				<p class="text-xs text-slate-500">{t('friendNew.pskHint')}</p>
+				<FieldError message={fieldErrors.psk} />
+			</div>
+
+			<div class="space-y-1.5">
 				<label
 					for="friend-peer-public"
 					class="block text-sm font-medium text-slate-800 dark:text-slate-200"
@@ -186,62 +413,80 @@
 				<FieldError message={fieldErrors.peer_public} />
 			</div>
 
-			<div class="grid gap-5 sm:grid-cols-2">
-				<div class="space-y-1.5">
-					<label
-						for="friend-psk"
-						class="block text-sm font-medium text-slate-800 dark:text-slate-200">PSK</label
-					>
-					<Input
-						id="friend-psk"
-						type="password"
-						bind:value={form.psk}
-						placeholder={t('friendNew.pskPlaceholder')}
-						disabled={submitting}
-						invalid={Boolean(fieldErrors.psk)}
-						class="font-mono"
-					/>
-					<p class="text-xs text-slate-500">{t('friendNew.pskHint')}</p>
-					<FieldError message={fieldErrors.psk} />
-				</div>
-
-				<div class="space-y-1.5">
-					<label
-						for="friend-pairing-code"
-						class="block text-sm font-medium text-slate-800 dark:text-slate-200"
-					>
-						{t('friendNew.pairingCode')}
-					</label>
-					<Input
-						id="friend-pairing-code"
-						bind:value={form.pairing_code}
-						placeholder={t('friendNew.pairingCodePlaceholder')}
-						disabled={submitting}
-						invalid={Boolean(fieldErrors.pairing_code)}
-						maxlength={128}
-					/>
-					<p class="text-xs text-slate-500">{t('friendNew.pairingCodeHint')}</p>
-					<FieldError message={fieldErrors.pairing_code} />
-				</div>
-			</div>
-
 			<div class="space-y-1.5">
 				<label
 					for="friend-whip-urls"
 					class="block text-sm font-medium text-slate-800 dark:text-slate-200"
 				>
-					Whip URLs
+					{t('friendManage.whipUrls')}
 				</label>
-				<Textarea
-					id="friend-whip-urls"
-					bind:value={form.whip_urls}
-					placeholder={t('friendNew.whipPlaceholder')}
-					disabled={submitting}
-					invalid={Boolean(fieldErrors.whip_urls)}
-					rows={3}
-					class="font-mono"
-				/>
-				<p class="text-xs text-slate-500">{t('friendNew.whipHint')}</p>
+				<ul class="space-y-2">
+					{#each whipRows as row, index (row.id)}
+						<li
+							ondragover={(event) => dragOverWhipRow(event, index)}
+							ondrop={(event) => dropWhipRow(event, index)}
+							class="flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 p-1.5 transition {dragOverIndex ===
+							index && dragIndex !== index
+								? 'border-brand-400 ring-2 ring-brand-400/30'
+								: 'dark:border-slate-800'} dark:bg-slate-950/40"
+						>
+							<span
+								role="button"
+								tabindex="-1"
+								draggable={!submitting}
+								ondragstart={(event) => startWhipDrag(event, index)}
+								ondragend={resetWhipDrag}
+								aria-label={t('friendManage.dragWhip', { index: index + 1 })}
+								title={t('friendManage.dragSort')}
+								class="inline-flex h-8 w-6 shrink-0 cursor-grab items-center justify-center text-slate-400 active:cursor-grabbing"
+							>
+								⋮⋮
+							</span>
+							<Input
+								id={`friend-whip-url-${row.id}`}
+								bind:value={row.value}
+								placeholder="wss://linker.example.com/api/salt/whip/ep"
+								disabled={submitting}
+								class="flex-1 font-mono text-xs"
+							/>
+							{#if index === 0}
+								<button
+									type="button"
+									aria-label={t('friendManage.addWhip')}
+									title={t('friendManage.addWhip')}
+									disabled={submitting}
+									onclick={addWhipRow}
+									class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-slate-300 text-base font-medium text-slate-600 transition hover:border-brand-400 hover:text-brand-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:text-slate-300"
+								>
+									+
+								</button>
+							{:else}
+								<button
+									type="button"
+									aria-label={t('friendManage.deleteWhip', { index: index + 1 })}
+									title={t('common.delete')}
+									disabled={submitting}
+									onclick={() => removeWhipRow(index)}
+									class="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-slate-300 text-rose-600 transition hover:border-rose-400 hover:bg-rose-500/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:text-rose-400"
+								>
+									<svg
+										viewBox="0 0 24 24"
+										fill="none"
+										stroke="currentColor"
+										stroke-width="1.8"
+										stroke-linecap="round"
+										stroke-linejoin="round"
+										class="h-4 w-4"
+										aria-hidden="true"
+									>
+										<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6" />
+									</svg>
+								</button>
+							{/if}
+						</li>
+					{/each}
+				</ul>
+				<p class="text-xs text-slate-500">{t('friendManage.whipUrlsHint')}</p>
 				<FieldError message={fieldErrors.whip_urls} />
 			</div>
 

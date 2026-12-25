@@ -572,6 +572,7 @@ func startPocketBase(pb *pocketbase.PocketBase, pairSvc *pair.Service, friendSvc
 		registerPairRoutes(e.Router, pairSvc)
 		registerFriendRoutes(e.Router, friendSvc)
 		registerVersionRoute(e.Router)
+		registerKeypairRoute(e.Router)
 		if err := e.Next(); err != nil {
 			return err
 		}
@@ -632,6 +633,19 @@ func registerFriendRoutes(r *router.Router[*core.RequestEvent], svc *friendinfo.
 func registerVersionRoute(r *router.Router[*core.RequestEvent]) {
 	r.GET("/api/welocal/version", func(e *core.RequestEvent) error {
 		return e.JSON(http.StatusOK, map[string]string{"version": appVersion()})
+	})
+}
+
+func registerKeypairRoute(r *router.Router[*core.RequestEvent]) {
+	r.POST("/api/welocal/keypair", func(e *core.RequestEvent) error {
+		priv, pub, err := store.GenerateIdentityKeyPair()
+		if err != nil {
+			return e.InternalServerError("生成密钥对失败", err)
+		}
+		return e.JSON(http.StatusOK, map[string]string{
+			"identity_private": priv,
+			"identity_public":  pub,
+		})
 	})
 }
 

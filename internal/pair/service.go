@@ -96,11 +96,15 @@ type InviteOptions struct {
 }
 
 type JoinRequest struct {
-	Link        string   `json:"link"`
-	Code        string   `json:"code"`
-	Alias       string   `json:"alias,omitempty"`
-	DisplayName string   `json:"display_name,omitempty"`
-	WhipURLs    []string `json:"whip_urls,omitempty"`
+	Link         string   `json:"link"`
+	Code         string   `json:"code"`
+	Alias        string   `json:"alias,omitempty"`
+	DisplayName  string   `json:"display_name,omitempty"`
+	Profile      string   `json:"profile,omitempty"`
+	WhipURLs     []string `json:"whip_urls,omitempty"`
+	PeerWhipURLs []string `json:"peer_whip_urls,omitempty"`
+	OnDemand     *bool    `json:"on_demand,omitempty"`
+	Enabled      *bool    `json:"enabled,omitempty"`
 }
 
 type FriendInfo struct {
@@ -416,6 +420,23 @@ func (s *Service) Join(ctx context.Context, req JoinRequest) (JoinResponse, erro
 	if utf8.RuneCountInString(displayName) > maxDisplayNameLen {
 		return JoinResponse{}, ErrInvalidName
 	}
+	profile := strings.TrimSpace(req.Profile)
+	if profile != "" {
+		profiles, err := s.store.ListProfiles()
+		if err != nil {
+			return JoinResponse{}, err
+		}
+		found := false
+		for _, item := range profiles {
+			if item.ID == profile {
+				found = true
+				break
+			}
+		}
+		if !found {
+			return JoinResponse{}, ErrProfileNotFound
+		}
+	}
 	friends, err := s.store.ListFriends()
 	if err != nil {
 		return JoinResponse{}, err
@@ -516,6 +537,14 @@ func (s *Service) Join(ctx context.Context, req JoinRequest) (JoinResponse, erro
 	}
 
 	_ = s.node.RemovePeer(tempName)
+	peerWhipURLs := cleanStringList(req.PeerWhipURLs)
+	if len(peerWhipURLs) == 0 {
+		peerWhipURLs = cleanStringList(link.WhipURLs)
+	}
+	enabled := true
+	if req.Enabled != nil {
+		enabled = *req.Enabled
+	}
 	created, err := s.store.CreatePairingFriend(store.PairingFriendInput{
 		Alias:           alias,
 		DisplayName:     displayName,
@@ -523,8 +552,10 @@ func (s *Service) Join(ctx context.Context, req JoinRequest) (JoinResponse, erro
 		IdentityPublic:  pub,
 		PeerPublic:      link.PublicKey,
 		PSK:             psk,
-		WhipURLs:        cleanStringList(link.WhipURLs),
-		Enabled:         true,
+		Profile:         profile,
+		WhipURLs:        peerWhipURLs,
+		OnDemand:        req.OnDemand,
+		Enabled:         enabled,
 	})
 	if err != nil {
 		return JoinResponse{}, fmt.Errorf("pair: 写入好友失败: %w", err)
