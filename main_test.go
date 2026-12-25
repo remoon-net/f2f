@@ -18,6 +18,7 @@ import (
 	"ganigeorgiev.com/pocketbase/pocketbase"
 	"ganigeorgiev.com/pocketbase/pocketbase/apis"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
+	"github.com/egoist/mygo"
 
 	"remoon.net/we-local/sdk"
 	"remoon.net/we/internal/caddymod"
@@ -715,6 +716,44 @@ func TestPairRoutesRegistered(t *testing.T) {
 	}
 	if !strings.Contains(string(raw), "邀请链接无效") || !strings.Contains(string(raw), `"status":400`) {
 		t.Fatalf("unexpected join error: %s", raw)
+	}
+}
+
+func TestVersionRouteRegistered(t *testing.T) {
+	app := newTestPB(t)
+	mygo.App.SetVersion("1.2.3")
+	t.Cleanup(func() { mygo.App.SetVersion("") })
+
+	r, err := apis.NewRouter(app)
+	if err != nil {
+		t.Fatalf("NewRouter: %v", err)
+	}
+	registerVersionRoute(r)
+	mux, err := r.BuildMux()
+	if err != nil {
+		t.Fatalf("BuildMux: %v", err)
+	}
+
+	status, raw := doPBRequest(t, mux, "", http.MethodGet, "/api/welocal/version", "127.0.0.1:40000", nil)
+	if status != http.StatusOK {
+		t.Fatalf("version status = %d, body = %s", status, raw)
+	}
+	var payload struct {
+		Version string `json:"version"`
+	}
+	if err := json.Unmarshal(raw, &payload); err != nil {
+		t.Fatalf("decode version: %v; body = %s", err, raw)
+	}
+	if payload.Version != "1.2.3" {
+		t.Fatalf("version = %q, want 1.2.3", payload.Version)
+	}
+}
+
+func TestAppVersionFallback(t *testing.T) {
+	mygo.App.SetVersion("")
+	t.Cleanup(func() { mygo.App.SetVersion("") })
+	if got := appVersion(); got != "0.0.0" {
+		t.Fatalf("appVersion() = %q, want 0.0.0", got)
 	}
 }
 

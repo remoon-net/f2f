@@ -5,7 +5,7 @@
 	import { t } from '#lib/i18n.svelte.js';
 	import type { LayoutProps } from './$types';
 
-	let { children }: LayoutProps = $props();
+	let { children, data }: LayoutProps = $props();
 
 	let navOpen = $state(false);
 	let closing = $state(false);
@@ -108,6 +108,18 @@
 			document.body.style.overflow = previous;
 		};
 	});
+
+	$effect(() => {
+		const desktop = window.matchMedia('(min-width: 1024px)');
+		const handleChange = () => {
+			if (desktop.matches) {
+				handleDrawerClose();
+			}
+		};
+		handleChange();
+		desktop.addEventListener('change', handleChange);
+		return () => desktop.removeEventListener('change', handleChange);
+	});
 </script>
 
 {#snippet brand()}
@@ -149,6 +161,25 @@
 	</nav>
 {/snippet}
 
+{#snippet sidebarFooter()}
+	<div class="mt-auto flex items-center justify-between gap-2 border-t border-slate-200 pt-4 text-xs text-slate-500 dark:border-slate-800/80">
+		<a
+			href="https://github.com/remoon-net/we"
+			target="_blank"
+			rel="noopener noreferrer"
+			class="inline-flex items-center gap-1.5 transition hover:text-brand-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-400 dark:hover:text-brand-300"
+		>
+			<svg class="h-3.5 w-3.5" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+				<path d="M12 .5a12 12 0 0 0-3.8 23.4c.6.1.8-.3.8-.6v-2.1c-3.3.7-4-1.4-4-1.4-.6-1.4-1.4-1.8-1.4-1.8-1.1-.8.1-.8.1-.8 1.2.1 1.9 1.3 1.9 1.3 1.1 1.9 2.9 1.3 3.6 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.1-3.1 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0c2.3-1.5 3.3-1.2 3.3-1.2.6 1.6.2 2.8.1 3.1.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.2c0 .3.2.7.8.6A12 12 0 0 0 12 .5Z" />
+			</svg>
+			<span>{t('layout.source')}</span>
+		</a>
+		{#if data.version}
+			<span class="font-mono" title={t('settings.version')}>v{data.version}</span>
+		{/if}
+	</div>
+{/snippet}
+
 <div class="flex min-h-screen flex-col bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
 	<header
 		class="sticky top-0 z-20 flex items-center gap-2 border-b border-slate-200 bg-white/90 px-4 py-3 backdrop-blur lg:hidden dark:border-slate-800/80 dark:bg-slate-950/90"
@@ -170,12 +201,13 @@
 
 	<div class="mx-auto flex w-full max-w-6xl flex-1 flex-col lg:flex-row">
 		<aside
-			class="hidden shrink-0 border-r border-slate-200 bg-white px-5 py-6 lg:block lg:w-60 dark:border-slate-800/80 dark:bg-slate-900/40"
+			class="hidden shrink-0 overflow-y-auto border-r border-slate-200 bg-white px-5 py-6 lg:sticky lg:top-0 lg:flex lg:h-screen lg:w-60 lg:flex-col dark:border-slate-800/80 dark:bg-slate-900/40"
 		>
 			{@render brand()}
 			<div class="mt-8">
 				{@render navItems(false)}
 			</div>
+			{@render sidebarFooter()}
 		</aside>
 		<main class="min-w-0 flex-1 px-4 py-6 sm:px-6 lg:px-10 lg:py-10">
 			{@render children()}
@@ -209,6 +241,7 @@
 			<div class="mt-6">
 				{@render navItems(true)}
 			</div>
+			{@render sidebarFooter()}
 		</div>
 	</dialog>
 </div>

@@ -1,5 +1,6 @@
 import { browser } from '$app/env';
 import { redirect } from '@sveltejs/kit';
+import { getAppVersion } from '#lib/api.js';
 import { ensureAdminAuthRecord, hasAdminToken } from '#lib/auth.js';
 
 function redirectToLogin(url: URL): never {
@@ -10,7 +11,7 @@ function redirectToLogin(url: URL): never {
 
 export async function load({ url, fetch }) {
 	if (!browser) {
-		return {};
+		return { version: '' };
 	}
 	if (!hasAdminToken()) {
 		redirectToLogin(url);
@@ -18,5 +19,6 @@ export async function load({ url, fetch }) {
 	if (!(await ensureAdminAuthRecord(fetch))) {
 		redirectToLogin(url);
 	}
-	return {};
+	const version = await getAppVersion(fetch).catch(() => '');
+	return { version };
 }

@@ -96,7 +96,7 @@ linux: linux-headless ## 构建 Linux deb 安装包（桌面 + headless）
 
 linux-headless: web ## 构建 Linux headless deb 安装包
 	mkdir -p dist/linux-amd64
-	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 $(GO) build -trimpath -ldflags='-s -w' -o dist/linux-amd64/we-local-headless .
+	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 $(GO) build -trimpath -ldflags='-s -w -X github.com/egoist/mygo.packageName=we-local -X github.com/egoist/mygo.packageVersion=$(VERSION) -X github.com/egoist/mygo.packageIdentifier=net.remoon.we' -o dist/linux-amd64/we-local-headless .
 	$(NFPM) package -f packaging/nfpm-headless.yaml -p deb -t "dist/linux-amd64/we-local-headless_$(VERSION)_amd64.deb"
 
 windows: web ## 构建 Windows 安装程序

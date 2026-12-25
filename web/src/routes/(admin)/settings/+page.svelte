@@ -415,6 +415,15 @@
 						</div>
 					</dl>
 				</Card>
+
+				<Card title={t('settings.aboutTitle')} description={t('settings.aboutDescription')}>
+					<dl class="space-y-1 text-xs">
+						<dt class="text-slate-500">{t('settings.version')}</dt>
+						<dd class="font-mono text-slate-800 dark:text-slate-200">
+							{data.version ? `v${data.version}` : '—'}
+						</dd>
+					</dl>
+				</Card>
 			</div>
 		</div>
 	{/if}

@@ -31,6 +31,7 @@ const LINKERS_URL = '/api/collections/linkers/records';
 const PROFILES_URL = '/api/collections/profiles/records';
 const SETTINGS_URL = '/api/collections/settings/records';
 const PAIR_JOIN_URL = '/api/welocal/pair/join';
+const VERSION_URL = '/api/welocal/version';
 const SUPERUSER_AUTH_URL = '/api/collections/_superusers/auth-with-password';
 
 export class ApiError extends Error {
@@ -386,6 +387,11 @@ function parseStringArray(value: unknown): string[] {
 
 function parseBoolean(value: unknown): boolean {
 	return typeof value === 'boolean' ? value : false;
+}
+
+export async function getAppVersion(fetcher?: FetchLike): Promise<string> {
+	const data = await request<{ version: string }>('GET', VERSION_URL, undefined, fetcher);
+	return data.version;
 }
 
 export async function getSiteSettings(fetcher?: FetchLike): Promise<SiteSettings> {

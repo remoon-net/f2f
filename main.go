@@ -47,6 +47,13 @@ func adminHostPort(port int) string {
 	return fmt.Sprintf("we-net.localhost:%d", port)
 }
 
+func appVersion() string {
+	if version := mygo.App.Version(); version != "" {
+		return version
+	}
+	return "0.0.0"
+}
+
 func adminURL(port int) string {
 	return "http://" + adminHostPort(port)
 }
@@ -564,6 +571,7 @@ func startPocketBase(pb *pocketbase.PocketBase, pairSvc *pair.Service, friendSvc
 		e.InstallerFunc = installInitialSuperuser
 		registerPairRoutes(e.Router, pairSvc)
 		registerFriendRoutes(e.Router, friendSvc)
+		registerVersionRoute(e.Router)
 		if err := e.Next(); err != nil {
 			return err
 		}
@@ -618,6 +626,12 @@ func registerFriendRoutes(r *router.Router[*core.RequestEvent], svc *friendinfo.
 	r.GET("/api/welocal/friends/{id}/services", func(e *core.RequestEvent) error {
 		svc.ServeServices(e.Response, e.Request)
 		return nil
+	})
+}
+
+func registerVersionRoute(r *router.Router[*core.RequestEvent]) {
+	r.GET("/api/welocal/version", func(e *core.RequestEvent) error {
+		return e.JSON(http.StatusOK, map[string]string{"version": appVersion()})
 	})
 }
 
