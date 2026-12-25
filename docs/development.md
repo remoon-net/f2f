@@ -39,7 +39,7 @@ pnpm -C web build && go run .
 ./we-local --headless
 ```
 
-数据保存在 `$XDG_CONFIG_HOME/we-local/pb_data`（默认 `~/.config/we-local/pb_data`，systemd 服务需确保对应目录可写）；端口来自 `$XDG_CONFIG_HOME/we-local/preferences.json`（默认 `7799`），可在其中写入 `{"port": 7799}` 修改。systemd 示例：
+数据保存在 `$XDG_CONFIG_HOME/we-local/pb_data`（默认 `~/.config/we-local/pb_data`，systemd 服务需确保对应目录可写）；端口来自 `$XDG_CONFIG_HOME/we-local/preferences.json`（默认 `7799`），可在其中写入 `{"port": 7799}` 修改。deb 安装包内置 `/usr/lib/systemd/system/we-local.service`，但默认不启用、不启动；需要开机常驻时手动执行 `sudo systemctl enable --now we-local`。手动运行 systemd 示例：
 
 ```ini
 [Unit]

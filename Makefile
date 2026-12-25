@@ -90,6 +90,7 @@ packages: linux windows ## 构建 Linux deb 与 Windows 安装程序
 
 linux: web ## 构建 Linux deb 安装包
 	$(GO) tool mygo build -platform linux/amd64
+	sh scripts/inject-deb-systemd.sh
 
 windows: web ## 构建 Windows 安装程序
 	$(GO) tool mygo build -platform windows/amd64
