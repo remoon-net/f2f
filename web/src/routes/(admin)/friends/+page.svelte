@@ -108,11 +108,11 @@
 		});
 	}
 
-	async function triggerFriendAction(friend: FriendRecord, action: 'reconnect' | 'disconnect') {
+	async function triggerFriendAction(friend: FriendRecord) {
 		await runFriendTask(friend, async () => {
-			await runFriendAction(friend.id, action);
+			await runFriendAction(friend.id, 'reconnect');
 			notifications.success(
-				t(action === 'reconnect' ? 'friends.reconnectToast' : 'friends.disconnectToast', {
+				t('friends.reconnectToast', {
 					alias: friend.alias
 				})
 			);
@@ -230,23 +230,15 @@
 							<Button
 								size="sm"
 								class="col-start-3 row-start-2 whitespace-nowrap sm:col-auto sm:row-auto"
-								disabled={busyFriendID !== null}
-								onclick={() => void triggerFriendAction(friend, 'reconnect')}
+								disabled={busyFriendID !== null || !friend.enabled}
+								onclick={() => void triggerFriendAction(friend)}
 							>
 								{t('friends.reconnect')}
 							</Button>
 							<Button
 								size="sm"
-								class="col-start-4 row-start-2 whitespace-nowrap sm:col-auto sm:row-auto"
-								disabled={busyFriendID !== null}
-								onclick={() => void triggerFriendAction(friend, 'disconnect')}
-							>
-								{t('friends.disconnect')}
-							</Button>
-							<Button
-								size="sm"
 								variant="primary"
-								class="col-start-5 row-start-2 whitespace-nowrap sm:col-auto sm:row-auto"
+								class="col-span-2 col-start-4 row-start-2 whitespace-nowrap sm:col-auto sm:row-auto"
 								disabled={busy}
 								onclick={() => (selectedFriendID = friend.id)}
 							>

@@ -93,7 +93,7 @@ const zh = {
 	'friends.pageTitle': '好友管理 · we-local',
 	'friends.title': '好友管理',
 	'friends.description':
-		'通过管理按钮弹窗编辑信息，点击查看服务弹窗读取好友服务；在列表直接启用、重连或断开。',
+		'通过管理按钮弹窗编辑信息，点击查看服务弹窗读取好友服务；在列表直接启用或重连。',
 	'friends.backHome': '返回主页',
 	'friends.pair': '配对好友',
 	'friends.add': '添加好友',
@@ -117,7 +117,6 @@ const zh = {
 	'friends.enabledToast': '已启用好友 {alias}',
 	'friends.disabledToast': '已禁用好友 {alias}',
 	'friends.reconnectToast': '已触发 {alias} 重连',
-	'friends.disconnectToast': '已断开 {alias} 连接',
 
 	'home.pageTitle': '好友 · we-local',
 	'home.title': '好友',
@@ -595,7 +594,7 @@ const en: Record<MessageKey, string> = {
 	'friends.pageTitle': 'Friend Management · we-local',
 	'friends.title': 'Friend Management',
 	'friends.description':
-		"Use Manage to edit details in a dialog and View services to read a friend's services; enable, reconnect, or disconnect directly from the list.",
+		"Use Manage to edit details in a dialog and View services to read a friend's services; enable or reconnect directly from the list.",
 	'friends.backHome': 'Back to Home',
 	'friends.pair': 'Pair Friend',
 	'friends.add': 'Add Friend',
@@ -620,7 +619,6 @@ const en: Record<MessageKey, string> = {
 	'friends.enabledToast': 'Enabled friend {alias}',
 	'friends.disabledToast': 'Disabled friend {alias}',
 	'friends.reconnectToast': 'Reconnect triggered for {alias}',
-	'friends.disconnectToast': 'Disconnected {alias}',
 
 	'home.pageTitle': 'Friends · we-local',
 	'home.title': 'Friends',
