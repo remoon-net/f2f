@@ -1,4 +1,4 @@
-import { clearAdminToken, getAdminToken, setAdminToken } from './auth.js';
+import { clearAdminToken, getAdminToken, setAdminAuth } from './auth.js';
 import { t } from './i18n.svelte.js';
 import type {
 	FriendInput,
@@ -78,6 +78,7 @@ export function errorMessage(error: unknown): string {
 
 interface AuthPasswordResponse {
 	token: string;
+	record?: unknown;
 }
 
 export async function loginAdmin(identity: string, password: string): Promise<void> {
@@ -85,7 +86,7 @@ export async function loginAdmin(identity: string, password: string): Promise<vo
 		identity,
 		password
 	});
-	setAdminToken(result.token);
+	setAdminAuth(result.token, result.record);
 }
 
 type FetchLike = typeof fetch;
