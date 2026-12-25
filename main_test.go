@@ -22,6 +22,7 @@ import (
 	"remoon.net/we-local/sdk"
 	"remoon.net/we/internal/caddymod"
 	"remoon.net/we/internal/friendinfo"
+	"remoon.net/we/internal/mobileui"
 	"remoon.net/we/internal/pair"
 	"remoon.net/we/internal/store"
 )
@@ -204,21 +205,62 @@ func TestInstallInitialSuperuser(t *testing.T) {
 	}
 }
 
-func newLoopbackMux(t *testing.T, app core.App) http.Handler {
+func TestMobileAdminEntryIncludesSuperuserToken(t *testing.T) {
+	app := newTestPB(t)
+	st := store.New(app)
+	if err := st.EnsureDefaults(); err != nil {
+		t.Fatalf("EnsureDefaults: %v", err)
+	}
+	if err := installInitialSuperuser(app, nil, ""); err != nil {
+		t.Fatalf("installInitialSuperuser: %v", err)
+	}
+	entries, err := loadMobileEntries(st, 7799)
+	if err != nil {
+		t.Fatalf("loadMobileEntries: %v", err)
+	}
+	if len(entries) == 0 || entries[0].Kind != mobileui.KindAdmin {
+		t.Fatalf("entries = %+v, want admin entry first", entries)
+	}
+	const prefix = "http://we-net.localhost:7799/#token="
+	if !strings.HasPrefix(entries[0].URL, prefix) {
+		t.Fatalf("admin entry URL = %q, want prefix %q", entries[0].URL, prefix)
+	}
+	token := strings.TrimPrefix(entries[0].URL, prefix)
+
+	mux, _ := newTestMux(t, app)
+	status, raw := doPBRequest(t, mux, token, http.MethodGet, "/api/collections/settings/records", "127.0.0.1:40000", nil)
+	if status != http.StatusOK {
+		t.Fatalf("admin token settings list status = %d, body = %s", status, raw)
+	}
+}
+
+func newTestMux(t *testing.T, app core.App) (http.Handler, string) {
 	t.Helper()
 	r, err := apis.NewRouter(app)
 	if err != nil {
 		t.Fatalf("NewRouter: %v", err)
 	}
-	bindLoopbackSuperuser(r, app)
 	mux, err := r.BuildMux()
 	if err != nil {
 		t.Fatalf("BuildMux: %v", err)
 	}
-	return mux
+	return mux, superuserToken(t, app)
 }
 
-func doPBRequest(t *testing.T, mux http.Handler, method, path, remoteAddr string, body any) (int, []byte) {
+func superuserToken(t *testing.T, app core.App) string {
+	t.Helper()
+	rec, err := findInitialSuperuser(app)
+	if err != nil {
+		t.Fatalf("find initial superuser: %v", err)
+	}
+	token, err := rec.NewAuthToken()
+	if err != nil {
+		t.Fatalf("NewAuthToken: %v", err)
+	}
+	return token
+}
+
+func doPBRequest(t *testing.T, mux http.Handler, token, method, path, remoteAddr string, body any) (int, []byte) {
 	t.Helper()
 	var reader *bytes.Reader
 	if body != nil {
@@ -232,6 +274,9 @@ func doPBRequest(t *testing.T, mux http.Handler, method, path, remoteAddr string
 	}
 	req := httptest.NewRequest(method, path, reader)
 	req.RemoteAddr = remoteAddr
+	if token != "" {
+		req.Header.Set("Authorization", token)
+	}
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
@@ -240,7 +285,7 @@ func doPBRequest(t *testing.T, mux http.Handler, method, path, remoteAddr string
 	return rec.Code, rec.Body.Bytes()
 }
 
-func TestLoopbackSuperuserMiddleware(t *testing.T) {
+func TestPBRequestsRequireSuperuserAuth(t *testing.T) {
 	app := newTestPB(t)
 	if err := store.New(app).EnsureDefaults(); err != nil {
 		t.Fatalf("EnsureDefaults: %v", err)
@@ -248,13 +293,18 @@ func TestLoopbackSuperuserMiddleware(t *testing.T) {
 	if err := installInitialSuperuser(app, nil, ""); err != nil {
 		t.Fatalf("installInitialSuperuser: %v", err)
 	}
-	mux := newLoopbackMux(t, app)
+	mux, token := newTestMux(t, app)
 
 	const loopback = "127.0.0.1:40000"
 
-	status, raw := doPBRequest(t, mux, http.MethodGet, "/api/collections/settings/records", loopback, nil)
+	status, raw := doPBRequest(t, mux, "", http.MethodGet, "/api/collections/settings/records", loopback, nil)
+	if status != http.StatusForbidden {
+		t.Fatalf("unauthenticated loopback settings list status = %d, want 403; body = %s", status, raw)
+	}
+
+	status, raw = doPBRequest(t, mux, token, http.MethodGet, "/api/collections/settings/records", loopback, nil)
 	if status != http.StatusOK {
-		t.Fatalf("loopback settings list status = %d, body = %s", status, raw)
+		t.Fatalf("authenticated settings list status = %d, body = %s", status, raw)
 	}
 	var settingsList struct {
 		TotalItems int `json:"totalItems"`
@@ -263,12 +313,12 @@ func TestLoopbackSuperuserMiddleware(t *testing.T) {
 		t.Fatalf("settings list = %s, err = %v", raw, err)
 	}
 
-	status, raw = doPBRequest(t, mux, http.MethodGet, "/api/collections/settings/records", "203.0.113.9:40000", nil)
+	status, raw = doPBRequest(t, mux, "", http.MethodGet, "/api/collections/settings/records", "203.0.113.9:40000", nil)
 	if status != http.StatusForbidden {
 		t.Fatalf("non-loopback settings list status = %d, want 403; body = %s", status, raw)
 	}
 
-	status, raw = doPBRequest(t, mux, http.MethodPost, "/api/collections/services/records", loopback, map[string]any{
+	status, raw = doPBRequest(t, mux, token, http.MethodPost, "/api/collections/services/records", loopback, map[string]any{
 		"name":     "blog",
 		"upstream": "127.0.0.1:8080",
 	})
@@ -283,7 +333,7 @@ func TestLoopbackSuperuserMiddleware(t *testing.T) {
 		t.Errorf("service default enabled = %#v, want true", svc["enabled"])
 	}
 
-	status, raw = doPBRequest(t, mux, http.MethodPost, "/api/collections/services/records", loopback, map[string]any{
+	status, raw = doPBRequest(t, mux, token, http.MethodPost, "/api/collections/services/records", loopback, map[string]any{
 		"name":     "blog",
 		"upstream": "127.0.0.1:8081",
 	})
@@ -305,13 +355,13 @@ func TestLoopbackSuperuserMiddleware(t *testing.T) {
 		t.Errorf("duplicate error missing data.name: %s", raw)
 	}
 
-	status, raw = doPBRequest(t, mux, http.MethodGet, "/api/collections/services/records/missingid", loopback, nil)
+	status, raw = doPBRequest(t, mux, token, http.MethodGet, "/api/collections/services/records/missingid", loopback, nil)
 	if status != http.StatusNotFound || !strings.Contains(string(raw), `"status":404`) {
 		t.Fatalf("missing service status = %d, body = %s", status, raw)
 	}
 
 	psk := strings.Repeat("cd", 32)
-	status, raw = doPBRequest(t, mux, http.MethodPost, "/api/collections/friends/records", loopback, map[string]any{
+	status, raw = doPBRequest(t, mux, token, http.MethodPost, "/api/collections/friends/records", loopback, map[string]any{
 		"alias":       "alice",
 		"peer_public": strings.Repeat("ab", 32),
 		"psk":         psk,
@@ -327,7 +377,7 @@ func TestLoopbackSuperuserMiddleware(t *testing.T) {
 		t.Errorf("superuser friend response missing psk: %s", text)
 	}
 
-	status, raw = doPBRequest(t, mux, http.MethodGet, "/api/collections/friends/records", loopback, nil)
+	status, raw = doPBRequest(t, mux, token, http.MethodGet, "/api/collections/friends/records", loopback, nil)
 	if status != http.StatusOK {
 		t.Fatalf("list friends status = %d, body = %s", status, raw)
 	}
@@ -345,7 +395,7 @@ func TestHomeDiscoveryReflectsStoreChanges(t *testing.T) {
 	if err := installInitialSuperuser(app, nil, ""); err != nil {
 		t.Fatalf("installInitialSuperuser: %v", err)
 	}
-	mux := newLoopbackMux(t, app)
+	mux, token := newTestMux(t, app)
 	homeInfo := newHomeInfoProvider(st)
 	st.OnEvent(func(ev store.Event) error {
 		if ev.Collection == store.CollectionServices || ev.Collection == store.CollectionProfiles {
@@ -393,7 +443,7 @@ func TestHomeDiscoveryReflectsStoreChanges(t *testing.T) {
 	}
 
 	settingIDs := map[string]string{}
-	status, raw := doPBRequest(t, mux, http.MethodGet, "/api/collections/settings/records", loopback, nil)
+	status, raw := doPBRequest(t, mux, token, http.MethodGet, "/api/collections/settings/records", loopback, nil)
 	if status != http.StatusOK {
 		t.Fatalf("list settings status = %d, body = %s", status, raw)
 	}
@@ -410,13 +460,13 @@ func TestHomeDiscoveryReflectsStoreChanges(t *testing.T) {
 		settingIDs[item.Key] = item.ID
 	}
 
-	status, raw = doPBRequest(t, mux, http.MethodPatch, "/api/collections/settings/records/"+settingIDs["name"], loopback, map[string]any{
+	status, raw = doPBRequest(t, mux, token, http.MethodPatch, "/api/collections/settings/records/"+settingIDs["name"], loopback, map[string]any{
 		"value": "alice",
 	})
 	if status != http.StatusOK {
 		t.Fatalf("patch name status = %d, body = %s", status, raw)
 	}
-	status, raw = doPBRequest(t, mux, http.MethodPatch, "/api/collections/settings/records/"+settingIDs["profile"], loopback, map[string]any{
+	status, raw = doPBRequest(t, mux, token, http.MethodPatch, "/api/collections/settings/records/"+settingIDs["profile"], loopback, map[string]any{
 		"value": map[string]string{"title": "Alice", "bio": "hi"},
 	})
 	if status != http.StatusOK {
@@ -440,7 +490,7 @@ func TestHomeDiscoveryReflectsStoreChanges(t *testing.T) {
 
 	createService := func(body map[string]any) {
 		t.Helper()
-		status, raw := doPBRequest(t, mux, http.MethodPost, "/api/collections/services/records", loopback, body)
+		status, raw := doPBRequest(t, mux, token, http.MethodPost, "/api/collections/services/records", loopback, body)
 		if status != http.StatusOK {
 			t.Fatalf("create service %v status = %d, body = %s", body, status, raw)
 		}
@@ -451,7 +501,7 @@ func TestHomeDiscoveryReflectsStoreChanges(t *testing.T) {
 	if err != nil {
 		t.Fatalf("find preset @ service: %v", err)
 	}
-	status, raw = doPBRequest(t, mux, http.MethodPatch, "/api/collections/services/records/"+homeRec.Id, loopback, map[string]any{
+	status, raw = doPBRequest(t, mux, token, http.MethodPatch, "/api/collections/services/records/"+homeRec.Id, loopback, map[string]any{
 		"title":    "主页",
 		"upstream": "127.0.0.1:9000",
 	})
@@ -619,7 +669,6 @@ func TestPairRoutesRegistered(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewRouter: %v", err)
 	}
-	bindLoopbackSuperuser(r, app)
 	registerPairRoutes(r, pair.NewService(st, nil, nil))
 	mux, err := r.BuildMux()
 	if err != nil {
@@ -627,7 +676,7 @@ func TestPairRoutesRegistered(t *testing.T) {
 	}
 
 	const loopback = "127.0.0.1:40000"
-	status, raw := doPBRequest(t, mux, http.MethodPost, "/api/welocal/pair/join", loopback, map[string]any{
+	status, raw := doPBRequest(t, mux, superuserToken(t, app), http.MethodPost, "/api/welocal/pair/join", loopback, map[string]any{
 		"link": "http://bad",
 		"code": "123456",
 	})
@@ -667,15 +716,15 @@ func TestFriendServicesRouteRegistered(t *testing.T) {
 	if err != nil {
 		t.Fatalf("NewRouter: %v", err)
 	}
-	bindLoopbackSuperuser(r, app)
 	registerFriendRoutes(r, friendinfo.NewService(st, doer, func() int { return 7799 }))
 	mux, err := r.BuildMux()
 	if err != nil {
 		t.Fatalf("BuildMux: %v", err)
 	}
+	token := superuserToken(t, app)
 
 	const loopback = "127.0.0.1:40000"
-	status, raw := doPBRequest(t, mux, http.MethodPost, "/api/collections/friends/records", loopback, map[string]any{
+	status, raw := doPBRequest(t, mux, token, http.MethodPost, "/api/collections/friends/records", loopback, map[string]any{
 		"alias":       "alice",
 		"peer_public": strings.Repeat("ab", 32),
 		"psk":         strings.Repeat("cd", 32),
@@ -690,7 +739,7 @@ func TestFriendServicesRouteRegistered(t *testing.T) {
 		t.Fatalf("decode friend: %v; body = %s", err, raw)
 	}
 
-	status, raw = doPBRequest(t, mux, http.MethodGet, "/api/welocal/friends/"+created.ID+"/services", loopback, nil)
+	status, raw = doPBRequest(t, mux, token, http.MethodGet, "/api/welocal/friends/"+created.ID+"/services", loopback, nil)
 	if status != http.StatusOK {
 		t.Fatalf("friend services status = %d, body = %s", status, raw)
 	}
@@ -712,7 +761,7 @@ func TestFriendServicesRouteRegistered(t *testing.T) {
 		t.Fatalf("unexpected tunnel request: %#v", doer.req)
 	}
 
-	status, raw = doPBRequest(t, mux, http.MethodGet, "/api/welocal/friends/missing/services", loopback, nil)
+	status, raw = doPBRequest(t, mux, token, http.MethodGet, "/api/welocal/friends/missing/services", loopback, nil)
 	if status != http.StatusNotFound || !strings.Contains(string(raw), `"status":404`) {
 		t.Fatalf("missing friend status = %d, body = %s", status, raw)
 	}
@@ -728,10 +777,10 @@ func TestServiceCaddyfileValidatedBeforeSave(t *testing.T) {
 		t.Fatalf("installInitialSuperuser: %v", err)
 	}
 	st.SetServiceConfigValidator(newServiceConfigValidator(caddyfile, func() int { return 7799 }))
-	mux := newLoopbackMux(t, app)
+	mux, token := newTestMux(t, app)
 
 	const loopback = "127.0.0.1:40000"
-	status, raw := doPBRequest(t, mux, http.MethodPost, "/api/collections/services/records", loopback, map[string]any{
+	status, raw := doPBRequest(t, mux, token, http.MethodPost, "/api/collections/services/records", loopback, map[string]any{
 		"name":      "bad-config",
 		"caddyfile": "not_a_real_directive foo",
 	})
@@ -747,12 +796,12 @@ func TestServiceCaddyfileValidatedBeforeSave(t *testing.T) {
 	if _, ok := pbErr.Data["caddyfile"]; !ok {
 		t.Fatalf("validation error missing data.caddyfile: %s", raw)
 	}
-	status, raw = doPBRequest(t, mux, http.MethodGet, "/api/collections/services/records", loopback, nil)
+	status, raw = doPBRequest(t, mux, token, http.MethodGet, "/api/collections/services/records", loopback, nil)
 	if status != http.StatusOK || !strings.Contains(string(raw), `"totalItems":1`) || strings.Contains(string(raw), `"bad-config"`) {
 		t.Fatalf("invalid service should not be saved: status = %d, body = %s", status, raw)
 	}
 
-	status, raw = doPBRequest(t, mux, http.MethodPost, "/api/collections/services/records", loopback, map[string]any{
+	status, raw = doPBRequest(t, mux, token, http.MethodPost, "/api/collections/services/records", loopback, map[string]any{
 		"name":      "good-config",
 		"caddyfile": `respond "ok"`,
 	})
@@ -765,7 +814,7 @@ func TestServiceCaddyfileValidatedBeforeSave(t *testing.T) {
 	if err := json.Unmarshal(raw, &created); err != nil || created.ID == "" {
 		t.Fatalf("decode created service: %v; body = %s", err, raw)
 	}
-	status, raw = doPBRequest(t, mux, http.MethodPatch, "/api/collections/services/records/"+created.ID, loopback, map[string]any{
+	status, raw = doPBRequest(t, mux, token, http.MethodPatch, "/api/collections/services/records/"+created.ID, loopback, map[string]any{
 		"caddyfile": `bad_directive "nope"`,
 	})
 	if status != http.StatusBadRequest || !strings.Contains(string(raw), `"caddyfile"`) {

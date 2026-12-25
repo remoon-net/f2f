@@ -14,5 +14,5 @@ func loadMobileEntries(st *store.Store, port int) ([]mobileui.Entry, error) {
 	if err != nil {
 		return nil, err
 	}
-	return mobileui.BuildEntries(friends, services, port), nil
+	return mobileui.BuildEntries(friends, services, port, adminLaunchURL(st.App(), port)), nil
 }

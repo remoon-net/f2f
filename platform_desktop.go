@@ -84,7 +84,7 @@ func setupPlatformUI(st *store.Store, settings *appSettings, service *localServi
 
 		openAdmin := func() {
 			go func() {
-				if err := mygo.Shell.OpenExternal(adminURL(settings.Port())); err != nil {
+				if err := mygo.Shell.OpenExternal(adminLaunchURL(st.App(), settings.Port())); err != nil {
 					log.Printf("打开管理页失败: %v", err)
 				}
 			}()

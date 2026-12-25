@@ -37,7 +37,7 @@ func TestViewShowsEntriesAndOpensURL(t *testing.T) {
 		{Name: "blog", Title: "博客", Enabled: true},
 	}
 	model := NewModel(func() ([]Entry, error) {
-		return BuildEntries(friends, services, 7799), nil
+		return BuildEntries(friends, services, 7799, ""), nil
 	}, Settings{})
 	tt := ui.NewTester(View(model), 360, 640)
 	defer tt.Close()
@@ -69,7 +69,7 @@ func TestViewShowsEntriesAndOpensURL(t *testing.T) {
 
 func TestViewEmptyState(t *testing.T) {
 	model := NewModel(func() ([]Entry, error) {
-		return BuildEntries(nil, nil, 7799), nil
+		return BuildEntries(nil, nil, 7799, ""), nil
 	}, Settings{})
 	tt := ui.NewTester(View(model), 360, 640)
 	defer tt.Close()
@@ -86,7 +86,7 @@ func TestViewErrorAndRetry(t *testing.T) {
 		if fail {
 			return nil, errors.New("store unavailable")
 		}
-		return BuildEntries(nil, nil, 7799), nil
+		return BuildEntries(nil, nil, 7799, ""), nil
 	}, Settings{})
 	tt := ui.NewTester(View(model), 360, 640)
 	defer tt.Close()
@@ -106,7 +106,7 @@ func TestViewSettingsSavesPort(t *testing.T) {
 	port := 7799
 	saved := 0
 	model := NewModel(func() ([]Entry, error) {
-		return BuildEntries(nil, nil, port), nil
+		return BuildEntries(nil, nil, port, ""), nil
 	}, Settings{
 		GetPort: func() int { return port },
 		SetPort: func(p int) error {
@@ -164,7 +164,7 @@ func TestViewSettingsSavesPort(t *testing.T) {
 func TestViewSettingsTogglesService(t *testing.T) {
 	running := false
 	model := NewModel(func() ([]Entry, error) {
-		return BuildEntries(nil, nil, 7799), nil
+		return BuildEntries(nil, nil, 7799, ""), nil
 	}, Settings{
 		GetPort:        func() int { return 7799 },
 		SetPort:        func(int) error { return nil },
@@ -205,7 +205,7 @@ func TestViewSettingsTogglesService(t *testing.T) {
 func TestViewSettingsAutoStartCheckbox(t *testing.T) {
 	autoStart := true
 	model := NewModel(func() ([]Entry, error) {
-		return BuildEntries(nil, nil, 7799), nil
+		return BuildEntries(nil, nil, 7799, ""), nil
 	}, Settings{
 		GetPort:      func() int { return 7799 },
 		SetPort:      func(int) error { return nil },
@@ -243,7 +243,7 @@ func TestViewKeepAliveGuide(t *testing.T) {
 	ignored := false
 	batteryOpened, autoStartOpened := 0, 0
 	model := NewModel(func() ([]Entry, error) {
-		return BuildEntries(nil, nil, 7799), nil
+		return BuildEntries(nil, nil, 7799, ""), nil
 	}, Settings{
 		KeepAliveIgnored: func() bool { return ignored },
 		OpenBatterySettings: func() bool {
@@ -284,7 +284,7 @@ func TestViewKeepAliveGuide(t *testing.T) {
 func TestViewRefreshReloads(t *testing.T) {
 	var friends []store.Friend
 	model := NewModel(func() ([]Entry, error) {
-		return BuildEntries(friends, nil, 7799), nil
+		return BuildEntries(friends, nil, 7799, ""), nil
 	}, Settings{})
 	tt := ui.NewTester(View(model), 360, 640)
 	defer tt.Close()

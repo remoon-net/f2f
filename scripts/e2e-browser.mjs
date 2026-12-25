@@ -465,14 +465,22 @@ async function main() {
         (
           await httpRequest({
             port: hostPort,
-            path: '/api/collections/settings/records',
+            path: '/api/health',
             headers: { Host: adminHost },
             timeoutMs: 2000,
           })
         ).status === 200,
       { timeoutMs: 20000, describe: 'we-local API' }
     );
-    const adminHeaders = { Host: adminHost };
+    const adminAuth = await apiJSON(hostPort, '/api/collections/_superusers/auth-with-password', {
+      method: 'POST',
+      headers: { Host: adminHost },
+      body: { identity: 'admin@we-net.localhost', password: 'admin@we-net.localhost' },
+    });
+    if (adminAuth.status !== 200) {
+      throw new Error(`we-local superuser auth failed: ${adminAuth.text}`);
+    }
+    const adminHeaders = { Host: adminHost, Authorization: adminAuth.data.token };
     log('we-local 已启动');
 
     // 设置本机名称

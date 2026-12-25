@@ -30,6 +30,48 @@ const LINKERS_URL = '/api/collections/linkers/records';
 const PROFILES_URL = '/api/collections/profiles/records';
 const SETTINGS_URL = '/api/collections/settings/records';
 const PAIR_JOIN_URL = '/api/welocal/pair/join';
+const ADMIN_TOKEN_STORAGE_KEY = 'we-local.adminToken';
+
+let adminToken: string | null = null;
+
+function loadAdminToken(): string {
+	if (adminToken !== null) {
+		return adminToken;
+	}
+	if (typeof window === 'undefined') {
+		adminToken = '';
+		return adminToken;
+	}
+	let token = '';
+	const hash = window.location.hash.replace(/^#/, '');
+	if (hash) {
+		const params = new URLSearchParams(hash);
+		const fromHash = params.get('token');
+		if (fromHash) {
+			token = fromHash;
+			params.delete('token');
+			const rest = params.toString();
+			const url = `${window.location.pathname}${window.location.search}${rest ? `#${rest}` : ''}`;
+			window.history.replaceState(window.history.state, '', url);
+		}
+	}
+	if (!token) {
+		try {
+			token = window.sessionStorage.getItem(ADMIN_TOKEN_STORAGE_KEY) ?? '';
+		} catch {
+			token = '';
+		}
+	}
+	if (token) {
+		try {
+			window.sessionStorage.setItem(ADMIN_TOKEN_STORAGE_KEY, token);
+		} catch {
+			// ignore storage failures in restricted browsers
+		}
+	}
+	adminToken = token;
+	return adminToken;
+}
 
 export class ApiError extends Error {
 	readonly status: number;
@@ -83,6 +125,10 @@ async function request<T>(
 	fetcher: FetchLike = fetch
 ): Promise<T> {
 	const headers: Record<string, string> = { Accept: 'application/json' };
+	const token = loadAdminToken();
+	if (token) {
+		headers.Authorization = token;
+	}
 	if (body !== undefined) {
 		headers['Content-Type'] = 'application/json';
 	}

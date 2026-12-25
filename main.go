@@ -12,7 +12,7 @@ import (
 	"log"
 	"net"
 	"net/http"
-	"net/netip"
+	"net/url"
 	"os"
 	"os/signal"
 	"path"
@@ -23,7 +23,6 @@ import (
 
 	"ganigeorgiev.com/pocketbase/pocketbase"
 	"ganigeorgiev.com/pocketbase/pocketbase/core"
-	"ganigeorgiev.com/pocketbase/pocketbase/tools/hook"
 	"ganigeorgiev.com/pocketbase/pocketbase/tools/router"
 	"github.com/egoist/mygo"
 
@@ -41,6 +40,7 @@ import (
 const (
 	initialSuperuserEmail    = "admin@we-net.localhost"
 	initialSuperuserPassword = "admin@we-net.localhost"
+	adminTokenTTL            = 24 * time.Hour
 )
 
 func adminHostPort(port int) string {
@@ -49,6 +49,30 @@ func adminHostPort(port int) string {
 
 func adminURL(port int) string {
 	return "http://" + adminHostPort(port)
+}
+
+func adminURLWithToken(port int, token string) string {
+	if token == "" {
+		return adminURL(port)
+	}
+	return adminURL(port) + "/#token=" + url.QueryEscape(token)
+}
+
+func adminLaunchURL(app core.App, port int) string {
+	token, err := adminToken(app)
+	if err != nil {
+		log.Printf("生成管理页登录令牌失败: %v", err)
+		return adminURL(port)
+	}
+	return adminURLWithToken(port, token)
+}
+
+func adminToken(app core.App) (string, error) {
+	rec, err := findInitialSuperuser(app)
+	if err != nil {
+		return "", err
+	}
+	return rec.NewStaticAuthToken(adminTokenTTL)
 }
 
 //go:embed Caddyfile
@@ -538,7 +562,6 @@ func startPocketBase(pb *pocketbase.PocketBase, pairSvc *pair.Service, friendSvc
 		e.Server.Addr = adminHostPort(port)
 		e.Listener = newMemListener()
 		e.InstallerFunc = installInitialSuperuser
-		bindLoopbackSuperuser(e.Router, e.App)
 		registerPairRoutes(e.Router, pairSvc)
 		registerFriendRoutes(e.Router, friendSvc)
 		if err := e.Next(); err != nil {
@@ -659,34 +682,6 @@ func findInitialSuperuser(app core.App) (*core.Record, error) {
 		}
 	}
 	return nil, sql.ErrNoRows
-}
-
-// bindLoopbackSuperuser makes local requests act as the initial superuser so
-// the built-in collection API rules can be used without a token.
-func bindLoopbackSuperuser(r *router.Router[*core.RequestEvent], app core.App) {
-	r.Bind(&hook.Handler[*core.RequestEvent]{
-		Id: "welocalLoopbackSuperuser",
-		Func: func(e *core.RequestEvent) error {
-			if e.Auth == nil && isLoopbackRemote(e.Request) {
-				su, err := findInitialSuperuser(app)
-				if err != nil && !errors.Is(err, sql.ErrNoRows) {
-					app.Logger().Warn("查询初始 superuser 失败", "error", err)
-				} else if su != nil {
-					e.Auth = su
-				}
-			}
-			return e.Next()
-		},
-	})
-}
-
-func isLoopbackRemote(r *http.Request) bool {
-	host := r.RemoteAddr
-	if h, _, err := net.SplitHostPort(host); err == nil {
-		host = h
-	}
-	ip, err := netip.ParseAddr(host)
-	return err == nil && ip.IsLoopback()
 }
 
 func newWebHandler() (http.Handler, error) {

@@ -62,13 +62,16 @@ func VisibleServices(services []store.Service) []store.Service {
 // BuildEntries turns store records into the mobile entry list: local
 // management links first, then enabled friends' homepages and enabled
 // services. port is the local service port; invalid values fall back to
-// the default port.
-func BuildEntries(friends []store.Friend, services []store.Service, port int) []Entry {
+// the default port. adminURL overrides the management link when non-empty.
+func BuildEntries(friends []store.Friend, services []store.Service, port int, adminURL string) []Entry {
 	if userprefs.ValidatePort(port) != nil {
 		port = userprefs.DefaultPort
 	}
+	if adminURL == "" {
+		adminURL = fmt.Sprintf("http://we-net.localhost:%d", port)
+	}
 	entries := []Entry{
-		{Key: "admin", Kind: KindAdmin, Title: "管理页", Subtitle: "we-net.localhost", URL: fmt.Sprintf("http://we-net.localhost:%d", port)},
+		{Key: "admin", Kind: KindAdmin, Title: "管理页", Subtitle: "we-net.localhost", URL: adminURL},
 		{Key: "home", Kind: KindHome, Title: "我的主页", Subtitle: "we.localhost", URL: fmt.Sprintf("http://we.localhost:%d", port)},
 	}
 	for _, f := range VisibleFriends(friends) {
