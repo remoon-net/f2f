@@ -14,7 +14,7 @@ depends:
 deb:
   compression: xz
 contents:
-  - src: dist/linux-amd64/we-local-headless
+  - src: dist/linux-headless-amd64/we-local-headless
     dst: /usr/bin/we-local-headless
     file_info:
       mode: 0755

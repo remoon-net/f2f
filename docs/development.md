@@ -75,7 +75,7 @@ make android-universal
 产物分别位于：
 
 - `dist/linux-amd64/we-local_<version>_amd64.deb`（桌面版）
-- `dist/linux-amd64/we-local-headless_<version>_amd64.deb`（无界面服务器版，不依赖 GTK/显示服务器）
+- `dist/linux-headless-amd64/we-local-headless_<version>_amd64.deb`（无界面服务器版，不依赖 GTK/显示服务器）
 - `dist/windows-amd64/we-local-setup-<version>-amd64.exe`
 - `dist/android/we-local-<version>-arm64-v8a.apk`、`-armeabi-v7a.apk`、`-x86_64.apk`（按 ABI 拆分，`make android` 默认产物）
 - `dist/android/we-local-<version>.apk`（通用 APK）与 `.aab`（单独运行 `make android-universal` 时生成）
