@@ -86,7 +86,6 @@ type Coordinator struct {
 
 	internalServices map[string]http.Handler
 
-	disconnectedFriends   map[string]bool
 	forceReconnectFriends map[string]bool
 	disconnectedLinkers   map[string]bool
 	forceReconnectLinkers map[string]bool
@@ -132,7 +131,6 @@ func newCoordinator(n SDKNode, st ConfigStore, forwarder *ServiceForwarder) *Coo
 		appliedPeers:          make(map[string]sdk.PeerConfig),
 		internalServices:      make(map[string]http.Handler),
 		appliedLinks:          make(map[string]struct{}),
-		disconnectedFriends:   make(map[string]bool),
 		forceReconnectFriends: make(map[string]bool),
 		disconnectedLinkers:   make(map[string]bool),
 		forceReconnectLinkers: make(map[string]bool),
@@ -159,12 +157,7 @@ func (c *Coordinator) HandleEvent(ev store.Event) error {
 	c.mu.Lock()
 	switch ev.Collection {
 	case store.CollectionFriends:
-		switch ev.Action {
-		case store.ActionDisconnect:
-			c.disconnectedFriends[ev.RecordID] = true
-			delete(c.forceReconnectFriends, ev.RecordID)
-		case store.ActionReconnect:
-			delete(c.disconnectedFriends, ev.RecordID)
+		if ev.Action == store.ActionReconnect {
 			c.forceReconnectFriends[ev.RecordID] = true
 		}
 	case store.CollectionLinkers:
@@ -371,11 +364,6 @@ func (c *Coordinator) syncPeersLocked(profiles []store.PolicyProfile) error {
 	for _, f := range friends {
 		existingIDs[f.ID] = struct{}{}
 		if !f.Enabled {
-			delete(c.disconnectedFriends, f.ID)
-			delete(c.forceReconnectFriends, f.ID)
-			continue
-		}
-		if c.disconnectedFriends[f.ID] {
 			delete(c.forceReconnectFriends, f.ID)
 			continue
 		}
@@ -398,11 +386,6 @@ func (c *Coordinator) syncPeersLocked(profiles []store.PolicyProfile) error {
 		desired[f.Alias] = cfg
 		peerAccess[ip] = allowed
 		peerProfiles[ip] = effectiveProfileID
-	}
-	for id := range c.disconnectedFriends {
-		if _, ok := existingIDs[id]; !ok {
-			delete(c.disconnectedFriends, id)
-		}
 	}
 	for id := range c.forceReconnectFriends {
 		if _, ok := existingIDs[id]; !ok {

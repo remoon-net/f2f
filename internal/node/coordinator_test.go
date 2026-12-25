@@ -398,6 +398,7 @@ func TestCoordinatorActions(t *testing.T) {
 	}
 
 	fn.reset()
+	fs.friends[0].Enabled = false
 	if err := c.HandleEvent(store.Event{Collection: store.CollectionFriends, RecordID: "f-alice", Action: store.ActionDisconnect}); err != nil {
 		t.Fatalf("disconnect friend: %v", err)
 	}
@@ -417,11 +418,21 @@ func TestCoordinatorActions(t *testing.T) {
 
 	fn.reset()
 	if err := c.HandleEvent(store.Event{Collection: store.CollectionFriends, RecordID: "f-alice", Action: store.ActionReconnect}); err != nil {
-		t.Fatalf("reconnect friend: %v", err)
+		t.Fatalf("reconnect disabled friend: %v", err)
+	}
+	adds, _, removed, _, _ = fn.snapshot()
+	if len(adds) != 0 || len(removed) != 0 {
+		t.Fatalf("reconnect should not revive disabled friend: adds=%v removed=%v", adds, removed)
+	}
+
+	fn.reset()
+	fs.friends[0].Enabled = true
+	if err := c.Sync(); err != nil {
+		t.Fatalf("Sync after enable: %v", err)
 	}
 	adds, _, _, _, _ = fn.snapshot()
 	if len(adds) != 1 || adds[0].Name != "alice" {
-		t.Fatalf("reconnect adds = %v", adds)
+		t.Fatalf("enabled friend adds = %v", adds)
 	}
 
 	// Reconnect on an active friend rebuilds it (remove then add).

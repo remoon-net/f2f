@@ -128,6 +128,9 @@ func (s *Store) handleUpdateRequest(e *core.RecordRequestEvent) error {
 	e.Record.Set("do_action", "")
 	collection := e.Collection.Name
 	recordID := e.Record.Id
+	if collection == friendsCollection && action == actionDisconnect {
+		e.Record.Set("enabled", false)
+	}
 	if err := s.runAction(collection, action, recordID); err != nil {
 		return err
 	}

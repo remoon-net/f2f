@@ -285,6 +285,9 @@ func TestCoordinatorStoreIntegration(t *testing.T) {
 	if storedFriend.GetString("do_action") != "" {
 		t.Errorf("stored friend do_action = %q, want empty", storedFriend.GetString("do_action"))
 	}
+	if storedFriend.GetBool("enabled") {
+		t.Error("stored friend enabled after disconnect = true, want false")
+	}
 
 	fn.reset()
 	status, raw = doAPI(t, mux, token, http.MethodDelete, "/api/collections/linkers/records/"+linkerID, nil)

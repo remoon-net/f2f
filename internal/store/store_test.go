@@ -538,6 +538,27 @@ func TestFriendsAPIAndHooks(t *testing.T) {
 	}
 
 	status, raw = env.do(t, http.MethodPatch, "/api/collections/friends/records/"+bobID, map[string]any{
+		"do_action": "disconnect",
+	})
+	if status != http.StatusOK {
+		t.Fatalf("patch disconnect status = %d, body = %s", status, raw)
+	}
+	disconnected := decodeMap(t, raw)
+	if action, _ := disconnected["do_action"].(string); action != "" {
+		t.Errorf("disconnect response do_action = %q, want empty", action)
+	}
+	if disconnected["enabled"] != false {
+		t.Errorf("disconnect response enabled = %#v, want false", disconnected["enabled"])
+	}
+	bobRec, err = env.app.FindRecordById(friendsCollection, bobID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bobRec.GetString("do_action") != "" || bobRec.GetBool("enabled") {
+		t.Errorf("stored bob after disconnect do_action=%q enabled=%v, want empty/false", bobRec.GetString("do_action"), bobRec.GetBool("enabled"))
+	}
+
+	status, raw = env.do(t, http.MethodPatch, "/api/collections/friends/records/"+bobID, map[string]any{
 		"do_action": "bogus",
 	})
 	assertValidationField(t, status, raw, "do_action")

@@ -212,6 +212,9 @@ func TestDualInstanceTunnelInterop(t *testing.T) {
 	if action, _ := disconnected["do_action"].(string); action != "" {
 		t.Errorf("disconnect response do_action = %q, want empty", action)
 	}
+	if enabled, _ := disconnected["enabled"].(bool); enabled {
+		t.Errorf("disconnect response enabled = %v, want false", disconnected["enabled"])
+	}
 	deadline := time.Now().Add(5 * time.Second)
 	for {
 		ctx, cancel := context.WithTimeout(context.Background(), 300*time.Millisecond)
@@ -227,6 +230,20 @@ func TestDualInstanceTunnelInterop(t *testing.T) {
 		time.Sleep(30 * time.Millisecond)
 	}
 
+	enabledResp := patch(muxA, tokenA, "/api/collections/friends/records/"+aFriendID, map[string]any{
+		"enabled": true,
+	})
+	var reenabled map[string]any
+	if err := json.Unmarshal(enabledResp, &reenabled); err != nil {
+		t.Fatal(err)
+	}
+	if enabled, _ := reenabled["enabled"].(bool); !enabled {
+		t.Errorf("re-enable response enabled = %v, want true", reenabled["enabled"])
+	}
+	if body := doGet(nodeA, "home.b.we.localhost", "/again", http.StatusOK); body != "B|we.localhost|/again" {
+		t.Errorf("A->B home after re-enable body = %q", body)
+	}
+
 	reconnectResp := patch(muxA, tokenA, "/api/collections/friends/records/"+aFriendID, map[string]any{
 		"do_action": "reconnect",
 	})
@@ -237,7 +254,7 @@ func TestDualInstanceTunnelInterop(t *testing.T) {
 	if action, _ := reconnected["do_action"].(string); action != "" {
 		t.Errorf("reconnect response do_action = %q, want empty", action)
 	}
-	if body := doGet(nodeA, "home.b.we.localhost", "/again", http.StatusOK); body != "B|we.localhost|/again" {
+	if body := doGet(nodeA, "home.b.we.localhost", "/reconnected", http.StatusOK); body != "B|we.localhost|/reconnected" {
 		t.Errorf("A->B home after reconnect body = %q", body)
 	}
 }

@@ -188,7 +188,7 @@ we-local 的桌面 GUI 前端：Go 单程序。内嵌 Caddy 作唯一路由前�
   - `on_demand`（bool，默认 true）：按需连接，仅访问时拨号，空闲 120s 自动断开且不后台重连
   - `enabled`（默认 true）
   - `identity_private` 与 `psk` 字段 `hidden`：非 superuser 响应不返回；本地 loopback 自动 superuser（含 Admin UI）可见可写，不做额外隐藏
-  - `do_action`（select，可选，枚举 `reconnect`/`disconnect`）：执行类操作入口，见「do_action 机制」；阶段 2 生效
+  - `do_action`（select，可选，枚举 `reconnect`/`disconnect`）：执行类操作入口，见「do_action 机制」；`disconnect` 同时将 `enabled` 置为 `false`（断开即禁用）；阶段 2 生效
 - `services`（我暴露的服务）
   - `name`（唯一，`^(@|[a-z0-9-]{1,32})$`，对应 `<service>.we-net.localhost`；特殊名 `@` 表示主页服务，迁移默认预置；`upstream`/`caddyfile` 均为空时使用内置主页，否则反代其 upstream 或执行其 Caddyfile 配置作为 `we.localhost` 主页）
   - `title` / `description`
@@ -234,7 +234,7 @@ DELETE /api/collections/linkers/records/{id}
   - `settings.stun_urls` → `relay.DirectConfig.STUN`（经 `sdk.SetDeviceOptions` 及节点默认 direct 生效）
   - `friends`：`enabled=true` → `sdk.PeerConfig{Name: alias, IP: 稳定唯一 loopback IP, Dial: tunnel.DialConfig{Identity: {Private, Public}, PeerPublic, PSK, PairingCode}, WhipURLs: whip_urls, Direct: {STUN: stun_urls, Policy: profile.direct_policy}, OnDemand: friend.on_demand}`（hex 字段解码为字节；`psk` 为空则不设；`profile` 为空或缺失回落默认 profile，默认 profile 的 `direct_policy` 映射 `relay.Policy`，空值按 `auto`；`enabled=false` 不加载并移除；`profiles` 集合变更同样触发同步；好友 `on_demand=true` 时仅在访问好友时拨号，会话 `IdleTimeout=120s`，空闲 120s 后自动断开且不后台重连，再次访问时重新按需连接；`on_demand=false` 时恢复常驻自动重连）
   - `linkers`：`disabled=false` → `sdk.SetLinkURLs`；`status` 写配置态（`connecting` / `stopped` / `disabled`；sdk 不暴露实时连接状态，阶段 2 不做实时回写）
-  - `do_action`：`reconnect` 重建对应连接；`disconnect` 断开/移除对应连接；`services` 的 `reload` 重建路由并热重载；保存后字段清空
+  - `do_action`：`reconnect` 重建对应连接（仅启用中的好友/未禁用的 linker 会被重新加载）；`disconnect` 断开/移除对应连接（friends 同时保存 `enabled=false`，即断开即禁用）；`services` 的 `reload` 重建路由并热重载；保存后字段清空
 - Caddy 路由生成（Caddyfile 唯一配置中心，变更走 `caddy.Load`）：
   - 启用 `<name>` → `http://<name>.we-net.localhost:7799`：`caddyfile` 为空时默认 `route { reverse_proxy <upstream> }`；填写 `caddyfile` 时将该声明原样缩进放入站点块（不再生成默认 `reverse_proxy`）
   - 启用 `@` → `http://we.localhost:7799` 主页：`upstream`/`caddyfile` 都为空时保持内置 `welocal_home`；否则 `caddyfile` 为空时默认反代其 upstream，填写时使用其 `caddyfile` 声明，均保留 `/.well-known/we-local.json` 由 `welocal_home` 优先处理；未启用 `@` 时主页由 `welocal_home` 提供
