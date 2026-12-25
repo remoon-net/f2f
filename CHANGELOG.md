@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.5.2] - 2026-12-25
+
+- 添加: 独立 `we-local-headless` deb 安装包（不依赖 GTK，内置默认不启用的 `we-local-headless.service`），移除桌面 deb 的 systemd 注入脚本
+- 添加: `/api/welocal/version` 版本接口，管理面板侧边栏底部展示源码入口与版本号，设置页新增「关于」卡片
+- 变更: 默认 Android 构建只输出 `arm64-v8a` / `armeabi-v7a` / `x86_64` 拆分 APK，通用 APK/AAB 改为单独运行 `make android-universal`
+- 变更: 安装包版本改由 `VERSION` 环境变量传入，Makefile 默认 `0.5.2`；headless deb 使用 `go tool nfpm` 构建
+- 修复: 切换到桌面宽度时自动关闭移动端导航抽屉，恢复页面滚动并允许侧边栏独立滚动
+
 ## [0.5.1] - 2026-12-25
 
 - 添加: 管理面板路由拆分为 `(admin)` / `(guest)` 分组，新增 `/login/` 登录页；支持从 GUI 打开管理页时附带 superuser token 自动登录
