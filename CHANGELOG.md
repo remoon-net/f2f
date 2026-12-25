@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.5.1] - 2026-12-25
+
+- 添加: 管理面板路由拆分为 `(admin)` / `(guest)` 分组，新增 `/login/` 登录页；支持从 GUI 打开管理页时附带 superuser token 自动登录
+- 添加: 管理面板与 PocketBase Admin UI 共用 `localStorage` 登录态，可直接进入 `/_/`
+- 添加: 设置页新增「进入 PocketBase」与「退出登录」入口，并将原主页设置改为全局「设置」页
+- 添加: Linux deb 安装包内置默认不启用的 `we-local.service`（`--headless`、DynamicUser、StateDirectory），需手动 `systemctl enable --now we-local`
+- 变更: 移除本地 loopback 请求自动注入 superuser 的中间件，改为显式 superuser 登录鉴权
+- 变更: 登录页默认填入 `admin@we-net.localhost`，打开管理页优先选择该账号
+- 变更: 更新 README 安装包与连接方式说明；补充 GPL-3.0 许可证
+- 修复: 失效或过期 token 自动清理并跳回登录页
+
 ## [0.5.0] - 2026-12-24
 
 - 添加: 管理面板支持中英文界面切换，默认跟随浏览器语言，设置页切换并持久化到 localStorage

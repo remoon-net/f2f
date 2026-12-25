@@ -6,7 +6,7 @@ export default {
   name: release ? "we local" : "we local debug",
   slug: "we-local",
   identifier: "net.remoon.we",
-  version: "0.5.0",
+  version: "0.5.1",
   copyright: "© 2026 ReMoon.net",
   publisher: "ReMoon.net",
   out: "dist",
