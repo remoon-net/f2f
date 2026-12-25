@@ -1,7 +1,7 @@
 PNPM ?= pnpm
 GO ?= go
 NFPM ?= $(GO) tool nfpm
-VERSION ?= 0.5.2
+VERSION ?= 0.5.3
 export VERSION
 
 define android_pass
