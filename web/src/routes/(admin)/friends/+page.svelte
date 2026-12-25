@@ -112,7 +112,7 @@
 		await runFriendTask(friend, async () => {
 			await runFriendAction(friend.id, 'reconnect');
 			notifications.success(
-				t('friends.reconnectToast', {
+				t('friends.resetNodeToast', {
 					alias: friend.alias
 				})
 			);
@@ -233,7 +233,7 @@
 								disabled={busyFriendID !== null || !friend.enabled}
 								onclick={() => void triggerFriendAction(friend)}
 							>
-								{t('friends.reconnect')}
+								{t('friends.resetNode')}
 							</Button>
 							<Button
 								size="sm"
