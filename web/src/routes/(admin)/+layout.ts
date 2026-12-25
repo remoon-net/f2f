@@ -8,14 +8,14 @@ function redirectToLogin(url: URL): never {
 	throw redirect(307, `/login/${redirectParam}`);
 }
 
-export async function load({ url }) {
+export async function load({ url, fetch }) {
 	if (!browser) {
 		return {};
 	}
 	if (!hasAdminToken()) {
 		redirectToLogin(url);
 	}
-	if (!(await ensureAdminAuthRecord())) {
+	if (!(await ensureAdminAuthRecord(fetch))) {
 		redirectToLogin(url);
 	}
 	return {};

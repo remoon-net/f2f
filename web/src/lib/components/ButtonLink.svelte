@@ -10,6 +10,8 @@
 		size = 'md',
 		class: className = '',
 		ariaLabel,
+		target,
+		rel,
 		children
 	}: {
 		href: string;
@@ -17,6 +19,8 @@
 		size?: Size;
 		class?: string;
 		ariaLabel?: string;
+		target?: string;
+		rel?: string;
 		children: Snippet;
 	} = $props();
 
@@ -38,6 +42,8 @@
 
 <a
 	{href}
+	{target}
+	{rel}
 	aria-label={ariaLabel}
 	class="inline-flex items-center justify-center gap-1.5 rounded-lg font-medium transition focus-visible:outline-none focus-visible:ring-2 {variants[
 		variant

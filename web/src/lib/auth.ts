@@ -111,7 +111,7 @@ export function setAdminAuth(token: string, record?: unknown): void {
 	persistAuth(adminAuth);
 }
 
-export async function ensureAdminAuthRecord(): Promise<boolean> {
+export async function ensureAdminAuthRecord(fetcher: typeof fetch = fetch): Promise<boolean> {
 	const auth = loadAdminAuth();
 	if (!auth) {
 		return false;
@@ -120,7 +120,7 @@ export async function ensureAdminAuthRecord(): Promise<boolean> {
 		return true;
 	}
 	try {
-		const response = await fetch('/api/collections/_superusers/auth-refresh', {
+		const response = await fetcher('/api/collections/_superusers/auth-refresh', {
 			method: 'POST',
 			headers: { Accept: 'application/json', Authorization: auth.token }
 		});

@@ -1,10 +1,12 @@
 <script lang="ts">
-	import { invalidate, invalidateAll } from '$app/navigation';
+	import { goto, invalidate, invalidateAll } from '$app/navigation';
 	import { ApiError, errorMessage, updateSettingValue } from '#lib/api.js';
+	import { clearAdminToken } from '#lib/auth.js';
 	import { i18n, setLocale, t, type Locale } from '#lib/i18n.svelte.js';
 	import { notifications } from '#lib/notifications.svelte.js';
 	import type { SiteSettings } from '#lib/types.js';
 	import Button from '#lib/components/Button.svelte';
+	import ButtonLink from '#lib/components/ButtonLink.svelte';
 	import Card from '#lib/components/Card.svelte';
 	import FieldError from '#lib/components/FieldError.svelte';
 	import Input from '#lib/components/Input.svelte';
@@ -184,6 +186,11 @@
 	function hostURL(host: string, path = '/'): string {
 		const port = typeof window === 'undefined' ? '7799' : window.location.port;
 		return `http://${host}${port ? `:${port}` : ''}${path}`;
+	}
+
+	async function logout() {
+		clearAdminToken();
+		await goto('/login/', { replace: true });
 	}
 </script>
 
@@ -411,4 +418,13 @@
 			</div>
 		</div>
 	{/if}
+
+	<Card title={t('settings.accountTitle')} description={t('settings.accountDescription')}>
+		<div class="flex flex-wrap items-center gap-3">
+			<ButtonLink href="/_/" target="_blank" rel="noopener noreferrer">
+				{t('settings.openPocketBase')}
+			</ButtonLink>
+			<Button variant="danger" onclick={logout}>{t('settings.logout')}</Button>
+		</div>
+	</Card>
 </div>
