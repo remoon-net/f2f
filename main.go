@@ -383,20 +383,25 @@ func (p *homeInfoProvider) discoveryServices(profileID string) ([]caddymod.Servi
 		if err != nil {
 			return nil, err
 		}
-		var allowed map[string]struct{}
+		var allowedOrder []string
 		for _, profile := range profiles {
-			if profile.ID != profileID {
+			if profile.ID == profileID {
+				allowedOrder = profile.AllowedServices
+				break
+			}
+		}
+		byName := make(map[string]caddymod.ServiceInfo, len(infos))
+		for _, info := range infos {
+			byName[info.Name] = info
+		}
+		seen := make(map[string]struct{}, len(allowedOrder))
+		filtered := make([]caddymod.ServiceInfo, 0, len(allowedOrder))
+		for _, name := range allowedOrder {
+			if _, dup := seen[name]; dup {
 				continue
 			}
-			allowed = make(map[string]struct{}, len(profile.AllowedServices))
-			for _, name := range profile.AllowedServices {
-				allowed[name] = struct{}{}
-			}
-			break
-		}
-		filtered := make([]caddymod.ServiceInfo, 0, len(infos))
-		for _, info := range infos {
-			if _, ok := allowed[info.Name]; ok {
+			seen[name] = struct{}{}
+			if info, ok := byName[name]; ok {
 				filtered = append(filtered, info)
 			}
 		}

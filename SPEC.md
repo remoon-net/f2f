@@ -63,7 +63,7 @@ we-local 的桌面 GUI 前端：Go 单程序。内嵌 Caddy 作唯一路由前�
 - `friends` 增加单值 relation `profile`（可选，空 = 默认 profile），移除 `friends.direct_policy`；已有好友的 `direct_policy` 取值迁移为对应 profile 关联（`auto` 留空回落默认，`relay_only`/`direct_only` 生成对应 profile）
 - 默认 profile 不可删除、不可取消默认，其他 profile 不可设为默认；被好友引用的 profile 拒绝删除；协调器按 `friend.profile` 解析生效直连策略并在 profile 变更时重建成员 peer
 - 管理面板新增 `/profiles/` 策略方案管理（列表/新增/编辑/删除），好友列表与添加好友改为选择策略方案
-- 阶段 7 补充：`/profiles/` 布局同时加载服务列表，编辑/新增表单支持多选 `allowed_services`，列表展示各方案可访问服务（空显示禁止访问所有服务）
+- 阶段 7 补充：`/profiles/` 布局同时加载服务列表，编辑/新增表单支持多选 `allowed_services`，已允许服务支持拖动/上移下移排序并保存数组顺序，列表展示各方案可访问服务（按数组顺序，空显示禁止访问所有服务）
 
 ### 阶段 7：策略方案服务访问控制（已完成）
 - `profiles` 新增多选 relation `allowed_services`（关联 `services` 记录，`CascadeDelete=false`，删除服务时自动从 profile 中移除）；为空表示该 profile 下好友不能访问任何服务
@@ -152,7 +152,7 @@ we-local 的桌面 GUI 前端：Go 单程序。内嵌 Caddy 作唯一路由前�
     "services": [{"name": "blog", "title": "博客", "description": "…"}]
   }
   ```
-  `services` 按请求好友的 profile `allowed_services` 过滤并按 profile 缓存（本地请求返回全部启用服务）
+  `services` 按请求好友的 profile `allowed_services` 过滤并按该数组顺序返回，按 profile 缓存（本地请求返回全部启用服务，按 `name` 排序）
   服务只给名字、不给绝对 URL（访问者按自己当前 Host 拼，避免别名泄漏）
 - 入站（好友→我）：隧道 → sdk ServeSession 按 service 分发 → 重写 Host 为本机 Caddy 对应 host → Caddy 反代
 
@@ -174,7 +174,7 @@ we-local 的桌面 GUI 前端：Go 单程序。内嵌 Caddy 作唯一路由前�
 - `profiles`（策略方案，阶段 6/7）
   - `name`（text，必填，≤100，唯一）：策略方案名称
   - `direct_policy`（select，可选，枚举 `auto`/`relay_only`/`direct_only`，默认 `auto`）：该方案的直连策略
-  - `allowed_services`（relation 多选，关联 `services`，`CascadeDelete=false`，最多 200 项）：允许该 profile 下好友访问的服务；为空表示不允许访问任何服务；默认 profile 预设 `@` 主页服务；删除服务时自动从该列表移除
+  - `allowed_services`（relation 多选，关联 `services`，`CascadeDelete=false`，最多 200 项）：允许该 profile 下好友访问的服务；为空表示不允许访问任何服务；数组顺序即服务展示顺序（策略方案列表与好友发现接口均按此顺序）；默认 profile 预设 `@` 主页服务；删除服务时自动从该列表移除
   - `is_default`（bool）：默认策略方案标记；初始迁移创建一条（`默认`，`auto`）；默认 profile 不可删除、不可取消默认，其他 profile 不可设为默认
 - `friends`
   - `alias`（唯一，`^[a-z0-9-]{1,32}$`，对应 `<friend>.we.localhost`）
@@ -227,7 +227,7 @@ DELETE /api/collections/linkers/records/{id}
 - 鉴权：Go 中间件（PB `OnServe` 挂到 Router）识别本地 loopback 请求，自动注入首个 superuser 上下文以通过 collection API rules；`InstallFunc` 内创建初始 superuser（`admin@we-net.localhost` / `admin@we-net.localhost`）
 - 好友的 `identity_private` / `psk` 为 `hidden` 字段（非 superuser API 不返回；本地 loopback 自动 superuser 及 Admin UI 可见）；`has_psk` 供面板展示；POST 创建好友时经 PB `OnRecordCreateRequest` hook 服务端生成 per-peer X25519 密钥对（`identity_private` / `identity_public`）
 - 错误响应沿用 PB 默认结构 `{"status","message","data"}`：字段校验失败 400、记录未找到 404、唯一约束冲突 400（PB 行为）
-- `/.well-known/we-local.json`：只返回 `{v, services}`；`enabled=true` 的 services（按 `name` 排序）按请求好友的有效 profile `allowed_services` 过滤（本地请求无 profile 时返回全部启用服务，包含 `@` 主页服务）并按 profile 缓存过滤结果；入站好友请求在访问控制层直接按 peer IP 反查 profile 后响应（不附加额外请求头），services 或 profiles 变更时清空缓存
+- `/.well-known/we-local.json`：只返回 `{v, services}`；`enabled=true` 的 services 按请求好友的有效 profile `allowed_services` 顺序过滤返回（去重，跳过未启用或不存在的服务；本地请求无 profile 时返回全部启用服务，按 `name` 排序，包含 `@` 主页服务）并按 profile 缓存过滤结果；入站好友请求在访问控制层直接按 peer IP 反查 profile 后响应（不附加额外请求头），services 或 profiles 变更时清空缓存
 
 ### 配置生效（阶段 2）
 - sdk 映射：

@@ -41,7 +41,6 @@ func (s *Store) ListProfiles() ([]PolicyProfile, error) {
 				allowed = append(allowed, name)
 			}
 		}
-		sort.Strings(allowed)
 		profiles = append(profiles, PolicyProfile{
 			ID:              rec.Id,
 			Name:            rec.GetString("name"),

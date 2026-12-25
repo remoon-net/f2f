@@ -687,6 +687,47 @@ func TestHomeInfoProviderFiltersAndCachesByProfile(t *testing.T) {
 	}
 }
 
+func TestHomeInfoProviderOrdersServicesByProfile(t *testing.T) {
+	st := &fakeHomeStore{
+		services: []store.Service{
+			{Name: "@", Enabled: true},
+			{Name: "blog", Enabled: true},
+			{Name: "docs", Enabled: true},
+			{Name: "off", Enabled: false},
+		},
+		profiles: []store.PolicyProfile{
+			{ID: "p-ordered", AllowedServices: []string{"docs", "@", "blog", "off", "missing"}},
+		},
+	}
+	provider := newHomeInfoProvider(st)
+
+	info, err := provider.Info("p-ordered")
+	if err != nil {
+		t.Fatalf("Info: %v", err)
+	}
+	names := make([]string, 0, len(info.Services))
+	for _, svc := range info.Services {
+		names = append(names, svc.Name)
+	}
+	if strings.Join(names, ",") != "docs,@,blog" {
+		t.Fatalf("profile services order = %v, want [docs @ blog]", names)
+	}
+
+	rec := httptest.NewRecorder()
+	provider.ServeDiscovery("p-ordered", rec, httptest.NewRequest(http.MethodGet, "/.well-known/we-local.json", nil))
+	var doc discoveryDocument
+	if err := json.Unmarshal(rec.Body.Bytes(), &doc); err != nil {
+		t.Fatalf("decode discovery: %v; body = %s", err, rec.Body.String())
+	}
+	names = names[:0]
+	for _, svc := range doc.Services {
+		names = append(names, svc.Name)
+	}
+	if strings.Join(names, ",") != "docs,@,blog" {
+		t.Fatalf("discovery services order = %v, want [docs @ blog]", names)
+	}
+}
+
 func TestPairRoutesRegistered(t *testing.T) {
 	app := newTestPB(t)
 	st := store.New(app)

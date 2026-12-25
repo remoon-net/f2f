@@ -650,7 +650,7 @@ func TestProfilesAPIAndHooks(t *testing.T) {
 	status, raw = env.do(t, http.MethodPatch, "/api/collections/profiles/records/"+workID, map[string]any{
 		"name":             "仅 WS 中继",
 		"direct_policy":    DirectPolicyDirectOnly,
-		"allowed_services": []string{homeRec.Id, blogID},
+		"allowed_services": []string{blogID, homeRec.Id},
 	})
 	if status != http.StatusOK {
 		t.Fatalf("patch profile status = %d, body = %s", status, raw)
@@ -659,8 +659,22 @@ func TestProfilesAPIAndHooks(t *testing.T) {
 	if updated["name"] != "仅 WS 中继" || updated["direct_policy"] != DirectPolicyDirectOnly {
 		t.Errorf("updated profile = %#v", updated)
 	}
-	if allowed, _ := updated["allowed_services"].([]any); len(allowed) != 2 || allowed[0] != homeRec.Id || allowed[1] != blogID {
+	if allowed, _ := updated["allowed_services"].([]any); len(allowed) != 2 || allowed[0] != blogID || allowed[1] != homeRec.Id {
 		t.Errorf("updated allowed_services = %#v", updated["allowed_services"])
+	}
+	profiles, err := env.st.ListProfiles()
+	if err != nil {
+		t.Fatalf("ListProfiles: %v", err)
+	}
+	var listedProfile *PolicyProfile
+	for i := range profiles {
+		if profiles[i].ID == workID {
+			listedProfile = &profiles[i]
+			break
+		}
+	}
+	if listedProfile == nil || len(listedProfile.AllowedServices) != 2 || listedProfile.AllowedServices[0] != "blog" || listedProfile.AllowedServices[1] != homeServiceName {
+		t.Errorf("ListProfiles allowed_services order = %+v, want [blog @]", listedProfile)
 	}
 
 	status, raw = env.do(t, http.MethodDelete, "/api/collections/services/records/"+blogID, nil)
