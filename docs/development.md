@@ -62,8 +62,10 @@ make linux           # Linux 桌面 deb + headless deb
 make linux-headless  # 仅 Linux headless deb
 make windows         # Windows 安装程序
 
-# Android 签名包：通用 APK/AAB + 按 ABI 拆分的 APK（交互输入密码）
+# Android 签名包：按 ABI 拆分的 APK（交互输入密码）
 make android
+# 可选：通用 APK/AAB
+make android-universal
 ```
 
 `make linux-headless` 通过 `go tool nfpm` 调用 Go 模块内锁定的 nfpm（版本见 `go.mod` 的 `tool` 指令），无需单独安装。
@@ -75,8 +77,8 @@ make android
 - `dist/linux-amd64/we-local_<version>_amd64.deb`（桌面版）
 - `dist/linux-amd64/we-local-headless_<version>_amd64.deb`（无界面服务器版，不依赖 GTK/显示服务器）
 - `dist/windows-amd64/we-local-setup-<version>-amd64.exe`
-- `dist/android/we-local-<version>.apk`（通用 APK）与 `.aab`
-- `dist/android/we-local-<version>-arm64-v8a.apk`、`-armeabi-v7a.apk`、`-x86_64.apk`（按 ABI 拆分）
+- `dist/android/we-local-<version>-arm64-v8a.apk`、`-armeabi-v7a.apk`、`-x86_64.apk`（按 ABI 拆分，`make android` 默认产物）
+- `dist/android/we-local-<version>.apk`（通用 APK）与 `.aab`（单独运行 `make android-universal` 时生成）
 
 ## Android 构建与调试
 

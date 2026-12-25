@@ -102,9 +102,9 @@ linux-headless: web ## 构建 Linux headless deb 安装包
 windows: web ## 构建 Windows 安装程序
 	$(GO) tool mygo build -platform windows/amd64
 
-android: android-clean ## 构建 Android 签名包（通用 APK/AAB + 全部 ABI，交互输入密码）
+android: android-clean ## 构建 Android 签名包（按 ABI 拆分的 APK，交互输入密码）
 	@set -e; $(call android_pass); \
-	MYGO_ANDROID_KEYSTORE_PASSWORD="$$password" $(MAKE) android-universal android-arm64 android-arm android-amd64
+	MYGO_ANDROID_KEYSTORE_PASSWORD="$$password" $(MAKE) android-arm64 android-arm android-amd64
 
 android-clean:
 	@rm -f dist/android/*.apk dist/android/*.aab

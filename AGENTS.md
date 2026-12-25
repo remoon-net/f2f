@@ -22,7 +22,7 @@
 | 类型检查 / 构建 | `go build ./... && pnpm -C web build` |
 | 全量检查（提交前跑这个） | `go test ./... && go build ./... && go vet ./... && pnpm -C web check && pnpm -C web build` |
 | 构建安装包（deb + Windows 安装程序） | `make packages`（单独平台：`make linux` / `make windows`） |
-| 构建 Android 签名包 | `make android`（交互输入 keystore 密码；输出通用 APK/AAB 与 arm64-v8a/armeabi-v7a/x86_64 拆分 APK） |
+| 构建 Android 签名包 | `make android`（交互输入 keystore 密码；输出 arm64-v8a/armeabi-v7a/x86_64 拆分 APK） |
 | Android 开发 | `GOFLAGS=-tags=no_default_driver MYGO_LDFLAGS=-checklinkname=0 go tool mygo dev -platform android` |
 | Android 验证 | 启动 AVD 后 `adb install` 装 APK，`adb forward tcp:17799 tcp:7799` 再 `curl -H 'Host: we-net.localhost:7799' http://127.0.0.1:17799/` |
 | 浏览器端端到端测试 | `node scripts/e2e-browser.mjs`（自动启动临时 salt-linker/we-local/Playwright，测 relay_only、direct_only、auto 双向服务暴露与 100MB 传输） |
