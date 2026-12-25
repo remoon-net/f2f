@@ -1,73 +1,214 @@
+
 # we local
 
-English | [中文](./README.zh.md)
+**English** | [简体中文](./README.zh.md)
 
-**we local** lets you share your personal home page and services running on your own machine with friends, and browse theirs in return. All connections are established through existing friend relationships — direct first, with automatic relay fallback.
+**Your services. Your machine. Your friends.**
+
+A personal network for sharing your homepage and local services with friends. Keep your services running on your own devices, and let the people you trust access them without deploying everything to a public server.
+
+[Website](https://we.remoon.net) · [Download](https://github.com/remoon-net/we/releases) · [Issues](https://github.com/remoon-net/we/issues)
 
 ## Why we local
 
-I want a network where people can communicate freely — not shaped by big tech censorship or platform rules. Rather than handing content to centralized platforms, keep your home page and services in your own hands and share them only with friends you trust: connections are made directly between the two sides, with no third-party server to trust.
+Sharing something running on your own computer shouldn't require publishing it to the entire internet.
 
-## What it does
+You might have a personal blog, a file server, a game server, or a development environment that you'd like to share with a few friends. Traditionally, this means configuring public IP addresses, port forwarding, domains, or deploying your services to a cloud server.
 
-- **Add friends**: generate an invite link or QR code; your friend scans/opens it and enters a 6-digit confirmation code to pair.
-- **Personal home page**: set your avatar, name and bio so friends can open your page directly.
-- **Share local services**: add services running on your machine (blogs, file shares, dev services, etc.) to a list, and friends can reach them via dedicated addresses.
-- **Browse friends**: see friends' home pages and the services they choose to share with you on the home screen.
-- **Desktop and mobile**: the desktop app lives in your system tray; the Android app provides a list of entry points and keeps local services running in the background.
+**we local gives you another option: share services directly with people you trust.**
+
+Each person has their own homepage and services. Friends can discover and access what you choose to share, while your services remain on your own devices.
+
+## Features
+
+### Personal homepages
+
+Give yourself a place on the network. Set your name, avatar, title, and bio. Your friends can visit your homepage through a dedicated local address.
+
+### Friend connections
+
+Invite friends using a link or QR code. They enter a six-digit confirmation code to complete pairing. Each friend relationship has its own identity keys and connection configuration.
+
+### Share local services
+
+Expose services running on your machine, such as:
+
+- Personal websites and blogs
+- File sharing services
+- Game servers
+- Development environments
+- Self-hosted applications
+
+Add a service, specify its local upstream address, and decide which friends can access it.
+
+### Access control with Profiles
+
+Create different access policies for different groups of friends.
+
+Each Profile controls:
+
+- Which services its friends can access
+- Whether connections prefer direct paths, require direct connections, or use relays only
+
+For example, you can let family members access your homepage and photo service, while allowing development partners to access a development environment.
+
+Changes to access policies take effect without requiring friends to pair again.
+
+### Flexible connections
+
+we local supports multiple connection strategies:
+
+- **Auto** — Automatically select between direct and relay connections.
+- **Direct only** — Require a direct peer-to-peer connection.
+- **Relay only** — Use relay connections instead of direct connections.
+
+Connections can also be established on demand. When enabled for a friend, a connection is created when their services are accessed and automatically disconnected after 120 seconds of inactivity. It does not reconnect in the background until needed again.
+
+### Desktop and Android
+
+- **Windows and Linux:** Run in the system tray and manage your network through a local web interface.
+- **Linux Headless:** Run on servers without a desktop environment or graphical dependencies.
+- **Android:** Access your homepage, friends, and shared services from the app. A foreground service helps keep local services available in the background.
+
+## How it works
+
+we local builds a network around your existing friend relationships.
+
+1. **Invite** — Generate an invitation link or QR code.
+2. **Pair** — Your friend enters the six-digit confirmation code.
+3. **Share** — Configure your homepage and the services you want to expose.
+4. **Discover** — Browse your friends' homepages and available services.
+5. **Connect** — Access shared services through encrypted peer connections.
+
+Connections can use direct peer-to-peer paths or relay infrastructure when necessary. Linkers and STUN servers help establish connectivity across different network environments.
+
+we local is not a general-purpose VPN: it does not create a system-wide IP network or route all your device traffic. It focuses on sharing selected services between friends.
 
 ## Installation
 
-Download the package for your platform from the project releases:
+Download the latest release for your platform:
 
 | Platform | Package |
-|---|---|
+| --- | --- |
 | Windows | `we-local-setup-<version>-amd64.exe` |
-| Linux | `we-local_<version>_amd64.deb` |
-| Android | `we-local-<version>-<arch>.apk` (pick `arm64-v8a`, `armeabi-v7a`, or `x86_64` for your device's architecture) |
+| Linux Desktop | `we-local_<version>_amd64.deb` |
+| Linux Headless | `we-local-headless_<version>_amd64.deb` |
+| Android | `we-local-<version>-<arch>.apk` |
+
+[**Download the latest release →**](https://github.com/remoon-net/we/releases)
+
+### Android architectures
+
+Choose the APK matching your device:
+
+- `arm64-v8a`
+- `armeabi-v7a`
+- `x86_64`
+
+### Linux Headless
+
+For servers without a graphical environment, install the dedicated Headless Debian package.
+
+Enable and start the systemd service:
+
+```bash
+sudo systemctl enable --now we-local-headless
+```
+
+The service is not enabled automatically during installation.
 
 ## Getting started
 
-1. Launch **we local**. On desktop a tray icon appears and local services start running in the background; on Android the home screen lists the entries you can open.
-2. Open the admin panel at `http://we-net.localhost:7799/`. On desktop you can simply click the tray icon.
-3. The initial admin account is `admin@we-net.localhost` with password `admin@we-net.localhost`; please change it soon after logging in to the backend (`http://we-net.localhost:7799/_/`).
-4. Fill in your home page details under **Settings**, and add the local services you want to share under **Services**.
-5. Go to **Friends** to generate an invite link for a friend, or open an invite you received to pair.
+1. Install and launch **we local**.
+2. Open the local admin panel at `http://we-net.localhost:7799/`.
+   On desktop, you can also click the system tray icon.
+3. Log in with the initial administrator account:
+   - Email: `admin@we-net.localhost`
+   - Password: `admin@we-net.localhost`
+4. Change the default password immediately after your first login.
+5. Open **Settings** to configure your homepage.
+6. Open **Services** to add the local services you want to share.
+7. Open **Friends** to invite someone or join an invitation.
 
-The bundled local service listens on port `7799` by default; you can change it in the desktop tray / Android settings.
+The local service listens on port `7799` by default. You can change it in the desktop tray menu or Android settings.
 
-## How to access
+## Accessing your network
 
-Once paired, all addresses end with `.localhost` and can be opened directly in your local browser:
+After pairing, you can access homepages and services through local `.localhost` addresses.
 
-| What you want | Address |
-|---|---|
+| Resource | Address |
+| --- | --- |
 | Admin panel | `http://we-net.localhost:7799/` |
-| My home page | `http://we.localhost:7799/` |
-| Services I share | `http://<service-name>.we-net.localhost:7799/` |
-| Friend's home page | `http://<friend-alias>.we.localhost:7799/` |
-| Services a friend shares | `http://<service-name>.<friend-alias>.we.localhost:7799/` |
+| My homepage | `http://we.localhost:7799/` |
+| My shared service | `http://<service-name>.we-net.localhost:7799/` |
+| Friend's homepage | `http://<friend-alias>.we.localhost:7799/` |
+| Friend's shared service | `http://<service-name>.<friend-alias>.we.localhost:7799/` |
 
-## Where data is stored
+These addresses are intended to be opened from a device running we local. Access to a friend's resources is subject to their Profile permissions and service availability.
 
-All configuration and friend information is stored locally in your user directory and is never uploaded to any third party:
+## Privacy and security
 
-- Linux: `~/.config/we-local/pb_data`
-- Windows: the current user's application data directory
-- Android: the app's private data directory
+we local is designed to keep personal services under your control.
+
+- Application configuration and friend records are stored in local application data directories.
+- Each friend relationship has its own identity keys and pre-shared key (PSK).
+- Peer connections use the encrypted transport provided by the we-local SDK.
+- Only enabled services permitted by the friend's Profile are accessible through the tunnel.
+
+Network connectivity may involve signaling, STUN, linkers, and relay infrastructure. Direct connections and relayed connections have different network paths. The infrastructure involved in connection establishment should not be confused with where your application data is stored.
+
+**Important security notes:**
+
+- Change the initial administrator password immediately.
+- Do not expose the administration interface to untrusted networks.
+- Keep port `7799` protected by your firewall. Do not forward it to the public internet without understanding the security implications.
+- Only share services you intend your friends to access.
+
+## Data directory
+
+Application data is stored locally:
+
+| Platform | Location |
+| --- | --- |
+| Linux | `~/.config/we-local/pb_data` |
+| Windows | Current user's application data directory |
+| Android | App's private data directory |
+
+For Linux Headless installations, the packaged systemd service uses `/var/lib/we-local-headless` as its state directory.
 
 ## FAQ
 
-- **A service in a friend's list won't open?** Make sure the friend is online and has enabled that service, and that their profile for you allows access to it.
-- **Android drops the connection a few minutes after going to the background?** Some systems (e.g. Xiaomi HyperOS) freeze background apps. Allow **we local** in the system's autostart settings and set its battery policy to unrestricted.
+**Does we local require a public IP address?**
+
+No. Direct connections may work across NAT through the supported connectivity mechanisms. When direct connectivity is unavailable, relay connections can be used as a fallback.
+
+**Is we local a VPN?**
+
+No. It does not create a system-wide VPN or route all device traffic. It provides access to explicitly shared homepages and services.
+
+**Can I control what each friend can access?**
+
+Yes. Assign friends to different Profiles and configure the services allowed by each Profile.
+
+**Why can't I access a friend's service?**
+
+Check that your friend is online, the service is enabled, and their Profile allows you to access it.
+
+**Why does Android lose connectivity in the background?**
+
+Some Android manufacturers restrict background activity. On devices running Xiaomi HyperOS, for example, allow we local in autostart settings and set its battery policy to unrestricted.
 
 ## Documentation
 
-- Changelog: [CHANGELOG.md](./CHANGELOG.md)
-- Development and build guide (Chinese): [docs/development.md](./docs/development.md)
-- Requirements and acceptance criteria (Chinese): [SPEC.md](./SPEC.md)
-- Development conventions and notes (Chinese): [AGENTS.md](./AGENTS.md)
+- [Changelog](./CHANGELOG.md)
+- [Development Guide](./docs/development.md)
+
+## Contributing
+
+Bug reports, feature requests, and contributions are welcome.
+
+[Open an issue](https://github.com/remoon-net/we/issues).
 
 ## License
 
-GNU General Public License v3.0 — see [LICENSE](./LICENSE).
+[GNU General Public License v3.0](./LICENSE)
