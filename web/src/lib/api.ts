@@ -1,3 +1,4 @@
+import { clearAdminToken, getAdminToken, setAdminToken } from './auth.js';
 import { t } from './i18n.svelte.js';
 import type {
 	FriendInput,
@@ -30,48 +31,7 @@ const LINKERS_URL = '/api/collections/linkers/records';
 const PROFILES_URL = '/api/collections/profiles/records';
 const SETTINGS_URL = '/api/collections/settings/records';
 const PAIR_JOIN_URL = '/api/welocal/pair/join';
-const ADMIN_TOKEN_STORAGE_KEY = 'we-local.adminToken';
-
-let adminToken: string | null = null;
-
-function loadAdminToken(): string {
-	if (adminToken !== null) {
-		return adminToken;
-	}
-	if (typeof window === 'undefined') {
-		adminToken = '';
-		return adminToken;
-	}
-	let token = '';
-	const hash = window.location.hash.replace(/^#/, '');
-	if (hash) {
-		const params = new URLSearchParams(hash);
-		const fromHash = params.get('token');
-		if (fromHash) {
-			token = fromHash;
-			params.delete('token');
-			const rest = params.toString();
-			const url = `${window.location.pathname}${window.location.search}${rest ? `#${rest}` : ''}`;
-			window.history.replaceState(window.history.state, '', url);
-		}
-	}
-	if (!token) {
-		try {
-			token = window.sessionStorage.getItem(ADMIN_TOKEN_STORAGE_KEY) ?? '';
-		} catch {
-			token = '';
-		}
-	}
-	if (token) {
-		try {
-			window.sessionStorage.setItem(ADMIN_TOKEN_STORAGE_KEY, token);
-		} catch {
-			// ignore storage failures in restricted browsers
-		}
-	}
-	adminToken = token;
-	return adminToken;
-}
+const SUPERUSER_AUTH_URL = '/api/collections/_superusers/auth-with-password';
 
 export class ApiError extends Error {
 	readonly status: number;
@@ -116,7 +76,35 @@ export function errorMessage(error: unknown): string {
 	return t('common.requestFailed');
 }
 
+interface AuthPasswordResponse {
+	token: string;
+}
+
+export async function loginAdmin(identity: string, password: string): Promise<void> {
+	const result = await request<AuthPasswordResponse>('POST', SUPERUSER_AUTH_URL, {
+		identity,
+		password
+	});
+	setAdminToken(result.token);
+}
+
 type FetchLike = typeof fetch;
+
+let redirectingToLogin = false;
+
+function handleUnauthorizedToken() {
+	if (typeof window === 'undefined' || redirectingToLogin) {
+		return;
+	}
+	if (window.location.pathname === '/login/') {
+		return;
+	}
+	clearAdminToken();
+	redirectingToLogin = true;
+	const target = `${window.location.pathname}${window.location.search}`;
+	const redirectParam = target === '/' ? '' : `?redirect=${encodeURIComponent(target)}`;
+	window.location.replace(`/login/${redirectParam}`);
+}
 
 async function request<T>(
 	method: string,
@@ -125,7 +113,7 @@ async function request<T>(
 	fetcher: FetchLike = fetch
 ): Promise<T> {
 	const headers: Record<string, string> = { Accept: 'application/json' };
-	const token = loadAdminToken();
+	const token = path === SUPERUSER_AUTH_URL ? '' : getAdminToken();
 	if (token) {
 		headers.Authorization = token;
 	}
@@ -146,6 +134,13 @@ async function request<T>(
 	}
 
 	if (!response.ok) {
+		if (
+			token &&
+			path.startsWith('/api/collections/') &&
+			(response.status === 401 || response.status === 403)
+		) {
+			handleUnauthorizedToken();
+		}
 		let message = t('common.requestStatusFailed', { status: response.status });
 		let data: Record<string, unknown> = {};
 		try {
