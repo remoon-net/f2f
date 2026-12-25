@@ -205,6 +205,36 @@ func TestInstallInitialSuperuser(t *testing.T) {
 	}
 }
 
+func TestFindInitialSuperuserPrefersAdminEmail(t *testing.T) {
+	app := newTestPB(t)
+	col, err := app.FindCachedCollectionByNameOrId(core.CollectionNameSuperusers)
+	if err != nil {
+		t.Fatalf("find superusers collection: %v", err)
+	}
+	createSuperuser := func(email string) *core.Record {
+		t.Helper()
+		rec := core.NewRecord(col)
+		rec.SetEmail(email)
+		rec.SetRandomPassword()
+		if err := app.Save(rec); err != nil {
+			t.Fatalf("create superuser %s: %v", email, err)
+		}
+		return rec
+	}
+
+	legacy := createSuperuser("admin@well-net.localhost")
+	rec, err := findInitialSuperuser(app)
+	if err != nil || rec.Id != legacy.Id {
+		t.Fatalf("fallback superuser = %v, err = %v, want %s", rec, err, legacy.Id)
+	}
+
+	preferred := createSuperuser(initialSuperuserEmail)
+	rec, err = findInitialSuperuser(app)
+	if err != nil || rec.Id != preferred.Id {
+		t.Fatalf("preferred superuser = %v, err = %v, want %s", rec, err, preferred.Id)
+	}
+}
+
 func TestMobileAdminEntryIncludesSuperuserToken(t *testing.T) {
 	app := newTestPB(t)
 	st := store.New(app)
