@@ -1,0 +1,27 @@
+name: we-local-headless
+arch: amd64
+platform: linux
+version: "${VERSION}"
+section: utils
+priority: optional
+maintainer: "shynome <shynome@gmail.com>"
+description: we local 无界面服务端
+vendor: ReMoon.net
+homepage: https://we.remoon.net
+license: GPL-3.0-only
+depends:
+  - ca-certificates
+deb:
+  compression: xz
+contents:
+  - src: dist/linux-amd64/we-local-headless
+    dst: /usr/bin/we-local-headless
+    file_info:
+      mode: 0755
+  - src: packaging/systemd/we-local-headless.service
+    dst: /usr/lib/systemd/system/we-local-headless.service
+    file_info:
+      mode: 0644
+scripts:
+  postinstall: packaging/deb/postinst
+  postremove: packaging/deb/postrm

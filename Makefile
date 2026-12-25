@@ -1,5 +1,8 @@
 PNPM ?= pnpm
 GO ?= go
+NFPM ?= $(GO) tool nfpm
+VERSION ?= 0.5.1
+export VERSION
 
 define android_pass
 password="$$MYGO_ANDROID_KEYSTORE_PASSWORD"; \
@@ -56,7 +59,7 @@ for apk in "$$tmp/$(1)"/android/*.apk; do \
 done
 endef
 
-.PHONY: help install web run test build vet check packages linux windows android android-clean android-universal android-arm64 android-arm android-amd64 dev-android
+.PHONY: help install web run test build vet check packages linux linux-headless windows android android-clean android-universal android-arm64 android-arm android-amd64 dev-android
 
 help: ## 显示可用目标
 	@grep -E '^[a-zA-Z0-9_-]+:.*?## .*$$' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "%-18s %s\n", $$1, $$2}'
@@ -88,9 +91,13 @@ check: ## 全量检查（提交前跑）
 
 packages: linux windows ## 构建 Linux deb 与 Windows 安装程序
 
-linux: web ## 构建 Linux deb 安装包
+linux: linux-headless ## 构建 Linux deb 安装包（桌面 + headless）
 	$(GO) tool mygo build -platform linux/amd64
-	sh scripts/inject-deb-systemd.sh
+
+linux-headless: web ## 构建 Linux headless deb 安装包
+	mkdir -p dist/linux-amd64
+	CGO_ENABLED=0 GOOS=linux GOARCH=amd64 $(GO) build -trimpath -ldflags='-s -w' -o dist/linux-amd64/we-local-headless .
+	$(NFPM) package -f packaging/nfpm-headless.yaml -p deb -t "dist/linux-amd64/we-local-headless_$(VERSION)_amd64.deb"
 
 windows: web ## 构建 Windows 安装程序
 	$(GO) tool mygo build -platform windows/amd64

@@ -1,12 +1,13 @@
 // @ts-nocheck
 const release = !!process.env.MYGO_ANDROID_KEYSTORE_PASSWORD;
+const version = process.env.VERSION || "0.0.0";
 
 export default {
   // 没给签名密码时出 debug 版本：名字带 debug、包名 .debug、用 debug key 签名。
   name: release ? "we local" : "we local debug",
   slug: "we-local",
   identifier: "net.remoon.we",
-  version: "0.5.1",
+  version,
   copyright: "© 2026 ReMoon.net",
   publisher: "ReMoon.net",
   out: "dist",

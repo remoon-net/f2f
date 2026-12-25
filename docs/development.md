@@ -39,21 +39,15 @@ pnpm -C web build && go run .
 ./we-local --headless
 ```
 
-数据保存在 `$XDG_CONFIG_HOME/we-local/pb_data`（默认 `~/.config/we-local/pb_data`，systemd 服务需确保对应目录可写）；端口来自 `$XDG_CONFIG_HOME/we-local/preferences.json`（默认 `7799`），可在其中写入 `{"port": 7799}` 修改。deb 安装包内置 `/usr/lib/systemd/system/we-local.service`，但默认不启用、不启动；需要开机常驻时手动执行 `sudo systemctl enable --now we-local`。手动运行 systemd 示例：
+数据保存在 `$XDG_CONFIG_HOME/we-local/pb_data`（默认 `~/.config/we-local/pb_data`，systemd 服务需确保对应目录可写）；端口来自 `$XDG_CONFIG_HOME/we-local/preferences.json`（默认 `7799`），可在其中写入 `{"port": 7799}` 修改。
 
-```ini
-[Unit]
-Description=we-local
-After=network-online.target
+纯服务器使用单独打包的 `we-local-headless_<version>_amd64.deb`：不依赖 GTK/显示服务器（不走 MyGo 桌面打包），仅包含 headless 二进制 `/usr/bin/we-local-headless` 与 systemd 服务 `/usr/lib/systemd/system/we-local-headless.service`（默认不启用、不启动，状态目录 `/var/lib/we-local-headless`）。手动启用：
 
-[Service]
-Environment=XDG_CONFIG_HOME=/var/lib/we-local
-ExecStart=/usr/local/bin/we-local --headless
-Restart=on-failure
-
-[Install]
-WantedBy=multi-user.target
+```sh
+sudo systemctl enable --now we-local-headless
 ```
+
+桌面 deb 中的 `/usr/bin/we-local --headless` 仍可手动运行；如需 systemd 常驻服务，请使用内置 `we-local-headless.service` 的 `we-local-headless` deb。
 
 ## 构建安装包
 
@@ -64,16 +58,22 @@ WantedBy=multi-user.target
 make packages
 
 # 单独构建
-make linux    # Linux deb 安装包
-make windows  # Windows 安装程序
+make linux           # Linux 桌面 deb + headless deb
+make linux-headless  # 仅 Linux headless deb
+make windows         # Windows 安装程序
 
 # Android 签名包：通用 APK/AAB + 按 ABI 拆分的 APK（交互输入密码）
 make android
 ```
 
+`make linux-headless` 通过 `go tool nfpm` 调用 Go 模块内锁定的 nfpm（版本见 `go.mod` 的 `tool` 指令），无需单独安装。
+
+安装包版本由 `VERSION` 环境变量控制，Makefile 默认 `VERSION=0.5.1`，可覆盖：`VERSION=0.6.0 make packages`。`mygo.config.ts` 读取 `process.env.VERSION`，未设置时（如直接运行 `go tool mygo`）使用 `0.0.0`。
+
 产物分别位于：
 
-- `dist/linux-amd64/we-local_<version>_amd64.deb`
+- `dist/linux-amd64/we-local_<version>_amd64.deb`（桌面版）
+- `dist/linux-amd64/we-local-headless_<version>_amd64.deb`（无界面服务器版，不依赖 GTK/显示服务器）
 - `dist/windows-amd64/we-local-setup-<version>-amd64.exe`
 - `dist/android/we-local-<version>.apk`（通用 APK）与 `.aab`
 - `dist/android/we-local-<version>-arm64-v8a.apk`、`-armeabi-v7a.apk`、`-x86_64.apk`（按 ABI 拆分）

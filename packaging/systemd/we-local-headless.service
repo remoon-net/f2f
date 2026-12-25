@@ -1,0 +1,22 @@
+[Unit]
+Description=we-local headless server
+Documentation=https://we.remoon.net
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+DynamicUser=yes
+StateDirectory=we-local-headless
+StateDirectoryMode=0700
+UMask=0077
+Environment=HOME=/var/lib/we-local-headless
+Environment=XDG_CONFIG_HOME=/var/lib/we-local-headless
+Environment=XDG_DATA_HOME=/var/lib/we-local-headless
+Environment=XDG_CACHE_HOME=/var/lib/we-local-headless
+ExecStart=/usr/bin/we-local-headless --headless
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
