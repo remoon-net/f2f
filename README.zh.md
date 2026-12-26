@@ -23,6 +23,8 @@ we local 是一个让你与朋友分享个人主页和本机服务的私有网�
 
 ### 视频演示
 
+演示了 waydroid 和 linux 桌面如何建立连接, 如何通过策略方案来控制可访问的服务
+
 https://github.com/user-attachments/assets/2ec9acfa-f4fa-45ff-afde-4489fece2978
 
 ### 个人主页

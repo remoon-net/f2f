@@ -21,6 +21,12 @@ Each person has their own homepage and services. Friends can discover and access
 
 ## Features
 
+### Video demo
+
+Demonstrates how Waydroid and the Linux desktop establish a connection, and how access policies control which services are accessible.
+
+https://github.com/user-attachments/assets/2ec9acfa-f4fa-45ff-afde-4489fece2978
+
 ### Personal homepages
 
 Give yourself a place on the network. Set your name, avatar, title, and bio. Your friends can visit your homepage through a dedicated local address.
