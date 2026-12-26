@@ -142,7 +142,6 @@
 
 	onMount(() => {
 		void generateKeypair(false);
-		generatePsk(false);
 	});
 
 	async function copyIdentityPublic() {
@@ -355,6 +354,25 @@
 			</div>
 
 			<div class="space-y-1.5">
+				<label
+					for="friend-peer-public"
+					class="block text-sm font-medium text-slate-800 dark:text-slate-200"
+				>
+					{t('friendNew.peerPublic')} <span class="text-rose-600 dark:text-rose-400">*</span>
+				</label>
+				<Input
+					id="friend-peer-public"
+					bind:value={form.peer_public}
+					placeholder={t('friendNew.peerPublicPlaceholder')}
+					disabled={submitting}
+					invalid={Boolean(fieldErrors.peer_public)}
+					class="font-mono"
+				/>
+				<p class="text-xs text-slate-500">{t('friendNew.peerPublicHint')}</p>
+				<FieldError message={fieldErrors.peer_public} />
+			</div>
+
+			<div class="space-y-1.5">
 				<div class="flex items-center justify-between gap-2">
 					<label
 						for="friend-psk"
@@ -392,25 +410,6 @@
 				/>
 				<p class="text-xs text-slate-500">{t('friendNew.pskHint')}</p>
 				<FieldError message={fieldErrors.psk} />
-			</div>
-
-			<div class="space-y-1.5">
-				<label
-					for="friend-peer-public"
-					class="block text-sm font-medium text-slate-800 dark:text-slate-200"
-				>
-					{t('friendNew.peerPublic')} <span class="text-rose-600 dark:text-rose-400">*</span>
-				</label>
-				<Input
-					id="friend-peer-public"
-					bind:value={form.peer_public}
-					placeholder={t('friendNew.peerPublicPlaceholder')}
-					disabled={submitting}
-					invalid={Boolean(fieldErrors.peer_public)}
-					class="font-mono"
-				/>
-				<p class="text-xs text-slate-500">{t('friendNew.peerPublicHint')}</p>
-				<FieldError message={fieldErrors.peer_public} />
 			</div>
 
 			<div class="space-y-1.5">
