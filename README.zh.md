@@ -21,6 +21,10 @@ we local 是一个让你与朋友分享个人主页和本机服务的私有网�
 
 ## 功能介绍
 
+### 视频演示
+
+https://github.com/user-attachments/assets/2ec9acfa-f4fa-45ff-afde-4489fece2978
+
 ### 个人主页
 
 在网络中拥有自己的空间。设置名字、头像、标题和简介，让好友通过专属地址访问你的主页。
